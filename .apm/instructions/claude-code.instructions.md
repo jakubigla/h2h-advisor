@@ -1,6 +1,9 @@
-@AGENTS.md
+---
+applyTo: "**"
+description: Claude Code project tooling - slash commands, the ruff hook, and trying the plugin locally
+---
 
-## Claude Code
+# Claude Code
 
 - Project tooling lives in `.claude/`:
   - `/release [patch|minor|major]` cuts a tagged GitHub release.

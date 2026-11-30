@@ -28,19 +28,5 @@
       "Bash(h2h-advisor login:*)",
       "Read(~/.local/share/h2h-advisor/chrome-profile/**)"
     ]
-  },
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ruff-check.sh",
-            "timeout": 30
-          }
-        ]
-      }
-    ]
   }
 }
