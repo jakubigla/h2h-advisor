@@ -302,12 +302,34 @@ def test_parse_free_agents_waiver_date_rolls_into_next_year():
 
 
 def test_parse_taken_players():
-    players = parsers.parse_taken_players(load("players_taken_57243.html"))
-    assert len(players) == 25
-    first = players[0]
-    assert (first.name, first.nba_team, first.positions) == ("Victor Wembanyama", "SAS", ("C",))
-    assert first.yahoo_id == "10094"
+    rostered = parsers.parse_taken_players(load("players_taken_57243.html"))
+    assert len(rostered) == 25
+    first = rostered[0]
+    assert (first.player.name, first.player.nba_team, first.player.positions) == ("Victor Wembanyama", "SAS", ("C",))
+    assert first.player.yahoo_id == "10094"
     assert parsers.has_next_page(load("players_taken_57243.html"))
+
+
+def test_parse_taken_players_reads_each_players_fantasy_team():
+    rostered = parsers.parse_taken_players(load("players_taken_57243.html"))
+    # The Roster Status link, not the drop or trade links beside it.
+    assert (rostered[0].team_id, rostered[0].team_name) == ("6", "Team 6")
+    assert (rostered[1].team_id, rostered[1].team_name) == ("4", "Team 7")
+    assert len({r.team_id for r in rostered}) > 5
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "Team 6",  # no link
+        '<a href="/nba/57243/6">Team 6</a><a href="/nba/57243/4">Team 7</a>',  # two teams
+        '<a href="/nba/57243/6"> </a>',  # no name
+    ],
+)
+def test_parse_taken_players_needs_one_named_fantasy_team_link_per_row(cell):
+    html = load("players_taken_57243.html").replace('<a href="/nba/57243/6">Team 6</a>', cell, 1)
+    with pytest.raises(ParseError, match="fantasy team link"):
+        parsers.parse_taken_players(html)
 
 
 def test_parse_taken_players_needs_rows_and_the_roster_status_column():

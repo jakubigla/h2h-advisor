@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from selectolax.lexbor import LexborHTMLParser
 
 from h2h_advisor.models import NINE_CAT, Category
 from h2h_advisor.sources.bbm import parsers
@@ -605,3 +606,55 @@ def test_ros_rows_carry_projected_minutes():
     minutes = [r.projection.minutes for r in page.rows]
     assert all(m is not None and 0 <= m <= 48 for m in minutes)
     assert any(m >= 20 for m in minutes)
+
+
+# -- rank and analyst tags (the trade advisor reads them) ---------------------------
+
+
+def test_ros_rows_carry_bbm_rank(ros):
+    assert by_name(ros, "Victor Wembanyama").rank == 1
+    assert all(r.rank is not None and r.rank >= 1 for r in ros.rows)
+
+
+def test_ros_analyst_tags_with_their_notes(ros):
+    (tag,) = by_name(ros, "Jalen Suggs").tags
+    assert (tag.analyst, tag.tag) == ("Josh", "Buy Low")
+    assert tag.note is not None and tag.note.endswith("(0s)")
+    assert by_name(ros, "Collin Murray-Boyles").tags[0].tag == "Hold"
+    assert Counter(t.tag for r in ros.rows for t in r.tags)["Watch"] == 2
+
+
+def test_a_badge_with_only_the_analyst_name_is_a_note_without_a_tag(ros):
+    notes_only = [t for r in ros.rows for t in r.tags if t.tag is None]
+    assert notes_only and all(t.analyst == "Josh" and t.note for t in notes_only)
+
+
+def test_untagged_rows_have_no_tags(ros):
+    assert by_name(ros, "Victor Wembanyama").tags == ()
+
+
+def test_a_page_without_rank_or_analysts_columns_reads_none_and_no_tags(ros):
+    html = load("ros.html").replace(">Rank<", ">Rk<").replace(">Analysts<", ">Notes<")
+    page = parsers.parse_page(html, "ros")
+    assert {r.rank for r in page.rows} == {None}
+    assert all(r.tags == () for r in page.rows)
+
+
+def test_a_rank_that_is_not_a_positive_whole_number_is_a_parse_error():
+    with pytest.raises(ParseError, match="Rank"):
+        parsers._rank("1.5")
+    with pytest.raises(ParseError, match="Rank"):
+        parsers._rank("0")
+    assert parsers._rank("") is None
+    assert parsers._rank("12") == 12
+
+
+def test_a_badge_without_an_analyst_is_a_parse_error():
+    cell = LexborHTMLParser('<table><tr><td><span class="badge">&nbsp;</span></td></tr></table>').css_first("td")
+    with pytest.raises(ParseError, match="analyst"):
+        parsers._tags(cell)
+
+
+def test_a_blank_percentage_cell_is_zero():
+    assert parsers._fraction("", "fg%") == 0.0
+    assert parsers._fraction("51.3", "fg%") == pytest.approx(0.513)

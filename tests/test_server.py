@@ -24,6 +24,7 @@ TOOLS = {
     "rank_streamers",
     "plan_adds",
     "long_term_upgrades",
+    "find_trades",
     "get_history",
     "daily_brief",
     "status",
@@ -229,6 +230,18 @@ def test_every_tool_maps_parameters_to_the_advisor(stub):
             "long_term_upgrades",
             {"league": "A", "max_results": 5, "refresh": False},
         ),
+        (
+            "find_trades",
+            {"league": "A"},
+            "find_trades",
+            {"league": "A", "give": None, "team": None, "max_results": 10, "refresh": False},
+        ),
+        (
+            "find_trades",
+            {"league": "A", "give": "Big", "team": "3", "max_results": 3, "refresh": True},
+            "find_trades",
+            {"league": "A", "give": "Big", "team": "3", "max_results": 3, "refresh": True},
+        ),
         ("get_history", {"league": "A"}, "history", {"league": "A"}),
         (
             "daily_brief",
@@ -354,6 +367,7 @@ def test_run_serves_over_stdio(monkeypatch):
         ("get_free_agents", {"league": "A", "limit": 0}),
         ("rank_streamers", {"league": "A", "max_results": 0}),
         ("long_term_upgrades", {"league": "A", "max_results": -1}),
+        ("find_trades", {"league": "A", "max_results": 0}),
     ],
 )
 def test_counts_below_one_are_tool_errors(stub, tool, arguments):

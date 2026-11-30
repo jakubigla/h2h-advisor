@@ -96,7 +96,7 @@ each league, with how old the Yahoo and Basketball Monster data is.
 ## Install in Claude Desktop
 
 Claude Desktop needs two pieces: the MCP server, added by hand in its config file, and the
-plugin, uploaded for the two skills. A plugin's local server does not run in Desktop chat, which
+plugin, uploaded for its skills. A plugin's local server does not run in Desktop chat, which
 is why the server goes in the config file.
 
 **1. Get the code** to a permanent folder, as for Claude Code, and find the absolute path of uv
@@ -131,7 +131,7 @@ repository folder, or a zip of it:
 git -C /absolute/path/to/h2h-advisor archive --format=zip -o ~/Desktop/h2h-advisor.zip HEAD
 ```
 
-This loads `streaming-advisor` and `setup` into chat. The uploaded plugin carries its own
+This loads `streaming-advisor`, `trade-advisor` and `setup` into chat. The uploaded plugin carries its own
 server definition too, which may start a second h2h-advisor server. The one from step 2 is the one
 chat uses; a second instance only serves cached data ("browser busy in another session"), which is
 harmless. If you see the h2h-advisor tools twice, upload a copy of the folder without `.mcp.json`.
@@ -198,14 +198,19 @@ Run `login` again whenever Claude says a site **needs login**.
 - *"Who should I stream for the rest of the week in my big-man league?"*
 - *"Any long-term upgrades on the wire in my main league?"*
 - *"Which categories should I chase and which should I punt this week?"*
+- *"Find me a fair trade in my main league: who should I sell high?"*
+- *"What could I get for my center that fits my build better?"*
 - *"Is anything blocked or stale?"*
 
 Claude answers with options, not verdicts: the add, the drop, which days the pickup plays, the
-categories it moves and the adds you would have left. You make the move in Yahoo yourself.
+categories it moves and the adds you would have left. Trade ideas stay in the same Basketball
+Monster rest-of-season band (no star for a bench player), help your build, say whether they help
+the other team's, and lean on Basketball Monster's Buy Low and Sell High tags. You make every move
+and offer every trade in Yahoo yourself.
 
 ## Tools
 
-The MCP server exposes 16 tools. Thirteen are read-only; the three note tools write only a
+The MCP server exposes 17 tools. Fourteen are read-only; the three note tools write only a
 local notes file (your short-lived guidance, see Configuration). None changes anything on Yahoo.
 
 | Tool | What it returns |
@@ -221,6 +226,7 @@ local notes file (your short-lived guidance, see Configuration). None changes an
 | `rank_streamers` | Ranked add/drop streaming moves for today or the rest of the week |
 | `plan_adds` | Dated add/drop plan for the rest of the week: the day to make each move; moves dated today are "do now" |
 | `long_term_upgrades` | Free agents whose rest-of-season value beats someone on your roster |
+| `find_trades` | 1-for-1 trade ideas with the other managers: same Basketball Monster rest-of-season band, better for your build, steered by its Buy Low and Sell High tags |
 | `get_history` | Results of this season's earlier matchup weeks |
 | `daily_brief` | Status or moves for one or all leagues in one call |
 | `status` | Login state, page loads against the daily caps, cache ages, blocked requests |

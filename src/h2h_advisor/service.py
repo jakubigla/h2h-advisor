@@ -57,6 +57,9 @@ from h2h_advisor.analysis.streamers import (
 from h2h_advisor.analysis.streamers import long_term_upgrades as long_term_upgrades_ctx
 from h2h_advisor.analysis.streamers import plan_adds as plan_adds_ctx
 from h2h_advisor.analysis.streamers import rank_streamers as rank_streamers_ctx
+from h2h_advisor.analysis.trades import MIN_GAIN as MIN_TRADE_GAIN
+from h2h_advisor.analysis.trades import Candidate, send_block
+from h2h_advisor.analysis.trades import find_trades as find_trades_ctx
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import (
     BrowserBusy,
@@ -74,6 +77,7 @@ from h2h_advisor.models import (
     LeagueSettings,
     Matchup,
     Player,
+    RosteredPlayer,
     RosterEntry,
     StatLine,
 )
@@ -506,6 +510,23 @@ class Advisor:
             build = self._build_for(call, lid, week)
             return self._envelope(call, self._upgrades(lid, week, fas, build, max_results))
 
+    def find_trades(
+        self,
+        league: str,
+        give: str | None = None,
+        team: str | None = None,
+        max_results: int = 10,
+        refresh: bool = False,
+    ) -> Envelope:
+        """1-for-1 trade proposals with the league's other managers (analysis.trades).
+
+        ``give`` is one of my players (a unique part of his name), ``team`` another
+        team (its id or a unique part of its name).
+        """
+        with self._calling() as call:
+            lid = self._resolve(call, league)
+            return self._envelope(call, self._trades(call, lid, give, team, max_results, refresh))
+
     def daily_brief(
         self,
         leagues: list[str] | Literal["all"] = "all",
@@ -782,7 +803,8 @@ class Advisor:
 
     def _ros(self, call: _Call, refresh: bool) -> BbmPage | None:
         return self._get(
-            call, "bbm:ros", "bbm_ros", "bbm", "bbm:ros",
+            # The key names the cached shape: rows with BBM's Rank and the analysts' tags.
+            call, "bbm:ros:tags", "bbm_ros", "bbm", "bbm:ros",
             lambda: self._bbm(call).ros(), _as(BbmPage), refresh,
         )  # fmt: skip
 
@@ -854,10 +876,11 @@ class Advisor:
             call.notice(f"matched {settings.name} ↔ BBM {options[bbm_id]}")
         return bbm_id
 
-    def _taken(self, call: _Call, lid: str, refresh: bool) -> list[Player] | None:
+    def _taken(self, call: _Call, lid: str, refresh: bool) -> list[RosteredPlayer] | None:
+        # The key names the cached shape: a list of RosteredPlayer (player and team).
         return self._get(
-            call, f"taken:{lid}", "free_agents", "yahoo", f"yahoo:taken:{lid}",
-            lambda: self._yahoo(call).taken(lid), _as(list[Player]), refresh,
+            call, f"rostered:{lid}", "free_agents", "yahoo", f"yahoo:taken:{lid}",
+            lambda: self._yahoo(call).taken(lid), _as(list[RosteredPlayer]), refresh,
         )  # fmt: skip
 
     def _free_agents(self, call: _Call, lid: str, settings: LeagueSettings, refresh: bool) -> list[FreeAgent] | None:
@@ -872,7 +895,7 @@ class Advisor:
         if taken is not None:
             ros = self._ros(call, refresh)
             if ros is not None:
-                rows = self._not_taken(ros.rows, taken)
+                rows = self._not_taken(ros.rows, [r.player for r in taken])
                 return self._merge_bbm_free_agents(call, lid, settings, rows, refresh)
         else:
             call.notice(
@@ -1336,6 +1359,58 @@ class Advisor:
             margin=self._config.drop_margin,
         )
 
+    def _trades(
+        self,
+        call: _Call,
+        lid: str,
+        give: str | None,
+        team: str | None,
+        max_results: int,
+        refresh: bool,
+    ) -> dict[str, Any] | None:
+        ref = self._league_ref(call, lid)
+        if ref is None:
+            call.notice(f"my team in league {lid} is unknown: the league list is unavailable")
+            return None
+        settings = self._settings(call, lid, refresh)
+        matchup = self._matchup(call, lid, None, refresh)
+        mine = self._roster(call, lid, "me", refresh)
+        rostered = self._taken(call, lid, refresh)
+        ros = self._ros(call, refresh)
+        if settings is None or matchup is None or mine is None or rostered is None or ros is None:
+            return None
+        # The taken list holds every rostered player, mine included.
+        to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
+        rows = _rows_by_key(ros.rows, to_yahoo)
+        build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo))
+        players, unmatched = _trade_candidates(rostered, rows)
+        if unmatched:
+            shown = ", ".join(unmatched[:5]) + (f" and {len(unmatched) - 5} more" if len(unmatched) > 5 else "")
+            call.notice(f"{settings.name}: no BBM projection for {len(unmatched)} rostered players, left out: {shown}")
+        my_players = [p for p in players if p.team_id == ref.team_id]
+        names = self._protected(lid)
+        protected = frozenset(p.player.key for p in my_players if normalize_name(p.player.name) in names)
+        sent = None if give is None else _pick_player(give, my_players)
+        team_id = None if team is None else _pick_team(team, [p for p in players if p.team_id != ref.team_id])
+        proposals = find_trades_ctx(
+            players,
+            ref.team_id,
+            build.punt,
+            protected,
+            give=None if sent is None else sent.player.key,
+            team=team_id,
+            max_results=max_results,
+            waiver_rank=len(rostered),
+        )
+        blocked = None if sent is None else send_block(sent, protected, len(rostered))
+        return {
+            "name": settings.name,
+            "my_team": ref.team_name,
+            "build": {"punt": sorted(c.value for c in build.punt), "source": build.source},
+            "proposals": proposals,
+            "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked),
+        }
+
     def _upgrades(
         self,
         lid: str,
@@ -1553,6 +1628,73 @@ def _status(bbm_status: str | None) -> str | None:
 def _bbm_to_yahoo_keys(yahoo_keys: Iterable[str], bbm_keys: Iterable[str]) -> dict[str, str]:
     """BBM key -> Yahoo key for players Yahoo names differently (exact matches omitted)."""
     return {bbm: yahoo for yahoo, bbm in reconcile_keys(yahoo_keys, bbm_keys).items() if yahoo != bbm}
+
+
+def _trade_candidates(rostered: list[RosteredPlayer], rows: dict[str, BbmRow]) -> tuple[list[Candidate], list[str]]:
+    """Rostered players with BBM numbers, and the names of those without. A row
+    without BBM's Rank is ranked by Value among the rows."""
+    by_value = sorted(rows, key=lambda k: (-(rows[k].projection.value or float("-inf")), k))
+    value_rank = {k: i for i, k in enumerate(by_value, start=1)}
+    players: list[Candidate] = []
+    unmatched: list[str] = []
+    for r in rostered:
+        row = rows.get(r.player.key)
+        if row is None or row.projection.value is None or not row.projection.cat_values:
+            unmatched.append(r.player.name)
+            continue
+        players.append(
+            Candidate(
+                player=r.player,
+                team_id=r.team_id,
+                team_name=r.team_name,
+                rank=row.rank if row.rank is not None else value_rank[r.player.key],
+                value=row.projection.value,
+                cats=dict(row.projection.cat_values),
+                games=row.games,
+                status=r.player.status or row.status,
+                tags=row.tags,
+            )
+        )
+    return players, unmatched
+
+
+def _pick_player(wanted: str, players: list[Candidate]) -> Candidate:
+    """The one player whose name contains ``wanted`` (case-insensitive)."""
+    needle = normalize_name(wanted)
+    matches = [p for p in players if needle and needle in normalize_name(p.player.name)]
+    if len(matches) == 1:
+        return matches[0]
+    listing = ", ".join(sorted(p.player.name for p in players))
+    problem = "matches several of your players" if matches else "matches none of your players"
+    raise ValueError(f"{wanted!r} {problem}; your players with BBM numbers: {listing}")
+
+
+def _pick_team(wanted: str, players: list[Candidate]) -> str:
+    """The id of the one other team whose id is ``wanted`` or whose name contains it."""
+    teams = {p.team_id: p.team_name for p in players}
+    if wanted in teams:
+        return wanted
+    needle = wanted.strip().casefold()
+    matches = [tid for tid, name in teams.items() if needle and needle in name.casefold()]
+    if len(matches) == 1:
+        return matches[0]
+    listing = "; ".join(f"{tid}: {name}" for tid, name in sorted(teams.items()))
+    problem = "matches several teams" if matches else "matches no other team"
+    raise ValueError(f"{wanted!r} {problem}; teams: {listing}")
+
+
+def _no_trades_reason(give: bool, team: bool, blocked: str | None) -> str:
+    """Why ``find_trades`` has nothing: the named player's own block, else every rule."""
+    if blocked is not None:
+        return f"none qualify: {blocked}"
+    scope = " for that player" if give else ""
+    scope += " with that team" if team else ""
+    return (
+        f"none qualify{scope}: no 1-for-1 swap passes every rule: the same BBM band (rank, value and "
+        f"games left), a gain for your build of at least {MIN_TRADE_GAIN} per game, neither player at "
+        "waiver level, no protected player of yours (never_drop or a keep note) sent, no Buy Low or Must Add "
+        "player of yours sent, no Sell High or Droppable player received, no player received with no games left"
+    )
 
 
 def _rows_by_key(rows: Iterable[BbmRow], to_yahoo: dict[str, str]) -> dict[str, BbmRow]:

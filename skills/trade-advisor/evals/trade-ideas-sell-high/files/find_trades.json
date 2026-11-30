@@ -1,0 +1,344 @@
+{
+ "data": {
+  "name": "Hoops League A",
+  "my_team": "Pick and Roll Call",
+  "build": {
+   "punt": [
+    "BLK",
+    "REB"
+   ],
+   "source": "pinned"
+  },
+  "proposals": [
+   {
+    "team_id": "4",
+    "team_name": "Rim Rockers",
+    "give": {
+     "player": {
+      "key": "rim anchor|DEN",
+      "name": "Rim Anchor",
+      "nba_team": "DEN",
+      "positions": [
+       "C"
+      ],
+      "status": null,
+      "yahoo_id": null
+     },
+     "team_id": "9",
+     "team_name": "Pick and Roll Call",
+     "rank": 38,
+     "value": 0.49,
+     "cats": {
+      "FG_PCT": 0.7,
+      "FT_PCT": 0.0,
+      "TPM": 0.0,
+      "PTS": 0.0,
+      "REB": 1.9,
+      "AST": 0.0,
+      "STL": 0.0,
+      "BLK": 2.1,
+      "TO": -0.3
+     },
+     "games": 50,
+     "status": null,
+     "tags": [
+      {
+       "analyst": "Josh",
+       "tag": "Sell High",
+       "note": "Three straight double-doubles with the starter out. Sell while it lasts (1.2d)"
+      }
+     ]
+    },
+    "get": {
+     "player": {
+      "key": "floor general|IND",
+      "name": "Floor General",
+      "nba_team": "IND",
+      "positions": [
+       "PG"
+      ],
+      "status": null,
+      "yahoo_id": null
+     },
+     "team_id": "4",
+     "team_name": "Rim Rockers",
+     "rank": 41,
+     "value": 0.48,
+     "cats": {
+      "FG_PCT": 0.0,
+      "FT_PCT": 0.7,
+      "TPM": 0.9,
+      "PTS": 0.0,
+      "REB": 0.0,
+      "AST": 2.2,
+      "STL": 1.1,
+      "BLK": 0.0,
+      "TO": -0.6
+     },
+     "games": 50,
+     "status": null,
+     "tags": [
+      {
+       "analyst": "Josh",
+       "tag": "Buy Low",
+       "note": "Shooting slump hides the same assists and steals. Buy now (0.8d)"
+      }
+     ]
+    },
+    "my_gain": 0.557,
+    "their_gain": 0.517,
+    "fit": "works_for_both",
+    "my_per_cat_delta": {
+     "FG_PCT": -0.7,
+     "FT_PCT": 0.7,
+     "TPM": 0.9,
+     "PTS": 0.0,
+     "REB": -1.9,
+     "AST": 2.2,
+     "STL": 1.1,
+     "BLK": -2.1,
+     "TO": -0.3
+    },
+    "their_per_cat_delta": {
+     "FG_PCT": 0.7,
+     "FT_PCT": -0.7,
+     "TPM": -0.9,
+     "PTS": 0.0,
+     "REB": 1.9,
+     "AST": -2.2,
+     "STL": -1.1,
+     "BLK": 2.1,
+     "TO": 0.3
+    },
+    "their_punt": [
+     "AST",
+     "STL",
+     "TO"
+    ],
+    "tag_reasons": [
+     "sells high on Rim Anchor (BBM: Sell High)",
+     "buys low on Floor General (BBM: Buy Low)"
+    ],
+    "flags": [],
+    "score": 1.0155
+   },
+   {
+    "team_id": "7",
+    "team_name": "Dime Dropper",
+    "give": {
+     "player": {
+      "key": "rim anchor|DEN",
+      "name": "Rim Anchor",
+      "nba_team": "DEN",
+      "positions": [
+       "C"
+      ],
+      "status": null,
+      "yahoo_id": null
+     },
+     "team_id": "9",
+     "team_name": "Pick and Roll Call",
+     "rank": 38,
+     "value": 0.49,
+     "cats": {
+      "FG_PCT": 0.7,
+      "FT_PCT": 0.0,
+      "TPM": 0.0,
+      "PTS": 0.0,
+      "REB": 1.9,
+      "AST": 0.0,
+      "STL": 0.0,
+      "BLK": 2.1,
+      "TO": -0.3
+     },
+     "games": 50,
+     "status": null,
+     "tags": [
+      {
+       "analyst": "Josh",
+       "tag": "Sell High",
+       "note": "Three straight double-doubles with the starter out. Sell while it lasts (1.2d)"
+      }
+     ]
+    },
+    "get": {
+     "player": {
+      "key": "pesky guard|OKC",
+      "name": "Pesky Guard",
+      "nba_team": "OKC",
+      "positions": [
+       "SG"
+      ],
+      "status": "GTD",
+      "yahoo_id": null
+     },
+     "team_id": "7",
+     "team_name": "Dime Dropper",
+     "rank": 44,
+     "value": 0.46,
+     "cats": {
+      "FG_PCT": 0.0,
+      "FT_PCT": 0.4,
+      "TPM": 1.0,
+      "PTS": 0.0,
+      "REB": 0.0,
+      "AST": 0.8,
+      "STL": 1.9,
+      "BLK": 0.0,
+      "TO": 0.0
+     },
+     "games": 50,
+     "status": "GTD",
+     "tags": []
+    },
+    "my_gain": 0.529,
+    "their_gain": 0.033,
+    "fit": "works_for_both",
+    "my_per_cat_delta": {
+     "FG_PCT": -0.7,
+     "FT_PCT": 0.4,
+     "TPM": 1.0,
+     "PTS": 0.0,
+     "REB": -1.9,
+     "AST": 0.8,
+     "STL": 1.9,
+     "BLK": -2.1,
+     "TO": 0.3
+    },
+    "their_per_cat_delta": {
+     "FG_PCT": 0.7,
+     "FT_PCT": -0.4,
+     "TPM": -1.0,
+     "PTS": 0.0,
+     "REB": 1.9,
+     "AST": -0.8,
+     "STL": -1.9,
+     "BLK": 2.1,
+     "TO": -0.3
+    },
+    "their_punt": [],
+    "tag_reasons": [
+     "sells high on Rim Anchor (BBM: Sell High)"
+    ],
+    "flags": [
+     "Pesky Guard: injury status GTD"
+    ],
+    "score": 0.6452
+   },
+   {
+    "team_id": "3",
+    "team_name": "Bucket List",
+    "give": {
+     "player": {
+      "key": "glass cleaner|MEM",
+      "name": "Glass Cleaner",
+      "nba_team": "MEM",
+      "positions": [
+       "PF",
+       "C"
+      ],
+      "status": null,
+      "yahoo_id": null
+     },
+     "team_id": "9",
+     "team_name": "Pick and Roll Call",
+     "rank": 55,
+     "value": 0.39,
+     "cats": {
+      "FG_PCT": 0.5,
+      "FT_PCT": 0.0,
+      "TPM": 0.0,
+      "PTS": 0.0,
+      "REB": 1.8,
+      "AST": 0.0,
+      "STL": 0.0,
+      "BLK": 1.2,
+      "TO": 0.0
+     },
+     "games": 50,
+     "status": null,
+     "tags": []
+    },
+    "get": {
+     "player": {
+      "key": "combo scorer|PHX",
+      "name": "Combo Scorer",
+      "nba_team": "PHX",
+      "positions": [
+       "PG",
+       "SG"
+      ],
+      "status": null,
+      "yahoo_id": null
+     },
+     "team_id": "3",
+     "team_name": "Bucket List",
+     "rank": 57,
+     "value": 0.42,
+     "cats": {
+      "FG_PCT": 0.0,
+      "FT_PCT": 0.4,
+      "TPM": 1.2,
+      "PTS": 1.4,
+      "REB": 0.0,
+      "AST": 0.8,
+      "STL": 0.0,
+      "BLK": 0.0,
+      "TO": 0.0
+     },
+     "games": 50,
+     "status": null,
+     "tags": []
+    },
+    "my_gain": 0.471,
+    "their_gain": -0.471,
+    "fit": "works_for_me",
+    "my_per_cat_delta": {
+     "FG_PCT": -0.5,
+     "FT_PCT": 0.4,
+     "TPM": 1.2,
+     "PTS": 1.4,
+     "REB": -1.8,
+     "AST": 0.8,
+     "STL": 0.0,
+     "BLK": -1.2,
+     "TO": 0.0
+    },
+    "their_per_cat_delta": {
+     "FG_PCT": 0.5,
+     "FT_PCT": -0.4,
+     "TPM": -1.2,
+     "PTS": -1.4,
+     "REB": 1.8,
+     "AST": -0.8,
+     "STL": 0.0,
+     "BLK": 1.2,
+     "TO": 0.0
+    },
+    "their_punt": [
+     "BLK",
+     "REB"
+    ],
+    "tag_reasons": [],
+    "flags": [],
+    "score": 0.4714
+   }
+  ],
+  "reason": null
+ },
+ "ages": [
+  {
+   "source": "yahoo:taken:1001",
+   "fetched_at": "2026-11-26T15:40:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "bbm:ros",
+   "fetched_at": "2026-11-26T13:05:00+00:00",
+   "stale": false
+  }
+ ],
+ "notices": [
+  "Hoops League A: no BBM projection for 1 rostered players, left out: Two Way Rookie"
+ ]
+}

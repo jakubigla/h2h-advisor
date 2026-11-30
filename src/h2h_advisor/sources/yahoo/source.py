@@ -9,7 +9,7 @@ from datetime import date
 
 from h2h_advisor.browser.session import BrowserSession
 from h2h_advisor.identity import PlayerIndex
-from h2h_advisor.models import FreeAgent, LeagueSettings, Matchup, Player, RosterEntry
+from h2h_advisor.models import FreeAgent, LeagueSettings, Matchup, Player, RosteredPlayer, RosterEntry
 from h2h_advisor.sources.yahoo import parsers, urls
 from h2h_advisor.sources.yahoo.parsers import LeagueRef, ParseError
 
@@ -108,15 +108,15 @@ class YahooSource:
         Fewer than WAIVERS_LIMIT means the list is complete."""
         return self._players(int(league_id), WAIVERS_LIMIT, None, "W")
 
-    def taken(self, league_id: str | int) -> list[Player]:
-        """Every player on a fantasy team's roster in the league (IL included), one
-        page load per 25. The whole list or an error: a list cut short would show
-        rostered players as free."""
+    def taken(self, league_id: str | int) -> list[RosteredPlayer]:
+        """Every player on a fantasy team's roster in the league (IL included), with
+        his team, one page load per 25. The whole list or an error: a list cut short
+        would show rostered players as free."""
         league = int(league_id)
-        found: list[Player] = []
+        found: list[RosteredPlayer] = []
         for page in range(TAKEN_PAGES_MAX):
             html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, status="T"))
-            found.extend(self._rekey(p) for p in parsers.parse_taken_players(html))
+            found.extend(replace(r, player=self._rekey(r.player)) for r in parsers.parse_taken_players(html))
             if not parsers.has_next_page(html):
                 return found
         raise ParseError("players", f"taken list runs past {TAKEN_PAGES_MAX} pages; not read whole")

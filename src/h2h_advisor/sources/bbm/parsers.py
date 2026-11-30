@@ -19,7 +19,7 @@ from typing import Literal
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from h2h_advisor.identity import player_key, team_code
-from h2h_advisor.models import Category, Projection, StatLine
+from h2h_advisor.models import AnalystTag, Category, Projection, StatLine
 from h2h_advisor.sources.bbm import urls
 from h2h_advisor.sources.errors import ParseError
 
@@ -101,6 +101,10 @@ class BbmRow:
     # ``OUT``, ``INJ``, ``Off Inj``, ``GLG``, ...) without its "<n>g" games-missed
     # suffix; None when blank or no such column.
     status: str | None = None
+    # BBM's ``Rank`` column (the page's own ranking); None where the page has none.
+    rank: int | None = None
+    # The ``Analysts`` column's tags; empty where there are none or no such column.
+    tags: tuple[AnalystTag, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,15 @@ def _number(text: str, column: str) -> float | None:
         return float(cleaned)
     except ValueError:
         raise ParseError(PAGE, f"{column}: expected a number, got {text!r}") from None
+
+
+def _rank(text: str) -> int | None:
+    value = _number(text, "Rank")
+    if value is None:
+        return None
+    if value != int(value) or value < 1:
+        raise ParseError(PAGE, f"Rank: expected a positive whole number, got {text!r}")
+    return int(value)
 
 
 def _fraction(text: str, column: str) -> float:
@@ -255,6 +268,20 @@ def _status(cell: LexborNode) -> str | None:
         return None
     label = _GAMES_MISSED.sub("", _norm(square.text(deep=False)))
     return label or None
+
+
+def _tags(cell: LexborNode) -> tuple[AnalystTag, ...]:
+    """Each ``span.badge`` in the Analysts cell reads ``<analyst> [<tag>]``; its
+    tooltip (``title``) is the analyst's note."""
+    tags: list[AnalystTag] = []
+    for badge in cell.css("span.badge"):
+        analyst, _, tag = _norm(badge.text()).partition(" ")
+        if not analyst:
+            raise ParseError(PAGE, "Analysts: a badge without an analyst's name")
+        tip = badge.css_first("[title]")
+        note = _norm(tip.attributes.get("title")) if tip is not None else ""
+        tags.append(AnalystTag(analyst, tag or None, note or None))
+    return tuple(tags)
 
 
 def _is_day_without_games(tree: LexborHTMLParser) -> bool:
@@ -373,6 +400,8 @@ def parse_page(html: str, scope: Scope) -> BbmPage:
                 games=_number(text("g"), "g") or 0.0,
                 positions=split_positions(text("Pos")),
                 status=_status(cells[columns["Inj"]]) if "Inj" in columns else None,
+                rank=_rank(text("Rank")) if "Rank" in columns else None,
+                tags=_tags(cells[columns["Analysts"]]) if "Analysts" in columns else (),
             )
         )
 

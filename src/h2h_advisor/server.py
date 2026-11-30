@@ -248,6 +248,31 @@ def long_term_upgrades(league: str, max_results: int = 5, refresh: bool = False)
 
 
 @_tool(
+    "Find trades",
+    "1-for-1 trade ideas with the league's other managers: same Basketball Monster "
+    "rest-of-season band (rank and value), a gain for your build, scored for their "
+    "build too, steered by BBM's Buy Low / Sell High tags. give: one of your players "
+    "(part of his name); team: another team (id or part of its name). Only ideas: "
+    "the user proposes any trade on Yahoo by hand.",
+)
+def find_trades(
+    league: str,
+    give: str | None = None,
+    team: str | None = None,
+    max_results: int = 10,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    return _respond(
+        "find_trades",
+        league=league,
+        give=give,
+        team=team,
+        max_results=_at_least_one(max_results, "max_results"),
+        refresh=refresh,
+    )
+
+
+@_tool(
     "Matchup history",
     "The results of this season's earlier matchup weeks for one league.",
 )

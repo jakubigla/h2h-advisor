@@ -65,6 +65,27 @@ class Player:
 
 
 @dataclass(frozen=True)
+class AnalystTag:
+    """A Basketball Monster analyst's badge on a player: ``Josh`` / ``Buy Low`` and the
+    tooltip note that explains it, which ends with its age (``(23.6h)``, ``(2.1d)``)."""
+
+    analyst: str
+    # Must Add, Maybe Add, Droppable, Watch, Stream, Buy Low, Sell High, Hold, some with a
+    # league size ("Droppable 12 teams"); None for a badge that is only a note.
+    tag: str | None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class RosteredPlayer:
+    """A player on a fantasy team's roster, with the team that holds him."""
+
+    player: Player
+    team_id: str
+    team_name: str
+
+
+@dataclass(frozen=True)
 class RosterEntry:
     player: Player
     slot: str  # PG, SG, G, SF, PF, F, C, Util, BN, IL, IL+

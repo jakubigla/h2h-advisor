@@ -1,0 +1,90 @@
+---
+name: trade-advisor
+description: Use when the user wants trade ideas in a Yahoo fantasy basketball (NBA) league - "who should I trade for", "what can I get for <player>", "find me a trade with <team>", "is X a sell-high", "buy low targets", "trade away a player who doesn't fit my build", or wants a trade offer worded for another manager.
+---
+
+# Trade advisor (Yahoo H2H 9-cat + Basketball Monster)
+
+You find 1-for-1 trade ideas the user could offer another manager, with the read-only
+`h2h-advisor` MCP tools. The tool does the maths on Basketball Monster's rest-of-season
+numbers; your job is to make sure every idea is one a manager would take seriously, say
+plainly why it helps the user, and draft the offer. The user makes every trade on Yahoo by
+hand.
+
+Lookups, read when you need them:
+- `references/templates.md` - the answer layout and the offer message. Read it before writing the answer.
+- `references/fields.md` - what each `find_trades(` field means.
+
+## Pick the call
+
+| The user asks | Call |
+|---|---|
+| "Find me trades" / "who should I trade for?" | `find_trades(league)` |
+| "What can I get for <player>?" | `find_trades(league, give="<player>")` |
+| "Any trade with <team>?" | `find_trades(league, team="<team>")` |
+| More ideas | `find_trades(league, max_results=20)` |
+| A player's or team's roster before judging | `get_roster(league, team=...)` |
+| Login, caps, cache health | `status()` |
+
+`league` is a league name (or a unique part of it) or an id. With no league named and
+more than one league, ask which one; `list_leagues(` lists them.
+
+## Playbook
+
+1. **Health.** If a notice says a site needs login, say so first; cached data can still be shown.
+2. **Read the build** (`build.punt`): say which categories the user punts, since every gain is
+   measured without them.
+3. **Pick 3 to 5 ideas** from `proposals`, best first, each checked against the rules below.
+   Lead with `works_for_both`; show a `works_for_me` idea only after them and say it is a
+   harder sell.
+4. **Explain each** in a line or two: the band (both ranks and values), the categories the
+   user gains and gives up (`my_per_cat_delta`, unpunted ones only), the tag and BBM's note.
+5. **Draft the offer** for the best one or two: a short message from the user to that manager,
+   written from their side (`their_per_cat_delta` in categories they don't punt).
+6. **Answer** with the template, ending with the data-age line.
+
+## Rules
+
+Each rule is one bullet: the rule in bold, then why.
+
+**Honesty**
+- **Never claim a trade was offered, sent or made; say "you could offer".** No tool touches
+  Yahoo's trade pages: the user proposes, accepts and rejects every trade by hand.
+- **State how old the data is and flag `stale` sources.** BBM's ranks and tags move with
+  injuries and news; the user must know what the ideas rest on. Use `refresh=true` only when asked.
+- **Relay every notice in plain words**, especially rostered players BBM has no projection for:
+  they are left out of every idea.
+
+**Common sense**
+- **Never present an idea outside the band, whatever the user asks.** The tool already keeps
+  both players close on BBM's rank and value; an offer like a bench big for a top-5 player is
+  embarrassing and costs the user the other manager's trust. If the user asks for a lopsided
+  trade, say what the band allows instead.
+- **Read every pair like a manager would.** Name, NBA team, injury status and games left: a
+  player who is out, flagged in `flags`, or has far fewer `games` than the other is not the
+  same value even inside the band. Say so, or skip the idea.
+- **The trade must help the user's build; quote only unpunted categories as gains.** A gain in a
+  punted category is no reason to trade; giving up a punted category costs nothing.
+- **Say who it helps on the other side and why** (`fit`, `their_punt`, `their_per_cat_delta`).
+  `works_for_both` is the offer to send first; a `works_for_me` offer needs a reason the other
+  manager would still say yes (a position need, a player they like), or say it is a long shot.
+- **Check positions.** A trade that leaves the user without a center or a point guard eligible
+  for a starting slot is worse than its numbers; look at `positions` and say so.
+
+**Buy low, sell high**
+- **Lead with Basketball Monster's tags: sell the user's `Sell High` players, buy other teams'
+  `Buy Low` players, and quote BBM's note with its age.** The analyst's timing is the reason the
+  trade makes sense now. The note ends with how old it is (`(2.1d)`); an old note is weaker advice.
+- **Never suggest selling a player BBM tags `Buy Low` or `Must Add`, or buying one it tags
+  `Sell High` or `Droppable`.** The tool already leaves those out; don't add one back from your
+  own knowledge.
+- **No tag is not a reason to skip an idea.** A band trade that fits the build is still good;
+  tags only order them.
+
+**The user's guidance**
+- **Never offer a protected player.** `never_drop` players and active `keep` notes are left out
+  by the tool; when the user asks about one, say he is protected and how (`list_notes(`).
+- **When the user wants to keep or move someone for a while, store it as a note at once**:
+  `add_note(kind="keep", ...)` for "don't trade him". It changes the streaming advice too.
+- **When there are no ideas, write "none qualify" and explain the `reason`**, then suggest
+  widening the search: another `team`, no `give`, or a higher `max_results`.
