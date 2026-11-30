@@ -98,8 +98,22 @@ requests the guard must refuse.
 
 ## Worktree
 
-`git worktree add ../h2h-advisor-<branch> -b <branch>`, then `uv sync` and `mise install` in it. Nothing to run
-before removing one: tests keep their state in a temp `H2H_ADVISOR_HOME`, so a worktree holds no live data.
+With Claude Code's worktree tools, so the session's working directory is the worktree: never `cd` into one from a
+command, since every call outside the session's directory asks the owner.
+
+- A lead's branch: `EnterWorktree(name=<branch with / as ->)` from the main checkout (it branches from
+  `origin/main` under `.claude/worktrees/`), then `git branch -m <branch>`, `uv sync` and `mise install`. To move to
+  another branch's worktree, `ExitWorktree(action="keep")` first.
+- A worker's or verifier's: from the worktree of the branch it works on (move there first),
+  `git worktree add .claude/worktrees/<name> -b <branch>` (or `--detach <head>`), so a branch's children sit inside
+  its worktree; the brief names the path, and the child starts with `EnterWorktree(path=<that path>)`.
+- A native child shares your session's worktree isolation: never leave a worktree while a child started from it
+  runs, or its writes are refused. So with native children, work one branch at a time: collect every child before
+  moving to another branch's worktree. Running PRs in parallel needs a backend whose children are separate sessions.
+- Teardown, once the PR is landed or closed: `ExitWorktree(action="keep")` (`remove` refuses a squash-merged
+  branch and asks the owner), then lead.md's clean-up from the main checkout: every worktree nested under the
+  branch's first (deleting a worker's own `-b` branch with it), then the branch's, then `git worktree prune`.
+  Nothing to run before: tests keep their state in a temp `H2H_ADVISOR_HOME`, so a worktree holds no live data.
 
 ## Ledger
 

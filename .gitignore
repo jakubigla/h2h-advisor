@@ -20,6 +20,7 @@ fnox.local.toml
 
 # Agents' worktrees
 .worktrees/
+.claude/worktrees/
 
 # The engineering loop's briefs, verifier reports and repros
 tmp/
