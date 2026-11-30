@@ -21,10 +21,17 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-cov>=7.1",
+    "pytest-testmon>=2.2",
+    "diff-cover>=10.3",
     "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 markers = [
     "browser: launches a real headless Chrome (needs Google Chrome installed)",
 ]
+
+[tool.coverage.run]
+source = ["src"]
