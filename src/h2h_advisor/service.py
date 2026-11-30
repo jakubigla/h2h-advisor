@@ -1693,7 +1693,7 @@ def _no_trades_reason(give: bool, team: bool, blocked: str | None) -> str:
         f"none qualify{scope}: no 1-for-1 swap passes every rule: the same BBM band (rank, value and "
         f"games left), a gain for your build of at least {MIN_TRADE_GAIN} per game, neither player at "
         "waiver level, no protected player of yours (never_drop or a keep note) sent, no Buy Low or Must Add "
-        "player of yours sent, no Sell High or Droppable player received, none with no games left"
+        "player of yours sent, no Sell High or Droppable player received, no player received with no games left"
     )
 
 

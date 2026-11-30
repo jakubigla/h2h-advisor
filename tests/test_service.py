@@ -32,7 +32,7 @@ from h2h_advisor.models import (
     RosterEntry,
     StatLine,
 )
-from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, match_bbm_leagues
+from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, _no_trades_reason, match_bbm_leagues
 from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, RecentMinutes
@@ -1467,6 +1467,20 @@ def test_find_trades_never_offers_a_kept_player(make):
     assert data["proposals"] == []
     assert data["reason"].startswith("none qualify:")
     assert "no protected player of yours (never_drop or a keep note) sent" in data["reason"]
+
+
+def test_the_none_qualify_reason_names_every_rule():
+    reason = _no_trades_reason(False, False, None)
+    for rule in (
+        "the same BBM band (rank, value and games left)",
+        "a gain for your build of at least 0.03 per game",
+        "neither player at waiver level",
+        "no protected player of yours (never_drop or a keep note) sent",
+        "no Buy Low or Must Add player of yours sent",
+        "no Sell High or Droppable player received",
+        "no player received with no games left",
+    ):
+        assert rule in reason
 
 
 def test_find_trades_names_rostered_players_bbm_does_not_project(make):
