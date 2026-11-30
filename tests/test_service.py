@@ -1442,6 +1442,13 @@ def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):
     assert {f"yahoo:taken:{A}", "bbm:ros"} <= set(ages(env))
 
 
+def test_find_trades_leaves_free_agents_without_category_values_out_of_replacement(make):
+    edit = {**TRADE_EDIT, MEH.name: {"value": -2.0, "cats": {}}}  # the only free center
+    data = make(World(ros_edit=edit), config=PUNT_PTS).advisor.find_trades(A).data
+    # Nobody free with numbers plays C: the worst free agent left (Hot Pickup, 2/9), not 0.
+    assert data["replacement"]["C"] == 0.22
+
+
 def test_find_trades_without_free_agents_gives_raw_gains_and_says_so(make):
     world = World(ros_edit=TRADE_EDIT, yahoo_taken=[HOT, WAIVER, MEH])  # everyone rostered
     env = make(world, config=PUNT_PTS).advisor.find_trades(A, team="rivals")
