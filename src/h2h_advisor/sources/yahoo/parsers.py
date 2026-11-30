@@ -20,6 +20,7 @@ from h2h_advisor.models import (
     LeagueSettings,
     Matchup,
     Player,
+    RosteredPlayer,
     RosterEntry,
     StatLine,
 )
@@ -506,6 +507,8 @@ def _roster_slots(text: str) -> dict[str, int]:
 # --- free agents ------------------------------------------------------------
 
 _WAIVER = re.compile(r"W \((\w{3}) (\d{1,2})\)")
+# Roster Status link to a fantasy team: relative, exactly /nba/<league>/<team id>.
+_TEAM_HREF = re.compile(r"/nba/\d+/(\d+)")
 
 
 def _waiver_clear(text: str, today: date) -> date:
@@ -581,19 +584,30 @@ def parse_free_agents(html: str, today: date, allow_empty: bool = False) -> list
     return free_agents
 
 
-def parse_taken_players(html: str) -> list[Player]:
-    """Players on a players page filtered to taken (``status=T``): the Roster Status
-    column names the fantasy team, which nothing here needs."""
+def parse_taken_players(html: str) -> list[RosteredPlayer]:
+    """Players on a players page filtered to taken (``status=T``), each with the
+    fantasy team its Roster Status column links to (``/nba/<league>/<team id>``)."""
     page = "players"
     table = _players_table(_tree(html))
     if not any(_norm(th.text()).startswith("Roster Status") for th in table.css("thead th")):
         raise ParseError(page, "missing 'Roster Status' column")
-    players = [
-        _parse_player(_need(row.css_first("td.player"), page, "player cell"), page) for row in table.css("tbody tr")
-    ]
+    players = [_rostered(row, page) for row in table.css("tbody tr")]
     if not players:
         raise ParseError(page, "players table has no rows")
     return players
+
+
+def _rostered(row: LexborNode, page: str) -> RosteredPlayer:
+    player = _parse_player(_need(row.css_first("td.player"), page, "player cell"), page)
+    teams = [
+        (match.group(1), _norm(a.text()))
+        for a in row.css("a")
+        if (match := _TEAM_HREF.fullmatch(a.attributes.get("href") or "")) is not None
+    ]
+    if len(teams) != 1 or not teams[0][1]:
+        raise ParseError(page, f"{player.name}: no single fantasy team link in Roster Status")
+    team_id, team_name = teams[0]
+    return RosteredPlayer(player, team_id, team_name)
 
 
 def has_next_page(html: str) -> bool:

@@ -181,7 +181,9 @@ first. Other params (`stat1`, `sort`, `cut_type`) keep their defaults.
   This page's stat cells are per game averages and the makes/attempts columns hold
   decimals (`3.0/5.0`).
 - `status=T` (fixture `yahoo/players_taken_57243.html`): the same table, every rostered player
-  of the league, 25 per page (16 teams: 9 pages); Roster Status holds the fantasy team's name.
+  of the league, 25 per page (16 teams: 9 pages); Roster Status holds the fantasy team's name,
+  linked as `/nba/<league>/<team id>` (relative, nothing after the id). The same row also links
+  `.../dropplayer` or `.../proposetrade` pages; those are never followed.
   `taken()` reads it whole. It decides who is free: BBM's league view follows Yahoo only when
   synced there by hand.
 - Roster Status text: `FA` (free agent) or `W (Nov 26)` (on waivers until that date).
@@ -312,6 +314,11 @@ Cell details:
 - `Inj`: injury label in `span.status-square` (`Q`, `D`, `OUT`, `INJ`, `Off Inj`, `GLG`, ...,
   optionally followed by a "<n>g" games-missed suffix; the title has the long text). The
   `Status` column is not the injury label.
+- `Rank`: BBM's rank, a whole number (`&nbsp;11` style padding is stripped).
+- `Analysts`: zero or more `span.badge`, each `<analyst>&nbsp;<tag>` (`Josh&nbsp;Buy Low`,
+  `Josh&nbsp;Droppable 12 teams`) or the analyst alone (a note without a tag). The badge's
+  `span[title]` tooltip is the note, ending with its age: `(23.6h)`, `(2.1d)`, `(0s)`. Tags seen
+  in the tag filter select: Must Add, Maybe Add, Droppable, Watch, Stream, Buy Low, Sell High, Hold.
 
 ### Own column
 

@@ -1,0 +1,30 @@
+{
+ "data": {
+  "name": "Hoops League A",
+  "my_team": "Pick and Roll Call",
+  "build": {
+   "punt": [
+    "BLK",
+    "REB"
+   ],
+   "source": "pinned"
+  },
+  "proposals": [],
+  "reason": "none qualify for that player: no 1-for-1 swap is in the same BBM band, gains your build at least 0.03 per game, and avoids selling a Buy Low or buying a Sell High player"
+ },
+ "ages": [
+  {
+   "source": "yahoo:taken:1001",
+   "fetched_at": "2026-11-26T15:40:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "bbm:ros",
+   "fetched_at": "2026-11-26T13:05:00+00:00",
+   "stale": false
+  }
+ ],
+ "notices": [
+  "Hoops League A: no BBM projection for 1 rostered players, left out: Two Way Rookie"
+ ]
+}

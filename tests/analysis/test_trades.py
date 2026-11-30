@@ -1,0 +1,199 @@
+"""1-for-1 trade proposals (spec #30): the acceptance examples, recomputed by hand from
+the synthetic numbers below. BBM values are per-game category values; a player's
+value is the mean of his nine, as on BBM."""
+
+import pytest
+
+from h2h_advisor.analysis.trades import (
+    BUY_LOW,
+    SELL_HIGH,
+    Candidate,
+    Tag,
+    build_value,
+    find_trades,
+    infer_punts,
+    same_band,
+    team_profiles,
+)
+from h2h_advisor.models import NINE_CAT, Category, Player
+
+C = Category
+ME = "1"
+
+
+def cand(
+    name: str,
+    team: str,
+    rank: int,
+    cats: dict[Category, float],
+    *,
+    tags: tuple[str, ...] = (),
+    games: float | None = 40,
+    status: str | None = None,
+    value: float | None = None,
+) -> Candidate:
+    full = {c: cats.get(c, 0.0) for c in NINE_CAT}
+    return Candidate(
+        player=Player(f"{name.lower()}|NBA", name, "NBA", ("PG",)),
+        team_id=team,
+        team_name=f"Team {team}",
+        rank=rank,
+        value=value if value is not None else sum(full.values()) / 9,
+        cats=full,
+        games=games,
+        status=status,
+        tags=tuple(Tag("Josh", t, f"{t} note (1.0d)") for t in tags),
+    )
+
+
+# My rank-40 center: value all in BLK and REB (value 4.5 / 9 = 0.5).
+BIG = {C.BLK: 2.0, C.REB: 2.0, C.FG_PCT: 0.5}
+# Their rank-42 guard: value in AST, STL, TPM, FT%, PTS (also 0.5).
+GUARD = {C.AST: 1.5, C.STL: 1.0, C.TPM: 1.0, C.FT_PCT: 0.8, C.PTS: 0.2}
+PUNT_BIG = frozenset({C.BLK, C.REB})
+
+
+def filler(team: str, n: int, **cats: float) -> list[Candidate]:
+    """Far-off-band players that only shape a team's category profile."""
+    return [
+        cand(f"Filler {team}{i}", team, 300 + 10 * int(team) + i, {C[k]: v for k, v in cats.items()}) for i in range(n)
+    ]
+
+
+def league(*extra: Candidate) -> list[Candidate]:
+    """Four teams with neutral profiles, plus the given players."""
+    return [*extra, *(p for t in ("1", "2", "3", "4") for p in filler(t, 2))]
+
+
+def test_same_band_is_rank_and_value():
+    a = cand("A", ME, 10, {}, value=0.9)
+    assert same_band(a, cand("B", "2", 18, {}, value=0.85))  # 10 + max(8, 2)
+    assert not same_band(a, cand("B", "2", 19, {}, value=0.85))
+    assert same_band(cand("A", ME, 60, {}, value=0.4), cand("B", "2", 72, {}, value=0.3))  # 20% of 60
+    assert not same_band(cand("A", ME, 60, {}, value=0.4), cand("B", "2", 73, {}, value=0.4))
+    assert not same_band(a, cand("B", "2", 12, {}, value=0.7))  # value gap 0.2 > 0.15
+
+
+def test_a_star_for_a_bench_player_is_never_proposed():
+    """Example 1, the Doncic-for-Stewart class, whichever side gains."""
+    star = cand("Star", "2", 3, {C.PTS: 4.0, C.AST: 4.0, C.TPM: 3.0}, value=1.2)
+    bench = cand("Bench", ME, 80, {C.REB: 2.0, C.BLK: 1.0}, value=0.3)
+    mine_star = cand("My Star", ME, 4, {C.REB: 6.0, C.BLK: 5.0}, value=1.2)
+    their_bench = cand("Their Bench", "2", 81, {C.AST: 3.0}, value=0.3)
+    found = find_trades(league(star, bench, mine_star, their_bench), ME, PUNT_BIG)
+    pairs = {(p.give.player.name, p.get.player.name) for p in found}
+    assert ("Bench", "Star") not in pairs
+    assert ("My Star", "Their Bench") not in pairs
+
+
+def test_a_punt_heavy_big_for_a_similar_guard_in_my_categories():
+    """Example 2: punting BLK and REB, my #40 center for their #42 guard."""
+    big, guard = cand("Big", ME, 40, BIG), cand("Guard", "2", 42, GUARD)
+    (p,) = find_trades(league(big, guard), ME, PUNT_BIG)
+    assert (p.give.player.name, p.get.player.name, p.team_name) == ("Big", "Guard", "Team 2")
+    # Mine without BLK and REB, over seven: guard 4.5 / 7, big 0.5 / 7.
+    assert p.my_gain == pytest.approx(round(4.0 / 7, 3))
+    assert p.my_per_cat_delta[C.AST] == 1.5 and p.my_per_cat_delta[C.BLK] == -2.0
+    assert p.their_per_cat_delta[C.BLK] == 2.0
+
+
+def test_no_proposal_below_the_minimum_gain():
+    a, b = cand("Mine", ME, 40, {C.PTS: 1.0}), cand("Theirs", "2", 41, {C.PTS: 1.0, C.AST: 0.1})
+    assert find_trades(league(a, b), ME, frozenset()) == []  # gain 0.1 / 9 = 0.011
+
+
+def test_sending_my_sell_high_ranks_first_and_carries_the_note():
+    """Example 3: two equal trades; the one selling high comes first."""
+    plain = cand("Plain Big", ME, 40, BIG)
+    hot = cand("Hot Big", ME, 41, BIG, tags=(SELL_HIGH,))
+    guard = cand("Guard", "2", 42, GUARD)
+    found = find_trades(league(plain, hot, guard), ME, PUNT_BIG)
+    assert [p.give.player.name for p in found] == ["Hot Big", "Plain Big"]
+    first = found[0]
+    assert first.tag_reasons == (f"sells high on Hot Big (BBM: {SELL_HIGH})",)
+    assert first.give.tags[0].note == "Sell High note (1.0d)"
+    assert first.score > found[1].score
+
+
+def test_receiving_their_buy_low_ranks_up_with_bbms_size_suffix_too():
+    big = cand("Big", ME, 40, BIG)
+    plain, cheap = cand("Guard", "2", 42, GUARD), cand("Cheap Guard", "3", 43, GUARD, tags=(f"{BUY_LOW} 12 teams",))
+    found = find_trades(league(big, plain, cheap), ME, PUNT_BIG)
+    assert found[0].get.player.name == "Cheap Guard"
+    assert found[0].tag_reasons == (f"buys low on Cheap Guard (BBM: {BUY_LOW})",)
+
+
+def test_never_sell_my_buy_low_or_buy_their_sell_high():
+    """Example 4."""
+    mine_low = cand("My Buy Low", ME, 40, BIG, tags=(BUY_LOW,))
+    guard = cand("Guard", "2", 42, GUARD)
+    assert find_trades(league(mine_low, guard), ME, PUNT_BIG) == []
+    big = cand("Big", ME, 40, BIG)
+    their_high = cand("Their Sell High", "2", 42, GUARD, tags=(SELL_HIGH,))
+    assert find_trades(league(big, their_high), ME, PUNT_BIG) == []
+
+
+def test_protected_players_are_never_offered():
+    """Example 5: never_drop and keep notes arrive as protected keys."""
+    big, guard = cand("Big", ME, 40, BIG), cand("Guard", "2", 42, GUARD)
+    assert find_trades(league(big, guard), ME, PUNT_BIG, frozenset({big.player.key})) == []
+
+
+def test_a_player_with_no_games_left_is_never_received_and_injuries_are_flagged():
+    big = cand("Big", ME, 40, BIG, status="GTD")
+    gone, hurt = cand("Gone", "2", 42, GUARD, games=0), cand("Hurt", "3", 43, GUARD, status="INJ")
+    (p,) = find_trades(league(big, gone, hurt), ME, PUNT_BIG)
+    assert p.get.player.name == "Hurt"
+    assert p.flags == ("Big: injury status GTD", "Hurt: injury status INJ")
+
+
+def test_works_for_both_ranks_above_an_equal_gain_works_for_me():
+    """Example 6: team 3 punts AST and STL, so my big for their guard helps them."""
+    big = cand("Big", ME, 40, BIG)
+    guard2, guard3 = cand("Guard Two", "2", 42, GUARD), cand("Guard Three", "3", 42, GUARD)
+    players = [big, guard2, guard3, *(p for t in ("1", "2", "4", "5") for p in filler(t, 2))]
+    players += filler("3", 2, AST=-3.0, STL=-3.0)
+    found = find_trades(players, ME, PUNT_BIG)
+    assert [(p.get.player.name, p.fit) for p in found] == [
+        ("Guard Three", "works_for_both"),
+        ("Guard Two", "works_for_me"),
+    ]
+    assert found[0].their_punt == frozenset({C.AST, C.STL})
+    # Theirs without AST and STL, over seven: big 4.5 / 7, guard (1.0 + 0.8 + 0.2) / 7.
+    assert found[0].their_gain == pytest.approx(round(2.5 / 7, 3))
+    assert found[1].their_gain == 0.0
+    assert found[0].my_gain == found[1].my_gain
+
+
+def test_give_and_team_filters():
+    big, other = cand("Big", ME, 40, BIG), cand("Other Big", ME, 41, BIG)
+    guard2, guard3 = cand("Guard Two", "2", 42, GUARD), cand("Guard Three", "3", 43, GUARD)
+    players = league(big, other, guard2, guard3)
+    assert {p.give.player.name for p in find_trades(players, ME, PUNT_BIG, give=big.player.key)} == {"Big"}
+    assert {p.get.player.name for p in find_trades(players, ME, PUNT_BIG, team="3")} == {"Guard Three"}
+
+
+def test_one_player_sent_fills_at_most_two_places_unless_asked_for():
+    big = cand("Big", ME, 40, BIG)
+    guards = [cand(f"Guard {t}", t, 42, GUARD) for t in ("2", "3", "4")]
+    players = league(big, *guards)
+    assert len(find_trades(players, ME, PUNT_BIG)) == 2
+    assert len(find_trades(players, ME, PUNT_BIG, give=big.player.key)) == 3
+    assert len(find_trades(players, ME, PUNT_BIG, give=big.player.key, max_results=1)) == 1
+
+
+def test_build_value_over_kept_categories_or_all_nine_when_everything_is_punted():
+    assert build_value(BIG, PUNT_BIG) == pytest.approx(0.5 / 7)
+    assert build_value(BIG, frozenset(NINE_CAT)) == pytest.approx(4.5 / 9)
+
+
+def test_punts_need_enough_teams_and_a_clear_gap():
+    two = team_profiles([cand("A", "1", 1, {C.AST: -5.0}), cand("B", "2", 2, {})])
+    assert infer_punts(two) == {"1": frozenset(), "2": frozenset()}
+    flat = team_profiles([cand(str(t), str(t), t, {C.PTS: 1.0}) for t in range(1, 6)])
+    assert all(p == frozenset() for p in infer_punts(flat).values())
+    # Team 1 is below on four categories (z -2.2, -1.9, -1.5, -1.2 against teams spread
+    # -1.5 .. 1.5 in each): only the worst three count.
+    skewed = [cand("A", "1", 1, {C.AST: -4.0, C.STL: -3.0, C.TPM: -2.0, C.PTS: -1.5})]
+    skewed += [cand(str(t), str(t), t, dict.fromkeys(NINE_CAT, (t - 5) * 0.5)) for t in range(2, 9)]
+    assert infer_punts(team_profiles(skewed))["1"] == frozenset({C.AST, C.STL, C.TPM})

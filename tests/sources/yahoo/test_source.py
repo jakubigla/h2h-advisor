@@ -255,7 +255,8 @@ def test_taken_reads_every_page_until_there_is_no_next():
     )
     taken = source.taken(57243)
     assert len(taken) == 50
-    assert taken[0].key == "victor wembanyama|SAS"
+    assert taken[0].player.key == "victor wembanyama|SAS"
+    assert taken[0].team_id == "6"
     assert session.urls == [
         urls.free_agents(57243, 0, status="T"),
         urls.free_agents(57243, 25, status="T"),

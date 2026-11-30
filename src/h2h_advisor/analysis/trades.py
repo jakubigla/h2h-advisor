@@ -1,0 +1,209 @@
+"""1-for-1 trade proposals: fair on BBM's rest-of-season numbers, better for my build,
+scored for the other side's build too, and steered by BBM's Buy Low / Sell High tags.
+
+Pure: every input is rest-of-season data the service gathered; nothing is fetched.
+Values are BBM's per-game category values (the ``pV`` .. ``toV`` columns), the scale
+`long_term_upgrades` already uses: a player's worth to a build is the mean of his
+category values over the categories that build does not punt.
+"""
+
+from __future__ import annotations
+
+import math
+import statistics
+from dataclasses import dataclass, field
+from typing import Literal
+
+from h2h_advisor.models import NINE_CAT, Category, Player
+
+# Same band: ranks within max(RANK_FLOOR, RANK_SHARE * the better rank) of each other,
+# and BBM values within VALUE_BAND. #10 trades with #2..#18, #60 with #48..#72.
+RANK_FLOOR = 8
+RANK_SHARE = 0.2
+VALUE_BAND = 0.15
+# My build-weighted gain a proposal needs (the per-game category-value scale).
+MIN_GAIN = 0.03
+# Ranking: each tag on my side's terms (my Sell High sent, their Buy Low received)
+# adds TAG_BONUS; a gain for the other side adds THEIR_WEIGHT of it.
+TAG_BONUS = 0.1
+THEIR_WEIGHT = 0.5
+# A team's inferred punts: categories where its roster total sits at least PUNT_Z
+# standard deviations below the league mean, at most MAX_PUNTS of them, worst first.
+# Fewer than MIN_TEAMS teams with data: no punts inferred.
+PUNT_Z = 1.0
+MAX_PUNTS = 3
+MIN_TEAMS = 4
+# Proposals per player sent, so one player does not fill the list.
+PER_GIVE = 2
+
+BUY_LOW = "Buy Low"
+SELL_HIGH = "Sell High"
+
+Fit = Literal["works_for_both", "works_for_me"]
+
+
+@dataclass(frozen=True)
+class Tag:
+    analyst: str
+    tag: str
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A rostered player with his BBM rest-of-season numbers."""
+
+    player: Player
+    team_id: str
+    team_name: str
+    rank: int
+    value: float
+    cats: dict[Category, float]
+    games: float | None = None  # ROS games remaining; None is unknown
+    status: str | None = None  # injury status
+    tags: tuple[Tag, ...] = ()
+
+    def has_tag(self, name: str) -> bool:
+        """A tag of that name, with or without BBM's league-size suffix ("Buy Low 12 teams")."""
+        return any(t.tag == name or t.tag.startswith(f"{name} ") for t in self.tags)
+
+
+@dataclass(frozen=True)
+class Proposal:
+    team_id: str
+    team_name: str
+    give: Candidate
+    get: Candidate
+    my_gain: float  # build-weighted, per game
+    their_gain: float  # in their inferred build, per game
+    fit: Fit
+    my_per_cat_delta: dict[Category, float]  # get - give
+    their_per_cat_delta: dict[Category, float]  # give - get
+    their_punt: frozenset[Category]
+    tag_reasons: tuple[str, ...] = ()
+    flags: tuple[str, ...] = ()
+    score: float = field(default=0.0, compare=False)
+
+
+def same_band(a: Candidate, b: Candidate) -> bool:
+    """Close enough on paper that neither manager is offered a fleecing."""
+    better = min(a.rank, b.rank)
+    rank_ok = abs(a.rank - b.rank) <= max(RANK_FLOOR, math.floor(RANK_SHARE * better))
+    return rank_ok and abs(a.value - b.value) <= VALUE_BAND
+
+
+def build_value(cats: dict[Category, float], punt: frozenset[Category]) -> float:
+    """Mean category value over the categories not punted (all nine when every one is)."""
+    kept = [c for c in NINE_CAT if c not in punt] or list(NINE_CAT)
+    return sum(cats.get(c, 0.0) for c in kept) / len(kept)
+
+
+def team_profiles(players: list[Candidate]) -> dict[str, dict[Category, float]]:
+    """Each team's roster total per category."""
+    profiles: dict[str, dict[Category, float]] = {}
+    for p in players:
+        totals = profiles.setdefault(p.team_id, dict.fromkeys(NINE_CAT, 0.0))
+        for c in NINE_CAT:
+            totals[c] += p.cats.get(c, 0.0)
+    return profiles
+
+
+def infer_punts(profiles: dict[str, dict[Category, float]]) -> dict[str, frozenset[Category]]:
+    """Per team, the categories its roster is clearly built to lose (see PUNT_Z)."""
+    if len(profiles) < MIN_TEAMS:
+        return {team: frozenset() for team in profiles}
+    z: dict[str, dict[Category, float]] = {team: {} for team in profiles}
+    for c in NINE_CAT:
+        column = [p[c] for p in profiles.values()]
+        mean, spread = statistics.fmean(column), statistics.pstdev(column)
+        for team, p in profiles.items():
+            z[team][c] = (p[c] - mean) / spread if spread > 0 else 0.0
+    out: dict[str, frozenset[Category]] = {}
+    for team, scores in z.items():
+        low = sorted((c for c in NINE_CAT if scores[c] <= -PUNT_Z), key=lambda c: (scores[c], c.value))
+        out[team] = frozenset(low[:MAX_PUNTS])
+    return out
+
+
+def _flags(p: Candidate) -> list[str]:
+    flags = []
+    if p.status:
+        flags.append(f"{p.player.name}: injury status {p.status}")
+    return flags
+
+
+def find_trades(
+    players: list[Candidate],
+    my_team_id: str,
+    my_punt: frozenset[Category],
+    protected: frozenset[str] = frozenset(),
+    *,
+    give: str | None = None,
+    team: str | None = None,
+    max_results: int = 10,
+) -> list[Proposal]:
+    """1-for-1 proposals with every other team, best first.
+
+    ``players`` is every rostered player in the league with BBM numbers, mine
+    included (the league's profiles need every team). ``protected`` holds player
+    keys never offered. ``give`` keeps only proposals sending that player key,
+    ``team`` only those with that team id.
+
+    Never proposed: a pair outside the same band; a gain for me below MIN_GAIN; my
+    Buy Low player sent or their Sell High player received; a player with no games
+    left received; a protected player sent.
+    """
+    punts = infer_punts(team_profiles(players))
+    mine = [p for p in players if p.team_id == my_team_id]
+    theirs = [p for p in players if p.team_id != my_team_id]
+    proposals: list[Proposal] = []
+    for out in mine:
+        if out.player.key in protected or out.has_tag(BUY_LOW):
+            continue
+        if give is not None and out.player.key != give:
+            continue
+        for into in theirs:
+            if team is not None and into.team_id != team:
+                continue
+            if into.has_tag(SELL_HIGH) or into.games == 0 or not same_band(out, into):
+                continue
+            my_gain = build_value(into.cats, my_punt) - build_value(out.cats, my_punt)
+            if my_gain < MIN_GAIN:
+                continue
+            their_punt = punts.get(into.team_id, frozenset())
+            their_gain = build_value(out.cats, their_punt) - build_value(into.cats, their_punt)
+            reasons = []
+            if out.has_tag(SELL_HIGH):
+                reasons.append(f"sells high on {out.player.name} (BBM: {SELL_HIGH})")
+            if into.has_tag(BUY_LOW):
+                reasons.append(f"buys low on {into.player.name} (BBM: {BUY_LOW})")
+            score = my_gain + TAG_BONUS * len(reasons) + THEIR_WEIGHT * max(0.0, their_gain)
+            proposals.append(
+                Proposal(
+                    team_id=into.team_id,
+                    team_name=into.team_name,
+                    give=out,
+                    get=into,
+                    my_gain=round(my_gain, 3),
+                    their_gain=round(their_gain, 3),
+                    fit="works_for_both" if their_gain > 0 else "works_for_me",
+                    my_per_cat_delta={c: round(into.cats.get(c, 0.0) - out.cats.get(c, 0.0), 2) for c in NINE_CAT},
+                    their_per_cat_delta={c: round(out.cats.get(c, 0.0) - into.cats.get(c, 0.0), 2) for c in NINE_CAT},
+                    their_punt=their_punt,
+                    tag_reasons=tuple(reasons),
+                    flags=tuple(_flags(out) + _flags(into)),
+                    score=round(score, 4),
+                )
+            )
+    proposals.sort(key=lambda p: (-p.score, p.give.rank, p.get.rank, p.get.player.key))
+    picked: list[Proposal] = []
+    per_give: dict[str, int] = {}
+    for p in proposals:
+        key = p.give.player.key
+        if give is None and per_give.get(key, 0) >= PER_GIVE:
+            continue
+        per_give[key] = per_give.get(key, 0) + 1
+        picked.append(p)
+        if len(picked) >= max_results:
+            break
+    return picked

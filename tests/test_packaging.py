@@ -1,4 +1,4 @@
-"""Plugin packaging: manifests, MCP launcher and the two skills."""
+"""Plugin packaging: manifests, MCP launcher and the skills."""
 
 import asyncio
 import hashlib
@@ -12,7 +12,7 @@ import pytest
 from h2h_advisor import server
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("streaming-advisor", "setup")
+SKILLS = ("streaming-advisor", "setup", "trade-advisor")
 # Tool-like identifiers: a call `name(` or a name with a tool prefix.
 TOOL_CALL = re.compile(r"`([a-z_]+)\(")
 TOOL_PREFIXED = re.compile(r"`((?:get|list|rank|analyze|daily|long_term)_[a-z_]+)")
@@ -133,6 +133,17 @@ def test_streaming_skill_defines_modes_and_one_win_need():
     for status in ("locked_win", "likely_win"):
         assert f"`{status}`" in body
     assert "you need n of" in body.lower()
+
+
+def test_trade_skill_covers_its_tool_and_rules():
+    _, body = skill("trade-advisor")
+    assert "`find_trades(" in body
+    for phrase in ("Buy Low", "Sell High", "works_for_both", "same band", "never claim", "none qualify"):
+        assert phrase.lower() in body.lower(), phrase
+
+
+def test_skill_folders_are_the_packaged_skills():
+    assert {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()} == set(SKILLS)
 
 
 def test_setup_skill_never_logs_in_through_tools():

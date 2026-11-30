@@ -27,11 +27,12 @@ from h2h_advisor.models import (
     Matchup,
     Player,
     Projection,
+    RosteredPlayer,
     RosterEntry,
     StatLine,
 )
 from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, match_bbm_leagues
-from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
+from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, BbmTag, parse_page
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, RecentMinutes
 from h2h_advisor.sources.yahoo import urls as yahoo_urls
@@ -165,6 +166,8 @@ class World:
     bbm_extra_fas: list[P] = field(default_factory=list)
     # rostered on Yahoo by a third team (BBM may still list them as free)
     yahoo_taken: list[P] = field(default_factory=list)
+    # name -> ROS row changes: "rank", "value", "cats", "tags"
+    ros_edit: dict[str, dict] = field(default_factory=dict)
     errors: dict[tuple[str, str], Exception] = field(default_factory=dict)
     needs_login: set[str] = field(default_factory=set)
     loads: list[str] = field(default_factory=list)
@@ -245,7 +248,8 @@ class FakeYahoo:
 
     def taken(self, league):
         self._load("taken", league, f"y/players/{league}?status=T")
-        return [self.w.yahoo_player(p) for p in (*MINE, *OPP, *self.w.yahoo_taken)]
+        teams = [("9", "My Team", MINE), ("4", "Rivals", OPP), ("5", "Third Team", self.w.yahoo_taken)]
+        return [RosteredPlayer(self.w.yahoo_player(p), tid, name) for tid, name, ps in teams for p in ps]
 
 
 class FakeBbm:
@@ -296,7 +300,19 @@ class FakeBbm:
             )
             for p in (*EVERYONE, *self.w.bbm_extra_fas)
         ]
-        return self._page(rows)
+        return self._page([self._edited(r) for r in rows])
+
+    def _edited(self, row: BbmRow) -> BbmRow:
+        edit = self.w.ros_edit.get(row.projection.name)
+        if not edit:
+            return row
+        cats = edit.get("cats", row.projection.cat_values)
+        projection = replace(
+            row.projection,
+            value=edit.get("value", row.projection.value),
+            cat_values={c: cats.get(c, 0.0) for c in NINE_CAT},
+        )
+        return replace(row, projection=projection, rank=edit.get("rank"), tags=edit.get("tags", ()))
 
     def league_view(self, bbm_league_id):
         self.s.fetch("bbm", f"b/league/{bbm_league_id}")
@@ -1385,3 +1401,86 @@ def test_build_ros_leaves_punted_categories_out():
     assert out["blocker"] == pytest.approx(1.0)  # for a punt-PTS/AST/FT build: a keeper
     assert out["nocats"] == 0.4
     assert _build_ros(values, {"blocker": blocker}, frozenset())["blocker"] == pytest.approx(0.0)
+
+
+# -- trades -------------------------------------------------------------------------
+
+# Mine (Nickeil Alexander-Walker, #40) is all PTS, theirs (Opp Three, #42) all STL, at the
+# same 0.3 value; everyone else is far out of their band.
+TRADE_EDIT = {
+    MID.name: {"rank": 40, "value": 0.3, "cats": {Category.PTS: 2.7}},
+    OPP[2].name: {
+        "rank": 42,
+        "value": 0.3,
+        "cats": {Category.STL: 2.7},
+        "tags": (BbmTag("Josh", "Buy Low", "Shooting will come back (1.0d)"),),
+    },
+}
+PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})})
+
+
+def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):
+    env = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS).advisor.find_trades("hoops")
+    data = env.data
+    assert (data["name"], data["my_team"]) == ("Hoops League", "My Team")
+    assert data["build"] == {"punt": ["PTS"], "source": "pinned"}
+    assert data["reason"] is None
+    (p,) = data["proposals"]
+    assert (p.give.player.name, p.get.player.name, p.team_id, p.team_name) == (MID.name, "Opp Three", "4", "Rivals")
+    assert (p.give.rank, p.get.rank) == (40, 42)
+    assert p.my_gain == pytest.approx(round(2.7 / 8, 3))  # STL over the eight unpunted
+    assert p.tag_reasons == ("buys low on Opp Three (BBM: Buy Low)",)
+    assert p.get.tags[0].note == "Shooting will come back (1.0d)"
+    assert {f"yahoo:taken:{A}", "bbm:ros"} <= set(ages(env))
+
+
+def test_find_trades_ranks_by_value_where_bbm_shows_no_rank(make):
+    edit = {k: {key: v for key, v in e.items() if key != "rank"} for k, e in TRADE_EDIT.items()}
+    (p,) = make(World(ros_edit=edit), config=PUNT_PTS).advisor.find_trades(A).data["proposals"]
+    assert p.give.rank == p.get.rank - 1  # the two 0.3s, next to each other by value
+
+
+def test_find_trades_give_and_team_filters(make):
+    advisor = make(World(ros_edit=TRADE_EDIT, yahoo_taken=[HOT]), config=PUNT_PTS).advisor
+    assert len(advisor.find_trades(A, give="alexander").data["proposals"]) == 1
+    assert len(advisor.find_trades(A, team="rival").data["proposals"]) == 1
+    assert len(advisor.find_trades(A, team="4").data["proposals"]) == 1
+    third = advisor.find_trades(A, give="Alexander", team="third")
+    assert third.data["proposals"] == []
+    assert third.data["reason"].startswith("none qualify for that player with that team")
+    with pytest.raises(ValueError, match="matches none of your players"):
+        advisor.find_trades(A, give="nobody")
+    with pytest.raises(ValueError, match="matches several of your players"):
+        advisor.find_trades(A, give="e")
+    with pytest.raises(ValueError, match="matches no other team"):
+        advisor.find_trades(A, team="nobody")
+    with pytest.raises(ValueError, match="matches several teams"):
+        advisor.find_trades(A, team="r")
+
+
+def test_find_trades_never_offers_a_kept_player(make):
+    rig = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS)
+    rig.advisor.add_note("keep", MID.name, A)
+    data = rig.advisor.find_trades(A).data
+    assert data["proposals"] == []
+    assert data["reason"].startswith("none qualify:")
+
+
+def test_find_trades_names_rostered_players_bbm_does_not_project(make):
+    ghosts = [P(f"Ghost {i}", "SAC", ("C",), 0.0, 5) for i in range(7)]
+    env = make(World(ros_edit=TRADE_EDIT, yahoo_taken=ghosts), config=PUNT_PTS).advisor.find_trades(A)
+    assert "Hoops League: no BBM projection for 7 rostered players, left out: " in " ".join(env.notices)
+    assert any(n.endswith("Ghost 4 and 2 more") for n in env.notices)
+    assert len(env.data["proposals"]) == 1
+
+
+def test_find_trades_without_yahoos_rosters_is_no_data(make):
+    env = make(World(errors=no_taken(A))).advisor.find_trades(A)
+    assert env.data is None
+    assert env.notices
+
+
+def test_find_trades_without_the_league_list_is_no_data(make):
+    env = make(World(errors={("leagues", ""): ParseError("home", "no table")})).advisor.find_trades(A)
+    assert env.data is None
+    assert f"my team in league {A} is unknown: the league list is unavailable" in env.notices

@@ -65,6 +65,15 @@ class Player:
 
 
 @dataclass(frozen=True)
+class RosteredPlayer:
+    """A player on a fantasy team's roster, with the team that holds him."""
+
+    player: Player
+    team_id: str
+    team_name: str
+
+
+@dataclass(frozen=True)
 class RosterEntry:
     player: Player
     slot: str  # PG, SG, G, SF, PF, F, C, Util, BN, IL, IL+
