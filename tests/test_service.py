@@ -112,9 +112,7 @@ def matchup(league: str, week: int = 6, moves_used: int = 1) -> Matchup:
     )  # fmt: skip
 
 
-def bbm_row(
-    p: P, games: float = 1.0, own=None, status: str | None = None, minutes: float | None = None
-) -> BbmRow:
+def bbm_row(p: P, games: float = 1.0, own=None, status: str | None = None, minutes: float | None = None) -> BbmRow:
     cats = {c: p.value / 9 for c in NINE_CAT}
     return BbmRow(
         Projection(p.key, p.name, p.team, line(p.pts), p.value, cats, minutes),
@@ -136,9 +134,7 @@ class World:
             B: settings(B, "Big Men League", faab=True),
         }
     )
-    matchups: dict[str, Matchup] = field(
-        default_factory=lambda: {A: matchup(A), B: matchup(B)}
-    )
+    matchups: dict[str, Matchup] = field(default_factory=lambda: {A: matchup(A), B: matchup(B)})
     league_options: dict[str, str] = field(
         default_factory=lambda: {
             "1001": "_1. Hoops League (Yahoo!)",
@@ -151,12 +147,8 @@ class World:
     ros_games: dict[str, float] = field(default_factory=dict)  # name -> ROS g
     proj_minutes: dict[str, float] = field(default_factory=dict)  # name -> BBM projected m/g
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
-    week_seq: list[int] = field(
-        default_factory=list
-    )  # week() answers, then the matchup's
-    raise_on: dict[str, Exception] = field(
-        default_factory=dict
-    )  # site -> raised on fetch
+    week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
+    raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
     attempts: list[str] = field(default_factory=list)  # every fetch, even failed ones
     yahoo_waivers: list[FreeAgent] = field(
         default_factory=lambda: [
@@ -221,9 +213,7 @@ class FakeYahoo:
     def week(self, league):
         self._load("week", league, f"y/matchup/{league}")
         s = self.w.settings[league]
-        week = (
-            self.w.week_seq.pop(0) if self.w.week_seq else self.w.matchups[league].week
-        )
+        week = self.w.week_seq.pop(0) if self.w.week_seq else self.w.matchups[league].week
         return (week, s.week_start, s.week_end)
 
     def matchup(self, league, week=None):
@@ -238,14 +228,8 @@ class FakeYahoo:
     def roster(self, league, team_id):
         self._load("roster", league, f"y/team/{league}/{team_id}")
         if str(team_id) == "9":
-            return [
-                RosterEntry(self.w.yahoo_player(p), s)
-                for p, s in zip(MINE, MY_SLOTS, strict=True)
-            ]
-        return [
-            RosterEntry(self.w.yahoo_player(p), s)
-            for p, s in zip(OPP, ["G", "F", "C", "Util"], strict=True)
-        ]
+            return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(MINE, MY_SLOTS, strict=True)]
+        return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, ["G", "F", "C", "Util"], strict=True)]
 
     def free_agents(self, league, limit=50, position=None):
         self._load("free_agents", league, f"y/players/{league}?status=A")
@@ -268,9 +252,7 @@ class FakeBbm:
     def __init__(self, session, world: World) -> None:
         self.s, self.w = session, world
 
-    def _page(
-        self, rows, game_date=None, league=None, games=(), uncovered=()
-    ) -> BbmPage:
+    def _page(self, rows, game_date=None, league=None, games=(), uncovered=()) -> BbmPage:
         return BbmPage(
             rows,
             game_date,
@@ -431,10 +413,7 @@ def test_needs_login_returns_cached_stale_with_notice(make):
     assert ages(env)[f"yahoo:matchup:{A}"].stale is True
     login = [n for n in env.notices if n.startswith("yahoo needs login")]
     assert login and "/h2h-advisor:setup" in login[0]
-    assert (
-        "uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
-        in login[0]
-    )
+    assert "uv run --directory <path to the h2h-advisor plugin> h2h-advisor login" in login[0]
     assert rig.factory.calls == calls_before + 1
     assert len(rig.world.attempts) == attempts_before + 1  # one attempt, no retry
 
@@ -641,9 +620,7 @@ def test_short_yahoo_name_gets_its_bbm_projection(make):
     world = World(yahoo_names={MID.name: "N. Alexander-Walker"})
     short = make(world).advisor.analyze_week(A)
     assert not any("no BBM projection" in n for n in short.notices)
-    assert short.data["analysis"].my_proj.pts == pytest.approx(
-        full.data["analysis"].my_proj.pts
-    )
+    assert short.data["analysis"].my_proj.pts == pytest.approx(full.data["analysis"].my_proj.pts)
     assert short.data["analysis"].my_proj.pts > 0
 
 
@@ -652,9 +629,7 @@ def test_short_opponent_name_gets_its_bbm_projection(make):
     world = World(yahoo_names={OPP[0].name: "O. One"})
     short = make(world).advisor.analyze_week(A)
     assert not any("no BBM projection" in n for n in short.notices)
-    assert short.data["analysis"].opp_proj.pts == pytest.approx(
-        full.data["analysis"].opp_proj.pts
-    )
+    assert short.data["analysis"].opp_proj.pts == pytest.approx(full.data["analysis"].opp_proj.pts)
 
 
 def test_unmatched_yahoo_name_is_still_reported_without_a_projection(make):
@@ -675,9 +650,7 @@ def test_unavailable_day_page_leaves_that_day_out_with_notice(make):
 
 
 def test_no_day_page_at_all_means_no_week_analysis(make):
-    world = World(
-        errors={("day", d.isoformat()): ParseError("bbm", "no table") for d in SCHEDULE}
-    )
+    world = World(errors={("day", d.isoformat()): ParseError("bbm", "no table") for d in SCHEDULE})
     env = make(world).advisor.analyze_week(A)
     assert env.data is None
     assert any("no BBM day page available" in n for n in env.notices)
@@ -797,16 +770,12 @@ def test_waiver_merge_takes_date_and_positions_from_yahoo(make):
     waiver = next(f for f in env.data["free_agents"] if f.player.key == WAIVER.key)
     assert waiver.on_waivers and waiver.waiver_clear == date(2026, 11, 27)
     assert waiver.player.positions == ("PG", "SG")
-    assert env.data["claims"] == {
-        WAIVER.key: {"waiver_clear": "2026-11-27", "faab": True}
-    }
+    assert env.data["claims"] == {WAIVER.key: {"waiver_clear": "2026-11-27", "faab": True}}
 
 
 def test_short_yahoo_waiver_name_matches_the_bbm_waiver_player(make):
     short = Player(player_key("W. Guy", "CHI"), "W. Guy", "CHI", ("PG", "SG"))
-    world = World(
-        yahoo_waivers=[FreeAgent(short, True, waiver_clear=date(2026, 11, 27))]
-    )
+    world = World(yahoo_waivers=[FreeAgent(short, True, waiver_clear=date(2026, 11, 27))])
     env = make(world).advisor.free_agents(B)
     waivers = [f for f in env.data["free_agents"] if f.on_waivers]
     assert [f.player.key for f in waivers] == [WAIVER.key]  # one player, BBM's key
@@ -861,9 +830,7 @@ def test_waiver_without_yahoo_date_keeps_none_when_the_yahoo_list_is_cut_off(mak
 def test_rank_streamers_never_suggests_never_drop(make, monkeypatch):
     # Spare Guard's swaps gain ~0.04 expected categories: below the negligible cut.
     monkeypatch.setattr("h2h_advisor.analysis.streamers.MIN_GAIN", 1e-9)
-    config = Config(
-        never_drop=[WING.name]
-    )  # Bench Wing is the lowest ROS value on my roster
+    config = Config(never_drop=[WING.name])  # Bench Wing is the lowest ROS value on my roster
     env = make(config=config).advisor.rank_streamers(A, "rest_of_week")
     options = env.data["options"]
     assert options, env.data["reason"]
@@ -879,9 +846,7 @@ def test_rank_streamers_without_never_drop_may_drop_lowest(make):
 def test_rank_streamers_reports_waiver_claims(make):
     env = make().advisor.rank_streamers(B, "rest_of_week")
     options = env.data["options"]
-    adds = {o.add.key for o in options} | {
-        o.follow_up.add.key for o in options if o.follow_up
-    }
+    adds = {o.add.key for o in options} | {o.follow_up.add.key for o in options if o.follow_up}
     claims = env.data["claims"]
     assert set(claims) == adds & {WAIVER.key}
     for claim in claims.values():
@@ -908,9 +873,7 @@ def test_history_cached_permanently_fetches_only_new_weeks(make):
 
 
 def test_build_uses_pinned_config(make):
-    config = Config(
-        leagues={A: LeagueConfig(build={"punt": ["TO"], "strong": ["PTS"]})}
-    )
+    config = Config(leagues={A: LeagueConfig(build={"punt": ["TO"], "strong": ["PTS"]})})
     build = make(config=config).advisor.build(A).data
     assert build.source == "pinned" and build.punt == frozenset({Category.TO})
 
@@ -933,17 +896,13 @@ def test_daily_brief_one_session_all_leagues(make):
 
 def test_daily_brief_reports_progress_after_each_league(make):
     seen = []
-    env = make().advisor.daily_brief(
-        "all", progress=lambda done, total, league: seen.append((done, total, league))
-    )
+    env = make().advisor.daily_brief("all", progress=lambda done, total, league: seen.append((done, total, league)))
     assert set(env.data["leagues"]) == {A, B}
     assert seen == [(1, 2, A), (2, 2, B)]
 
 
 def test_daily_brief_shares_day_pages_when_a_league_fails_after_them(make):
-    world = World(
-        errors={("league_view", "1002"): RuntimeError("boom"), **no_taken(B)}
-    )
+    world = World(errors={("league_view", "1002"): RuntimeError("boom"), **no_taken(B)})
     rig = make(world)
     env = rig.advisor.daily_brief()
     assert rig.factory.calls == 1
@@ -951,9 +910,7 @@ def test_daily_brief_shares_day_pages_when_a_league_fails_after_them(make):
     assert env.data["leagues"][B] is None
     assert f"{B}: boom" in env.notices
     # both leagues analysed the whole week; each date's page loaded once
-    assert [rig.world.count(f"b/day/{d.isoformat()}") for d in sorted(SCHEDULE)] == [
-        1
-    ] * 5
+    assert [rig.world.count(f"b/day/{d.isoformat()}") for d in sorted(SCHEDULE)] == [1] * 5
     assert rig.world.count("b/league/1002") == 1
 
 
@@ -1023,9 +980,7 @@ def test_no_game_days_are_comma_separated_and_absent_days_unreported(make, monke
     world = World(errors={("day", "2026-11-29"): ParseError("bbm", "no table")})
     facts = make(world).advisor.daily_brief([A]).data["leagues"][A]["facts"]
     assert "No NBA games: 2026-11-26, 2026-11-28" in facts
-    assert not any(
-        "2026-11-29" in f for f in facts if f.startswith(("No NBA", "Light"))
-    )
+    assert not any("2026-11-29" in f for f in facts if f.startswith(("No NBA", "Light")))
 
 
 def test_one_game_light_day_says_game_not_games(make, monkeypatch):
@@ -1091,10 +1046,7 @@ def test_schedule_skips_days_without_a_page_and_says_so(make):
 
 def test_schedule_with_no_page_at_all_is_none(make):
     world = World(errors={("day", "2026-11-25"): ParseError("bbm", "no table")})
-    assert (
-        make(world).advisor.schedule(date(2026, 11, 25), date(2026, 11, 25)).data
-        is None
-    )
+    assert make(world).advisor.schedule(date(2026, 11, 25), date(2026, 11, 25)).data is None
 
 
 # -- fix round 1 -----------------------------------------------------------------------
@@ -1112,9 +1064,7 @@ def test_free_agent_out_per_bbm_status_is_not_recommended(make):
     rig = make(world)
     fas = rig.advisor.free_agents(A).data["free_agents"]
     assert next(f for f in fas if f.player.key == HOT.key).player.status == "O"
-    assert HOT.key not in {
-        o.add.key for o in rig.advisor.rank_streamers(A).data["options"]
-    }
+    assert HOT.key not in {o.add.key for o in rig.advisor.rank_streamers(A).data["options"]}
     assert HOT.key not in {u.add.key for u in rig.advisor.long_term_upgrades(A).data}
 
 
@@ -1123,16 +1073,12 @@ def test_long_term_upgrades_skip_players_with_no_ros_games(make):
     hot = next(u for u in upgrades if u.add.key == HOT.key)
     assert hot.ros_games == 40
     world = World(ros_games={HOT.name: 0})
-    assert HOT.key not in {
-        u.add.key for u in make(world).advisor.long_term_upgrades(A).data
-    }
+    assert HOT.key not in {u.add.key for u in make(world).advisor.long_term_upgrades(A).data}
 
 
 def test_yahoo_waivers_override_bbm_free_agent_status(make):
     world = World()
-    world.yahoo_waivers.append(
-        FreeAgent(HOT.player(), on_waivers=True, waiver_clear=date(2026, 11, 28))
-    )
+    world.yahoo_waivers.append(FreeAgent(HOT.player(), on_waivers=True, waiver_clear=date(2026, 11, 28)))
     rig = make(world)
     fas = {f.player.key: f for f in rig.advisor.free_agents(A).data["free_agents"]}
     assert fas[HOT.key].on_waivers and fas[HOT.key].waiver_clear == date(2026, 11, 28)
@@ -1163,18 +1109,13 @@ def test_auto_match_success_adds_notice(make):
         ({"1": "1 Liga Hoops"}, {"9": "_2. I Liga Hoops (Yahoo!)"}, {}),
     ],
 )  # fmt: skip
-def test_match_bbm_leagues_is_exact_or_truncated_and_one_to_one(
-    names, options, expected
-):
+def test_match_bbm_leagues_is_exact_or_truncated_and_one_to_one(names, options, expected):
     assert match_bbm_leagues(names, options) == expected
 
 
 def test_match_bbm_leagues_on_the_real_fixture_names():
     bbm = parse_page((BBM_FIXTURES / "ros.html").read_text("utf-8"), "ros")
-    yahoo = {
-        r.league_id: r.name
-        for r in parse_league_list((FIXTURES / "home.html").read_text("utf-8"))
-    }
+    yahoo = {r.league_id: r.name for r in parse_league_list((FIXTURES / "home.html").read_text("utf-8"))}
     assert match_bbm_leagues(yahoo, bbm.league_options) == {
         "51347": "602", "57243": "30008", "59422": "28681", "211727": "26949",
         "259619": "31648",
@@ -1229,9 +1170,7 @@ def test_today_horizon_keeps_schedule_days_for_a_player_resting_today(make):
     # every day's page is loaded for the schedule, but only today's rows are used
     assert rig.world.count("b/day/2026-11-26") == 1
     # not today (g = 0); later days are left to the schedule
-    assert week.ctx.active_days[BIG.key] == {
-        date(2026, 11, d) for d in (26, 27, 28, 29)
-    }
+    assert week.ctx.active_days[BIG.key] == {date(2026, 11, d) for d in (26, 27, 28, 29)}
     full = make(world)
     with full.advisor._calling() as call:
         whole = full.advisor._week(call, A, "rest_of_week", False)
@@ -1314,17 +1253,13 @@ def test_rotation_players_are_kept_off_the_drop_list(make):
 
 def test_minutes_in_line_with_the_projection_do_not_protect(make):
     world = World(proj_minutes={p.name: 27.0 for p in EVERYONE})  # BBM already expects 27
-    league = make(world, espn=FakeEspn(mpg=28.0)).advisor.daily_brief(
-        [A], horizon="rest_of_week"
-    ).data["leagues"][A]
+    league = make(world, espn=FakeEspn(mpg=28.0)).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     assert not any(f.startswith("Kept off the drop list") for f in league["facts"])
 
 
 def test_minutes_above_the_projection_protect(make):
     world = World(proj_minutes={p.name: 21.0 for p in EVERYONE})  # 28 vs 21: a role BBM missed
-    league = make(world, espn=FakeEspn(mpg=28.0)).advisor.daily_brief(
-        [A], horizon="rest_of_week"
-    ).data["leagues"][A]
+    league = make(world, espn=FakeEspn(mpg=28.0)).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     assert any(f.startswith("Kept off the drop list") for f in league["facts"])
 
 

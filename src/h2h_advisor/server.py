@@ -51,13 +51,8 @@ INSTRUCTIONS = (
 )
 
 Horizon = Literal["today", "rest_of_week"]
-READ_ONLY = (
-    " It is read-only and never changes anything on Yahoo or Basketball Monster."
-)
-LOCAL_ONLY = (
-    " It writes only the local notes file and never changes anything on Yahoo or "
-    "Basketball Monster."
-)
+READ_ONLY = " It is read-only and never changes anything on Yahoo or Basketball Monster."
+LOCAL_ONLY = " It writes only the local notes file and never changes anything on Yahoo or Basketball Monster."
 
 mcp = MCPServer("h2h-advisor", instructions=INSTRUCTIONS)
 
@@ -92,9 +87,7 @@ def _parse_date(text: str, name: str) -> dt.date:
     try:
         return dt.date.fromisoformat(text)
     except ValueError:
-        raise ToolError(
-            f"invalid {name} {text!r}: use an ISO date, YYYY-MM-DD"
-        ) from None
+        raise ToolError(f"invalid {name} {text!r}: use an ISO date, YYYY-MM-DD") from None
 
 
 def _at_least_one(value: int, name: str) -> int:
@@ -133,8 +126,7 @@ def list_leagues(refresh: bool = False) -> dict[str, Any]:
 
 @_tool(
     "League settings",
-    "Scoring categories, roster slots, max adds per week and the current week for "
-    "one league (name or id).",
+    "Scoring categories, roster slots, max adds per week and the current week for one league (name or id).",
 )
 def get_league_settings(league: str, refresh: bool = False) -> dict[str, Any]:
     return _respond("league_settings", league=league, refresh=refresh)
@@ -142,12 +134,9 @@ def get_league_settings(league: str, refresh: bool = False) -> dict[str, Any]:
 
 @_tool(
     "Matchup",
-    "The head-to-head matchup (both teams' category totals so far) for this week or "
-    "a given week of one league.",
+    "The head-to-head matchup (both teams' category totals so far) for this week or a given week of one league.",
 )
-def get_matchup(
-    league: str, week: int | None = None, refresh: bool = False
-) -> dict[str, Any]:
+def get_matchup(league: str, week: int | None = None, refresh: bool = False) -> dict[str, Any]:
     return _respond("matchup", league=league, week=week, refresh=refresh)
 
 
@@ -162,8 +151,7 @@ def get_roster(league: str, team: str = "me", refresh: bool = False) -> dict[str
 
 @_tool(
     "Free agents",
-    "Best available free agents and waiver claims for one league, optionally "
-    "filtered to one position.",
+    "Best available free agents and waiver claims for one league, optionally filtered to one position.",
 )
 def get_free_agents(
     league: str,
@@ -186,9 +174,7 @@ def get_free_agents(
     "defaults to today) or for the rest of the season (scope='ros'; date is "
     "ignored).",
 )
-def get_projections(
-    scope: Literal["day", "ros"], date: str | None = None, refresh: bool = False
-) -> dict[str, Any]:
+def get_projections(scope: Literal["day", "ros"], date: str | None = None, refresh: bool = False) -> dict[str, Any]:
     day = None if date is None else _parse_date(date, "date")
     return _respond("projections", scope=scope, day=day, refresh=refresh)
 
@@ -252,9 +238,7 @@ def plan_adds(league: str, refresh: bool = False, target_cats: int | None = None
     "Free agents whose rest-of-season value beats someone on the roster; use for "
     "permanent swaps rather than streaming.",
 )
-def long_term_upgrades(
-    league: str, max_results: int = 5, refresh: bool = False
-) -> dict[str, Any]:
+def long_term_upgrades(league: str, max_results: int = 5, refresh: bool = False) -> dict[str, Any]:
     return _respond(
         "long_term_upgrades",
         league=league,
@@ -303,9 +287,7 @@ def league_progress(ctx: Context | None) -> Callable[[int, int, str], None]:
         if ctx is None:
             return
         try:
-            anyio.from_thread.run(
-                ctx.report_progress, done, total, f"league {league} done"
-            )
+            anyio.from_thread.run(ctx.report_progress, done, total, f"league {league} done")
         except Exception:  # noqa: BLE001 - no request, no worker thread, client gone
             return
 
@@ -314,8 +296,7 @@ def league_progress(ctx: Context | None) -> Callable[[int, int, str], None]:
 
 @_tool(
     "Status",
-    "Login state, page loads against the daily caps, cache ages and recently "
-    "blocked requests; loads no pages.",
+    "Login state, page loads against the daily caps, cache ages and recently blocked requests; loads no pages.",
     open_world=False,
 )
 def status() -> dict[str, Any]:
@@ -377,8 +358,7 @@ def list_notes(league: str | None = None) -> dict[str, Any]:
 
 @_note_tool(
     "Remove note",
-    "Forget one note by its id (from add_note or list_notes), when the user's "
-    "guidance no longer holds.",
+    "Forget one note by its id (from add_note or list_notes), when the user's guidance no longer holds.",
     idempotent=True,
 )
 def remove_note(note_id: int) -> dict[str, Any]:

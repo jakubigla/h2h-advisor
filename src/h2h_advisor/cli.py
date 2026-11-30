@@ -68,15 +68,11 @@ def _parser() -> argparse.ArgumentParser:
 def _session(headless: bool) -> tuple[Cache, BrowserSession]:
     cache = Cache(paths.cache_db())
     limiter = RateLimiter(cache, load_config().limits)
-    session = BrowserSession(
-        cache, limiter, GuardRules.load(), headless=headless, minimized=False
-    )
+    session = BrowserSession(cache, limiter, GuardRules.load(), headless=headless, minimized=False)
     return cache, session
 
 
-def wait_for_enter(
-    page: Any, prompt: str, read_line: Callable[[str], object] = input
-) -> bool:
+def wait_for_enter(page: Any, prompt: str, read_line: Callable[[str], object] = input) -> bool:
     """Wait for Enter while keeping Playwright's event loop running.
 
     The sync API only dispatches route callbacks while Python is inside a
@@ -109,9 +105,7 @@ def chrome_binary() -> Path:
     return Path(os.environ.get(CHROME_ENV) or CHROME_BIN)
 
 
-def _wait_for_enter_or_exit(
-    proc: subprocess.Popen[bytes], read_line: Callable[[str], object]
-) -> bool:
+def _wait_for_enter_or_exit(proc: subprocess.Popen[bytes], read_line: Callable[[str], object]) -> bool:
     """True if Enter (or EOF) came first, False if Chrome exited first."""
     entered = threading.Event()
 
@@ -138,8 +132,7 @@ def _quit_chrome(proc: subprocess.Popen[bytes]) -> None:
         proc.kill()
         proc.wait()
         print(
-            f"Chrome ignored SIGTERM for {CHROME_QUIT_TIMEOUT_S} s and was killed; "
-            "cookies may not have been saved.",
+            f"Chrome ignored SIGTERM for {CHROME_QUIT_TIMEOUT_S} s and was killed; cookies may not have been saved.",
             file=sys.stderr,
         )
 
@@ -208,9 +201,7 @@ def _supervise(
     return 0
 
 
-def login(
-    stdin_is_tty: bool | None = None, read_line: Callable[[str], object] = input
-) -> int:
+def login(stdin_is_tty: bool | None = None, read_line: Callable[[str], object] = input) -> int:
     """Open a plain Chrome on the profile and wait until the human is done."""
     binary = chrome_binary()
     if not (binary.is_file() and os.access(binary, os.X_OK)):
@@ -251,9 +242,7 @@ def login(
                     start_new_session=True,
                 )
             except OSError as exc:
-                print(
-                    f"could not start Google Chrome at {binary}: {exc}", file=sys.stderr
-                )
+                print(f"could not start Google Chrome at {binary}: {exc}", file=sys.stderr)
                 return 1
             try:
                 print(
@@ -301,10 +290,7 @@ def _discover(url: str, headless: bool) -> int:
     print(f"saved {target}")
     print("recent blocked requests:")
     for entry in cache.recent_blocked():
-        print(
-            f"  {entry['at']:%H:%M:%S} {entry['site']} {entry['method']} "
-            f"{entry['url']} ({entry['reason']})"
-        )
+        print(f"  {entry['at']:%H:%M:%S} {entry['site']} {entry['method']} {entry['url']} ({entry['reason']})")
     return 0
 
 

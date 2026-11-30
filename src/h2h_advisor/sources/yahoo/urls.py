@@ -40,9 +40,7 @@ def team(league_id: int, team_id: int) -> str:
     return f"{BASE}/nba/{league}/{_positive_int(team_id, 'team_id')}"
 
 
-def free_agents(
-    league_id: int, start: int = 0, position: str | None = None, status: str = "A"
-) -> str:
+def free_agents(league_id: int, start: int = 0, position: str | None = None, status: str = "A") -> str:
     """Players page filtered by availability: `A` (free agents and waivers, the
     default), `FA` (free agents only), `W` (waivers only) or `T` (taken: on a roster).
 
@@ -55,19 +53,10 @@ def free_agents(
     params = {"status": status}
     if position is not None:
         if position not in POSITIONS:
-            raise ValueError(
-                f"position must be one of {sorted(POSITIONS)}, got {position!r}"
-            )
+            raise ValueError(f"position must be one of {sorted(POSITIONS)}, got {position!r}")
         params["pos"] = position
-    if (
-        isinstance(start, bool)
-        or not isinstance(start, int)
-        or start < 0
-        or start % PAGE_SIZE
-    ):
-        raise ValueError(
-            f"start must be a non-negative multiple of {PAGE_SIZE}, got {start!r}"
-        )
+    if isinstance(start, bool) or not isinstance(start, int) or start < 0 or start % PAGE_SIZE:
+        raise ValueError(f"start must be a non-negative multiple of {PAGE_SIZE}, got {start!r}")
     if start:
         params["count"] = str(start)
     return f"{url}?{urlencode(params)}"

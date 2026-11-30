@@ -201,8 +201,14 @@ def test_drop_first_player_leads_the_pool_whatever_his_value_or_minutes():
     roster = [entry("cheap", "AAA"), entry("wolf", "BBB"), entry("good", "CCC")]
     ros = {"cheap": -1.0, "wolf": 5.0, "good": 9.0, "f": 0.0}
     pool = drop_pool(
-        roster, ros, [fa("f", "FFF")], set(), 0.5, None,
-        keep=frozenset({"wolf"}), drop_first=frozenset({"wolf"}),
+        roster,
+        ros,
+        [fa("f", "FFF")],
+        set(),
+        0.5,
+        None,
+        keep=frozenset({"wolf"}),
+        drop_first=frozenset({"wolf"}),
     )
     assert [e.player.key for e in pool] == ["wolf", "cheap"]
     slots = drop_pool(roster, ros, [fa("f", "FFF")], set(), 0.5, stream_slots=1, drop_first=frozenset({"wolf"}))
@@ -307,9 +313,7 @@ def test_out_status_free_agent_excluded():
 
 
 def test_tomorrow_lineup_shifts_start():
-    ctx, fas, pool = streaming_ctx(
-        {"todayonly": [day(0)], "tmrw": [day(1)]}, lineup_effective="tomorrow"
-    )
+    ctx, fas, pool = streaming_ctx({"todayonly": [day(0)], "tmrw": [day(1)]}, lineup_effective="tomorrow")
     options, _ = rank_streamers(ctx, fas, pool, "today", NO_BUILD)
     assert [o.add.key for o in options] == ["tmrw"]
     assert options[0].start_days == [day(1)]
@@ -524,9 +528,7 @@ def test_punted_category_gives_no_credit():
     options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", punt_blk)
     assert [o.add.key for o in options] == ["ast"]  # BLK-only add earns nothing, so it is not offered
     blk_only = ([fas[0]], pool)
-    assert rank_streamers(ctx, *blk_only, "rest_of_week", punt_blk) == (
-        [], "no move improves this week's outlook"
-    )
+    assert rank_streamers(ctx, *blk_only, "rest_of_week", punt_blk) == ([], "no move improves this week's outlook")
 
     options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)
     by_add = {o.add.key: o for o in options}
@@ -614,7 +616,10 @@ def test_one_win_ignores_punted_category_changes():
     )
     plain = StatLine(ast=5.4)
     ctx_plain, fas_plain, pool_plain = streaming_ctx(
-        {"a": [day(0)]}, fa_per_game={"a": plain}, my_totals=_MINE, opp_totals=_THEIRS,
+        {"a": [day(0)]},
+        fa_per_game={"a": plain},
+        my_totals=_MINE,
+        opp_totals=_THEIRS,
         scoring_type="one_win",
     )
     with_blk, _ = rank_streamers(ctx, fas, pool, "today", PUNT_BLK)
@@ -631,13 +636,14 @@ def test_one_win_needs_a_real_gain():
     sweep = StatLine(fgm=200, fga=400, ftm=160, fta=200, pts=1000, reb=500, ast=500, stl=100, blk=100, tpm=100)
     beaten = StatLine(fgm=100, fga=400, ftm=80, fta=200, to=500)
     ctx, fas, pool = streaming_ctx(
-        {"a": [day(0)]}, fa_per_game={"a": StatLine(pts=30)}, my_totals=sweep, opp_totals=beaten,
+        {"a": [day(0)]},
+        fa_per_game={"a": StatLine(pts=30)},
+        my_totals=sweep,
+        opp_totals=beaten,
         scoring_type="one_win",
     )
     assert analyze_week(ctx).matchup_win_prob == pytest.approx(1.0)
-    assert rank_streamers(ctx, fas, pool, "today", NO_BUILD) == (
-        [], "no move improves this week's outlook"
-    )
+    assert rank_streamers(ctx, fas, pool, "today", NO_BUILD) == ([], "no move improves this week's outlook")
 
 
 def test_one_win_follow_up_uses_the_same_objective():
@@ -698,8 +704,11 @@ def test_gain_threshold_depends_on_scoring_type(scoring_type, kept, monkeypatch)
 
     def ranked(scoring_type):
         ctx, fas, pool = streaming_ctx(
-            {"a": [day(0)]}, fa_per_game={"a": StatLine(reb=2.0, stl=1.0, tpm=1.5)},
-            my_totals=mine, opp_totals=theirs, scoring_type=scoring_type,
+            {"a": [day(0)]},
+            fa_per_game={"a": StatLine(reb=2.0, stl=1.0, tpm=1.5)},
+            my_totals=mine,
+            opp_totals=theirs,
+            scoring_type=scoring_type,
         )
         return rank_streamers(ctx, fas, pool, "today", NO_BUILD)
 
@@ -822,6 +831,7 @@ def test_production_scales_the_variance_a_player_game_adds():
 
 # --- dated add plan ----------------------------------------------------------
 
+
 def test_plan_beats_the_frozen_roster_and_dates_the_move():
     ctx, fas, pool = streaming_ctx({"early": [day(0), day(1), day(2)]}, fa_values={"early": 2.0})
     plan = plan_adds(ctx, fas, pool)
@@ -876,6 +886,7 @@ def test_plan_moves_are_dated_in_order_and_count_adds_left():
 
 
 # --- IL activation -----------------------------------------------------------
+
 
 def _il_ctx(status):
     ctx, _, _ = streaming_ctx({})
@@ -1066,9 +1077,7 @@ def test_plan_scores_a_lower_valued_player_who_plays_on_the_day():
     assert [m.add.key for m in plan.moves] == ["modest"]
 
 
-@pytest.mark.parametrize(
-    ("scoring_type", "bar"), [("one_win", "PLAN_MIN_GAIN"), ("categories", "PLAN_MIN_GAIN_CATS")]
-)
+@pytest.mark.parametrize(("scoring_type", "bar"), [("one_win", "PLAN_MIN_GAIN"), ("categories", "PLAN_MIN_GAIN_CATS")])
 def test_a_drop_who_starts_clears_the_same_bar_as_one_who_does_not(monkeypatch, scoring_type, bar):
     # The gain is already net of the games the drop gives up, so a second, higher bar for a
     # drop who would have started charges those games twice. With 7 adds in a two-week
@@ -1106,8 +1115,7 @@ def test_plan_finds_an_early_add_that_a_bigger_later_add_replaces():
     bigs = {f"big{i}": [day(1)] for i in range(5)}
     ctx, fas, pool = streaming_ctx(
         {"wing": [day(0)]} | bigs,
-        fa_per_game={"wing": StatLine(ast=2.0)}
-        | {f"big{i}": StatLine(ast=4.0 - i * 0.2) for i in range(5)},
+        fa_per_game={"wing": StatLine(ast=2.0)} | {f"big{i}": StatLine(ast=4.0 - i * 0.2) for i in range(5)},
         my_totals=_LOCKED,
         opp_totals=_AST_LEAD,
     )
@@ -1126,8 +1134,14 @@ def test_plan_finds_a_chain_that_starts_with_a_move_ranked_below_many_near_equal
     centres = {f"c{i}": [day(1)] for i in range(6)}
     fa_days = {"wing": [day(0)], "guard": [day(2)]} | centres
     positions = {"wing": ("SF",), "guard": ("PG",)} | {k: ("C",) for k in centres}
-    per_game = {"M1": AVG, "O1": AVG, "D": AVG, "G1": StatLine(ast=1.0), "wing": StatLine(ast=2.0),
-                "guard": StatLine(ast=2.5)} | {f"c{i}": StatLine(ast=4.0 - i * 0.1) for i in range(6)}
+    per_game = {
+        "M1": AVG,
+        "O1": AVG,
+        "D": AVG,
+        "G1": StatLine(ast=1.0),
+        "wing": StatLine(ast=2.0),
+        "guard": StatLine(ast=2.5),
+    } | {f"c{i}": StatLine(ast=4.0 - i * 0.1) for i in range(6)}
     team_days = {"MMM": WEEK_DAYS, "OOO": WEEK_DAYS, "DDD": [], "GGG": [day(2)]}
     ctx = make_ctx(
         my_roster=[entry("M1", "MMM", ("Util",)), entry("D", "DDD"), entry("G1", "GGG")],
@@ -1144,7 +1158,5 @@ def test_plan_finds_a_chain_that_starts_with_a_move_ranked_below_many_near_equal
     plan = plan_adds(ctx, fas, [ctx.my_roster[1], ctx.my_roster[2]])
     # Each plays his one game: the wing on day 0, the best centre on day 1, the guard on
     # day 2 (for G1 directly or for a spent streamer: one bar for both, the same games).
-    assert [(m.on, m.add.key) for m in plan.moves] == [
-        (day(0), "wing"), (day(1), "c0"), (day(2), "guard")
-    ]
+    assert [(m.on, m.add.key) for m in plan.moves] == [(day(0), "wing"), (day(1), "c0"), (day(2), "guard")]
     assert plan.moves[0].drop.key == "D"

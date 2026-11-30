@@ -103,9 +103,7 @@ def test_team_codes_are_canonicalised(daily, ros):
     assert "PHX" in daily_teams
     assert {"PHX", "NOP"} <= ros_teams
     assert not ({"PHO", "NOR"} & (daily_teams | ros_teams))
-    assert all(
-        r.projection.player_key.endswith("|" + r.projection.nba_team) for r in ros.rows
-    )
+    assert all(r.projection.player_key.endswith("|" + r.projection.nba_team) for r in ros.rows)
 
 
 def test_positions_split_on_known_tokens():
@@ -141,9 +139,7 @@ GAMES_2026_11_25 = (
 )
 
 
-def _games_page(
-    body_rows: str, *, header: str = "<th>#</th><th></th><th>Game</th><th>Time</th>"
-) -> str:
+def _games_page(body_rows: str, *, header: str = "<th>#</th><th></th><th>Game</th><th>Time</th>") -> str:
     """The daily fixture with its games table swapped for synthetic markup."""
     html = load("daily_2026-11-25.html")
     start = html.index('<table class="table-bordered')
@@ -238,9 +234,7 @@ def test_placeholder_row_without_a_game_cell_means_no_games():
 
 
 def test_no_games_text_in_the_games_section_without_a_table_means_no_games():
-    page = parsers.parse_page(
-        _day_page_without_players("<p>No games today.</p>"), "day"
-    )
+    page = parsers.parse_page(_day_page_without_players("<p>No games today.</p>"), "day")
     assert page.games == ()
 
 
@@ -256,9 +250,7 @@ def test_missing_games_table_on_a_real_game_day_is_a_parse_error():
     html = load("daily_2026-11-25.html")
     start = html.index('<table class="table-bordered')
     end = html.index("</table>", start) + len("</table>")
-    html = html[:start] + html[end:].replace(
-        "</body>", "<p>no games for 4 days</p></body>"
-    )
+    html = html[:start] + html[end:].replace("</body>", "<p>no games for 4 days</p></body>")
     with pytest.raises(ParseError, match="games table"):
         parsers.parse_page(html, "day")
 
@@ -493,10 +485,7 @@ def test_league_options(daily, league_view):
 
 
 def test_league_name_strips_numeric_prefix():
-    assert (
-        parsers.league_name("_1. H2H Quokka/Wombat Cup (Yahoo!)")
-        == "H2H Quokka/Wombat Cup (Yahoo!)"
-    )
+    assert parsers.league_name("_1. H2H Quokka/Wombat Cup (Yahoo!)") == "H2H Quokka/Wombat Cup (Yahoo!)"
     assert parsers.league_name("3. Emu Superliga (Yahoo!)") == "Emu Superliga (Yahoo!)"
     assert parsers.league_name("No prefix") == "No prefix"
 
@@ -553,9 +542,7 @@ def test_blank_own_on_all_teams_filter_with_empty_owner_is_free_agent():
 
 
 def test_blank_own_with_other_team_owner_is_none():
-    page = parsers.parse_page(
-        _page("", filter_value="AllPlayers", owner="Other Team"), "ros"
-    )
+    page = parsers.parse_page(_page("", filter_value="AllPlayers", owner="Other Team"), "ros")
     assert page.rows[0].own is None
 
 
@@ -566,9 +553,7 @@ def test_waiver_flag_wins_on_all_teams_filter():
 
 
 def test_row_without_name_link_is_skipped():
-    html = _page("", filter_value="AllPlayers").replace(
-        '<a href="playerinfo.aspx?i=1">A. Guy Jr.</a>', "A. Guy Jr."
-    )
+    html = _page("", filter_value="AllPlayers").replace('<a href="playerinfo.aspx?i=1">A. Guy Jr.</a>', "A. Guy Jr.")
     assert parsers.parse_page(html, "ros").rows == []
 
 
@@ -611,9 +596,7 @@ def test_daily_page_without_date_parse_error():
 
 def test_status_column_gives_the_injury_label(ros):
     statuses = Counter(r.status for r in ros.rows if r.status)
-    assert statuses == Counter(
-        {"INJ": 17, "Q": 7, "OUT": 2, "D": 1, "IN": 1, "Off Inj": 1}
-    )
+    assert statuses == Counter({"INJ": 17, "Q": 7, "OUT": 2, "D": 1, "IN": 1, "Off Inj": 1})
     assert sum(1 for r in ros.rows if r.status is None) == len(ros.rows) - 29
 
 

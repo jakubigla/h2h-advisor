@@ -98,8 +98,7 @@ def _build[T](cls: type[T], section: dict, where: str, path: Path) -> T:
     unknown = sorted(set(section) - known)
     if unknown:
         raise ValueError(
-            f"{where} has unknown key(s) {', '.join(unknown)} in {path}; "
-            f"known keys: {', '.join(sorted(known))}"
+            f"{where} has unknown key(s) {', '.join(unknown)} in {path}; known keys: {', '.join(sorted(known))}"
         )
     return cls(**section)
 

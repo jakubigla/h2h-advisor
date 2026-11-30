@@ -1,6 +1,7 @@
 ---
-description: Turn a live Yahoo or Basketball Monster page into a sanitized parser test fixture
-argument-hint: "<url> [fixture-name]"
+argument-hint: <url> [fixture-name]
+description: Turn a live Yahoo or Basketball Monster page into a sanitized parser
+  test fixture
 ---
 
 Make a parser fixture from: `$ARGUMENTS`

@@ -116,11 +116,7 @@ class GuardRules:
         rather than silently falling back to something more permissive.
         """
         if path is None:
-            text = (
-                resources.files("h2h_advisor.browser")
-                .joinpath("guard_rules.toml")
-                .read_text(encoding="utf-8")
-            )
+            text = resources.files("h2h_advisor.browser").joinpath("guard_rules.toml").read_text(encoding="utf-8")
         else:
             text = path.read_text(encoding="utf-8")
         return cls.from_dict(tomllib.loads(text))
@@ -138,8 +134,7 @@ class GuardRules:
             yahoo=YahooRules(
                 action_patterns=tuple(p.lower() for p in yahoo["action_patterns"]),
                 post_allow=tuple(
-                    PostAllow(url_prefix=e["url_prefix"], operation=e["operation"])
-                    for e in yahoo["post_allow"]
+                    PostAllow(url_prefix=e["url_prefix"], operation=e["operation"]) for e in yahoo["post_allow"]
                 ),
             ),
             bbm=bbm_rules,
@@ -149,9 +144,7 @@ class GuardRules:
 
 def _build_bbm_rules(bbm: dict[str, Any]) -> BbmRules:
     post_pages = _lower_set(bbm["post_pages"])
-    post_fields = {
-        path.lower(): _fold_set(names) for path, names in bbm["post_fields"].items()
-    }
+    post_fields = {path.lower(): _fold_set(names) for path, names in bbm["post_fields"].items()}
     post_field_patterns = {
         path.lower(): tuple(_compile_pattern(p) for p in patterns)
         for path, patterns in bbm["post_field_patterns"].items()
@@ -216,14 +209,10 @@ def _check_bbm_consistency(rules: BbmRules) -> None:
         ),
     ):
         for name in names - exact_fields:
-            raise ValueError(
-                f"bbm {table} entry {name!r} is not an exact post_fields name"
-            )
+            raise ValueError(f"bbm {table} entry {name!r} is not an exact post_fields name")
 
     for name in rules.post_settable_fields - exact_fields:
-        raise ValueError(
-            f"bbm post_settable_fields entry {name!r} is not an exact post_fields name"
-        )
+        raise ValueError(f"bbm post_settable_fields entry {name!r} is not an exact post_fields name")
 
     allowlisted = exact_fields | rules.post_submit_buttons | rules.post_settable_fields
     allowlisted |= frozenset(t.casefold() for t in rules.post_event_targets)
@@ -255,9 +244,7 @@ def _packaged_rules() -> GuardRules:
     return GuardRules.load()
 
 
-def site_of(
-    url: str, rules: GuardRules | None = None
-) -> Literal["yahoo", "bbm"] | None:
+def site_of(url: str, rules: GuardRules | None = None) -> Literal["yahoo", "bbm"] | None:
     """Which site a URL belongs to. Login hosts and unknown hosts give None."""
     rules = rules or _packaged_rules()
     host = _http_host(url)
@@ -351,9 +338,7 @@ def _decide(req: RequestInfo, rules: GuardRules) -> Verdict:
     return _decide_bbm(req, method, path, query, rules)
 
 
-def _decide_yahoo(
-    req: RequestInfo, method: str, path: str, query: str, rules: GuardRules
-) -> Verdict:
+def _decide_yahoo(req: RequestInfo, method: str, path: str, query: str, rules: GuardRules) -> Verdict:
     target = f"{path}?{query}" if query else path
     for pattern in rules.yahoo.action_patterns:
         if pattern in target:
@@ -387,11 +372,7 @@ def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _has_mutation_query(node: Any) -> bool:
     if isinstance(node, dict):
         for key, value in node.items():
-            if (
-                key.casefold() == "query"
-                and isinstance(value, str)
-                and MUTATION_WORD.search(value)
-            ):
+            if key.casefold() == "query" and isinstance(value, str) and MUTATION_WORD.search(value):
                 return True
             if _has_mutation_query(value):
                 return True
@@ -413,9 +394,7 @@ def _yahoo_operation(post_data: str | None) -> str | None:
     return operation if isinstance(operation, str) and operation else None
 
 
-def _decide_bbm(
-    req: RequestInfo, method: str, path: str, query: str, rules: GuardRules
-) -> Verdict:
+def _decide_bbm(req: RequestInfo, method: str, path: str, query: str, rules: GuardRules) -> Verdict:
     matched = [p for p in rules.bbm.deny_path_patterns if p in path]
     if matched:
         return _deny(f"bbm deny path pattern '{matched[0]}'")
@@ -443,9 +422,7 @@ def _decide_bbm_read(path: str, query: str, rules: GuardRules) -> Verdict:
     WebForms event field or any control we would not post is denied.
     """
     page = path or "/"
-    if page not in rules.bbm.get_pages and not page.endswith(
-        rules.bbm.get_static_suffixes
-    ):
+    if page not in rules.bbm.get_pages and not page.endswith(rules.bbm.get_static_suffixes):
         return _deny(f"bbm GET {page} not in get_pages or a static asset")
     for key in parse_qs(query, keep_blank_values=True):
         if _is_denied_query_key(key.casefold(), rules.bbm):
@@ -462,9 +439,7 @@ def _is_denied_query_key(key: str, bbm: BbmRules) -> bool:
     )
 
 
-def _decide_bbm_post_body(
-    post_data: str | None, path: str, rules: GuardRules
-) -> Verdict:
+def _decide_bbm_post_body(post_data: str | None, path: str, rules: GuardRules) -> Verdict:
     page_fields = rules.bbm.post_fields.get(path)
     if page_fields is None:
         return _deny(f"bbm POST to {path} has no post_fields entry")
@@ -495,28 +470,17 @@ def _decide_bbm_post_body(
 
     page_patterns = rules.bbm.post_field_patterns.get(path, ())
     for name in fields:
-        if (
-            name not in BBM_ALWAYS_ALLOWED_FIELDS
-            and name not in page_fields
-            and not _matches_any(page_patterns, name)
-        ):
+        if name not in BBM_ALWAYS_ALLOWED_FIELDS and name not in page_fields and not _matches_any(page_patterns, name):
             return _deny(f"bbm POST field '{name}' not in post_fields for {path}")
 
     # One entry per posted value, so the same button twice counts as two.
-    buttons = [
-        name
-        for name, values in fields.items()
-        if name in rules.bbm.post_submit_buttons
-        for _ in values
-    ]
+    buttons = [name for name, values in fields.items() if name in rules.bbm.post_submit_buttons for _ in values]
     targets = fields.get("__eventtarget", [])
     if len(targets) > 1:
         return _deny("bbm POST has multiple __EVENTTARGET values")
     if targets and targets[0]:
         if targets[0] not in rules.bbm.post_event_targets:
-            return _deny(
-                f"bbm POST __EVENTTARGET '{targets[0]}' not in post_event_targets"
-            )
+            return _deny(f"bbm POST __EVENTTARGET '{targets[0]}' not in post_event_targets")
         if buttons:
             return _deny("bbm POST has both __EVENTTARGET and a submit button field")
         return _allow(f"bbm POST allowlisted __EVENTTARGET {targets[0]}")

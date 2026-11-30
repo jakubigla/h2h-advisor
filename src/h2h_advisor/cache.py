@@ -118,9 +118,7 @@ class Cache:
                 with self._connect() as conn:
                     mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
                     if mode.lower() != "wal":
-                        conn.execute(
-                            "PRAGMA journal_mode=WAL"
-                        )  # persistent in the file
+                        conn.execute("PRAGMA journal_mode=WAL")  # persistent in the file
                     conn.executescript(_SCHEMA)
                 return
             except sqlite3.OperationalError:
@@ -132,11 +130,7 @@ class Cache:
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         # isolation_level=None: autocommit; transactions are explicit (see _write).
-        with closing(
-            sqlite3.connect(
-                self._path, timeout=_BUSY_TIMEOUT_MS / 1000, isolation_level=None
-            )
-        ) as conn:
+        with closing(sqlite3.connect(self._path, timeout=_BUSY_TIMEOUT_MS / 1000, isolation_level=None)) as conn:
             conn.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
             yield conn
 
@@ -155,14 +149,10 @@ class Cache:
 
     def get(self, key: str) -> CachedItem | None:
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT value, fetched_at FROM items WHERE key = ?", (key,)
-            ).fetchone()
+            row = conn.execute("SELECT value, fetched_at FROM items WHERE key = ?", (key,)).fetchone()
         if row is None:
             return None
-        return CachedItem(
-            key=key, value=json.loads(row[0]), fetched_at=_from_ts(row[1])
-        )
+        return CachedItem(key=key, value=json.loads(row[0]), fetched_at=_from_ts(row[1]))
 
     def put(
         self,
@@ -198,9 +188,7 @@ class Cache:
     def item_ages(self) -> list[tuple[str, datetime]]:
         """Key and ``fetched_at`` of every cached item, ordered by key."""
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT key, fetched_at FROM items ORDER BY key"
-            ).fetchall()
+            rows = conn.execute("SELECT key, fetched_at FROM items ORDER BY key").fetchall()
         return [(key, _from_ts(at)) for key, at in rows]
 
     @staticmethod
@@ -229,8 +217,7 @@ class Cache:
     ) -> None:
         with self._write() as conn:
             conn.execute(
-                "INSERT INTO requests (site, method, url, verdict, reason, at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO requests (site, method, url, verdict, reason, at) VALUES (?, ?, ?, ?, ?, ?)",
                 (site, method, url, verdict, reason, _ts(now or datetime.now(UTC))),
             )
 
@@ -241,8 +228,7 @@ class Cache:
         end = start + timedelta(days=3)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT at FROM requests WHERE site = ? AND verdict = 'load' "
-                "AND at >= ? AND at < ?",
+                "SELECT at FROM requests WHERE site = ? AND verdict = 'load' AND at >= ? AND at < ?",
                 (site, _ts(start), _ts(end)),
             ).fetchall()
         return sum(1 for (at,) in rows if _from_ts(at).astimezone().date() == day)

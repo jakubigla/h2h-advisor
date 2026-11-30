@@ -95,9 +95,7 @@ def test_gap_is_tracked_per_site(cache, clock, sleeps):
 
 def test_blocked_requests_do_not_count_as_loads(cache, clock, sleeps):
     limiter = make_limiter(cache, clock, sleeps)
-    cache.log_request(
-        "yahoo", "POST", "u", "block", "action", now=T0 - timedelta(seconds=1)
-    )
+    cache.log_request("yahoo", "POST", "u", "block", "action", now=T0 - timedelta(seconds=1))
     limiter.acquire("yahoo")
     assert sleeps == []
 
@@ -115,9 +113,7 @@ def test_record_load_logs_get_load_at_clock_time(cache, clock, sleeps):
     assert cache.page_loads("yahoo", T0.astimezone().date()) == 1
     assert cache.last_load_at("yahoo") == T0
     with cache._connect() as conn:
-        row = conn.execute(
-            "SELECT method, url, verdict, reason FROM requests"
-        ).fetchone()
+        row = conn.execute("SELECT method, url, verdict, reason FROM requests").fetchone()
     assert row == ("GET", "https://example.test/page", "load", "")
 
 
@@ -132,9 +128,7 @@ def test_record_load_then_acquire_sleeps(cache, clock, sleeps):
 def test_daily_cap_raises(cache, clock, sleeps):
     limiter = make_limiter(cache, clock, sleeps)
     for _ in range(250):
-        cache.log_request(
-            "yahoo", "GET", "u", "load", "", now=T0 - timedelta(minutes=5)
-        )
+        cache.log_request("yahoo", "GET", "u", "load", "", now=T0 - timedelta(minutes=5))
     with pytest.raises(DailyCapReached) as exc:
         limiter.acquire("yahoo")
     assert exc.value.site == "yahoo"
@@ -146,9 +140,7 @@ def test_daily_cap_raises(cache, clock, sleeps):
 def test_below_cap_is_allowed(cache, clock, sleeps):
     limiter = make_limiter(cache, clock, sleeps)
     for _ in range(249):
-        cache.log_request(
-            "yahoo", "GET", "u", "load", "", now=T0 - timedelta(minutes=5)
-        )
+        cache.log_request("yahoo", "GET", "u", "load", "", now=T0 - timedelta(minutes=5))
     limiter.acquire("yahoo")
 
 

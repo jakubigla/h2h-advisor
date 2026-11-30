@@ -69,9 +69,7 @@ def _day_players(
             continue
         if active_days is not None and player.key in active_days and day not in active_days[player.key]:
             continue
-        players.append(
-            DayPlayer(player.key, player.positions, per_game[player.key], values.get(player.key, 0.0))
-        )
+        players.append(DayPlayer(player.key, player.positions, per_game[player.key], values.get(player.key, 0.0)))
     return players
 
 
@@ -94,8 +92,7 @@ def projected_rest(
         if active_days is None or player.key not in active_days:
             continue
         sitting = [
-            d for d in days
-            if player.nba_team in schedule.get(d, frozenset()) and d not in active_days[player.key]
+            d for d in days if player.nba_team in schedule.get(d, frozenset()) and d not in active_days[player.key]
         ]
         if sitting:
             rest.append((player, sitting))

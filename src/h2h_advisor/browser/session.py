@@ -151,9 +151,7 @@ def is_login_url(url: str, rules: GuardRules) -> bool:
     return host in rules.hosts.bbm and "/login" in parts.path.lower()
 
 
-def detect_auth_problem(
-    site: str, final_url: str, html: str, rules: GuardRules | None = None
-) -> str | None:
+def detect_auth_problem(site: str, final_url: str, html: str, rules: GuardRules | None = None) -> str | None:
     """Why this page shows we are not (usably) logged in, or None if it looks fine."""
     rules = rules or _default_rules()
     if is_login_url(final_url, rules):
@@ -251,9 +249,7 @@ class BrowserSession:
                 options["args"] = ["--start-minimized"]
             if self._proxy is not None:
                 options["proxy"] = self._proxy
-            context = playwright.chromium.launch_persistent_context(
-                str(paths.profile_dir()), **options
-            )
+            context = playwright.chromium.launch_persistent_context(str(paths.profile_dir()), **options)
             stack.callback(context.close)
             context.route("**/*", self._on_route)
             context.route_web_socket("**/*", self._on_web_socket)
@@ -369,9 +365,7 @@ class BrowserSession:
             if not decide(as_get, self._rules).allowed:
                 raise FetchFailed(site, "unsafe redirect")
 
-    def _load(
-        self, site: str, url: str, navigate: Callable[[], Any]
-    ) -> tuple[int, PageResult]:
+    def _load(self, site: str, url: str, navigate: Callable[[], Any]) -> tuple[int, PageResult]:
         """One rate-limited page load: navigate, then run every safety check."""
         self._limiter.acquire(site)
         try:
@@ -424,9 +418,7 @@ class BrowserSession:
         """
         bbm = self._rules.bbm
         if event_target not in bbm.post_event_targets:
-            raise FetchFailed(
-                site, f"postback event target {event_target!r} not allowed"
-            )
+            raise FetchFailed(site, f"postback event target {event_target!r} not allowed")
         for name in select or {}:
             if name.casefold() not in bbm.post_settable_fields:
                 raise FetchFailed(site, f"postback field {name!r} may not be set")
@@ -450,9 +442,7 @@ class BrowserSession:
 
     def download(self, site: str, url: str, trigger_selector: str) -> bytes:
         if trigger_selector not in self._rules.bbm.export_selectors:
-            raise ValueError(
-                f"selector {trigger_selector!r} is not an allowed export control"
-            )
+            raise ValueError(f"selector {trigger_selector!r} is not an allowed export control")
         if self._page.url != url:
             self.fetch(site, url)
         self._limiter.acquire(site)

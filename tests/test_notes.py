@@ -15,9 +15,7 @@ def test_no_file_means_no_notes(home):
 
 def test_add_defaults_to_two_weeks_and_round_trips(home):
     path = paths.notes_file()
-    note = notes.add(
-        path, "keep", "Backup Big", "57243", "starter is out: more minutes", TODAY
-    )
+    note = notes.add(path, "keep", "Backup Big", "57243", "starter is out: more minutes", TODAY)
     assert note.until == TODAY + timedelta(days=DEFAULT_DAYS)
     assert note.created == TODAY and note.id == 1
     assert notes.load(path) == [note]
@@ -34,9 +32,7 @@ def test_note_counts_through_its_last_day_then_expires(home):
         TODAY,
         until=TODAY + timedelta(days=3),
     )
-    assert [n.player for n in notes.active(path, TODAY + timedelta(days=3))] == [
-        "Bench Wing"
-    ]
+    assert [n.player for n in notes.active(path, TODAY + timedelta(days=3))] == ["Bench Wing"]
     assert notes.active(path, TODAY + timedelta(days=4)) == []
 
 
@@ -54,9 +50,7 @@ def test_active_filters_by_league_and_all_applies_everywhere(home):
 def test_a_new_note_on_the_same_player_and_league_replaces_the_old_one(home):
     path = paths.notes_file()
     notes.add(path, "keep", "Bench Wing", "57243", "upside", TODAY)
-    newer = notes.add(
-        path, "drop_first", "bench wing", "57243", "useless after all", TODAY
-    )
+    newer = notes.add(path, "drop_first", "bench wing", "57243", "useless after all", TODAY)
     assert notes.load(path) == [newer]
     other_league = notes.add(path, "keep", "Bench Wing", "51347", "fine there", TODAY)
     assert notes.load(path) == [newer, other_league]

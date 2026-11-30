@@ -14,6 +14,4 @@ Schedule = dict[date, frozenset[str]]
 
 def games_between(s: Schedule, team: str, start: date, end: date) -> list[date]:
     """Sorted dates in [start, end] (inclusive) on which ``team`` plays."""
-    return sorted(
-        day for day, teams in s.items() if start <= day <= end and team in teams
-    )
+    return sorted(day for day, teams in s.items() if start <= day <= end and team in teams)

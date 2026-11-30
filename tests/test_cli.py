@@ -97,9 +97,7 @@ REAL_POPEN = subprocess.Popen  # tests patch cli.subprocess.Popen
 class FakeChrome:
     """Popen stand-in, running for ``checks`` liveness checks (poll / timed wait)."""
 
-    def __init__(
-        self, argv, checks=None, ignores_sigterm=False, exit_code=0, events=None
-    ):
+    def __init__(self, argv, checks=None, ignores_sigterm=False, exit_code=0, events=None):
         self.argv = argv
         self.events = events if events is not None else []
         self.checks = checks  # None: runs until told to stop
@@ -219,9 +217,7 @@ def test_login_tty_kills_chrome_that_ignores_sigterm(login_env, capsys):
     assert "cookies may not have been saved" in capsys.readouterr().err
 
 
-def test_login_unexpected_error_quits_chrome_before_releasing_lock(
-    login_env, monkeypatch
-):
+def test_login_unexpected_error_quits_chrome_before_releasing_lock(login_env, monkeypatch):
     events, launched, _ = login_env
 
     def broken(*args):
@@ -296,9 +292,7 @@ def test_login_disables_session_restore(login_env):
 def test_login_default_chrome_path(monkeypatch):
     monkeypatch.delenv("H2H_ADVISOR_CHROME", raising=False)
     assert cli.chrome_binary() == cli.Path(cli.CHROME_BIN)
-    assert cli.CHROME_BIN == (
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    )
+    assert cli.CHROME_BIN == ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
 def test_login_chrome_exiting_at_once_is_an_error(login_env, capsys):
@@ -337,9 +331,7 @@ def test_login_ignores_stale_singleton_lock(login_env, target):
     reaped.wait()
     profile = paths.profile_dir()
     profile.mkdir(parents=True)
-    (profile / "SingletonLock").symlink_to(
-        target.format(host=socket.gethostname(), dead=reaped.pid)
-    )
+    (profile / "SingletonLock").symlink_to(target.format(host=socket.gethostname(), dead=reaped.pid))
     assert cli.login(stdin_is_tty=False) == 0
     assert len(launched) == 1
 
@@ -359,9 +351,7 @@ def test_login_popen_oserror_exits_1(login_env, monkeypatch, capsys):
 def test_login_lock_busy_exits_1(home, chrome_bin, monkeypatch, capsys):
     events: list = []
     monkeypatch.setattr(cli, "ProfileLock", FakeLock(events, busy=True))
-    monkeypatch.setattr(
-        cli.subprocess, "Popen", lambda *a, **k: pytest.fail("Chrome must not start")
-    )
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: pytest.fail("Chrome must not start"))
     assert main(["login"]) == 1
     assert "busy" in capsys.readouterr().err
 
@@ -369,9 +359,7 @@ def test_login_lock_busy_exits_1(home, chrome_bin, monkeypatch, capsys):
 def test_login_missing_chrome_exits_1(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("H2H_ADVISOR_CHROME", str(tmp_path / "no-such-chrome"))
     monkeypatch.setattr(cli, "ProfileLock", FakeLock([]))
-    monkeypatch.setattr(
-        cli.subprocess, "Popen", lambda *a, **k: pytest.fail("Chrome must not start")
-    )
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: pytest.fail("Chrome must not start"))
     assert main(["login"]) == 1
     err = capsys.readouterr().err
     assert "no-such-chrome" in err

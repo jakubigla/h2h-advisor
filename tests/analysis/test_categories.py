@@ -45,5 +45,13 @@ def test_counting_stats_read_from_matching_field():
 
 def test_nine_cat_order():
     assert [c.value for c in NINE_CAT] == [
-        "FG_PCT", "FT_PCT", "TPM", "PTS", "REB", "AST", "STL", "BLK", "TO",
+        "FG_PCT",
+        "FT_PCT",
+        "TPM",
+        "PTS",
+        "REB",
+        "AST",
+        "STL",
+        "BLK",
+        "TO",
     ]

@@ -252,8 +252,7 @@ def test_every_tool_maps_parameters_to_the_advisor(stub):
             "add_note",
             {"kind": "keep", "player": "Backup Big", "league": "Hoops", "until": "2026-12-10"},
             "add_note",
-            {"kind": "keep", "player": "Backup Big", "league": "Hoops", "reason": "",
-             "until": date(2026, 12, 10)},
+            {"kind": "keep", "player": "Backup Big", "league": "Hoops", "reason": "", "until": date(2026, 12, 10)},
         ),
         (
             "add_note",

@@ -1,0 +1,20 @@
+name: h2h-advisor
+version: 0.1.0
+description: "Read-only fantasy basketball advisor (a Claude Code plugin and MCP server) over Yahoo Fantasy NBA and Basketball Monster data. It never changes anything on either site."
+author: "Jakub Igla"
+# Add each coding agent's APM mapping here. Claude Code and Codex are the
+# currently implemented and acceptance-tested integrations.
+targets:
+- claude
+- codex
+dependencies:
+
+  apm:
+
+    - git: jakubigla/agent-skills/engineering
+      ref: engineering-v0.26.5
+
+
+  mcp: []
+includes: auto
+scripts: {}

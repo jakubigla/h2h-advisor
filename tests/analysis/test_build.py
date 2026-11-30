@@ -145,9 +145,7 @@ def test_at_risk_statuses(status):
 
 def _graded_outlook():
     """Nine categories with win_prob 0.9 down to 0.1 in NINE_CAT order."""
-    return [
-        CatOutlook(c, 0.0, 0.0, 0.0, 0.0, 0.9 - 0.1 * i, "swing") for i, c in enumerate(NINE_CAT)
-    ]
+    return [CatOutlook(c, 0.0, 0.0, 0.0, 0.0, 0.9 - 0.1 * i, "swing") for i, c in enumerate(NINE_CAT)]
 
 
 def test_one_win_targets_five_best_non_punted():

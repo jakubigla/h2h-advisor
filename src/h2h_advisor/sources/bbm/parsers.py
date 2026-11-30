@@ -171,9 +171,7 @@ def _league_options(tree: LexborHTMLParser) -> dict[str, str]:
     select = tree.css_first(f'select[name="{urls.LEAGUE_CONTROL}"]')
     if select is None:
         return {}
-    return {
-        o.attributes.get("value") or "": _norm(o.text()) for o in select.css("option")
-    }
+    return {o.attributes.get("value") or "": _norm(o.text()) for o in select.css("option")}
 
 
 def _game_date(tree: LexborHTMLParser) -> date:
@@ -184,9 +182,7 @@ def _game_date(tree: LexborHTMLParser) -> date:
     try:
         return date.fromisoformat(raw)
     except ValueError:
-        raise ParseError(
-            PAGE, f"{urls.DATE_FIELD}: expected yyyy-mm-dd, got {raw!r}"
-        ) from None
+        raise ParseError(PAGE, f"{urls.DATE_FIELD}: expected yyyy-mm-dd, got {raw!r}") from None
 
 
 def _header_titles(table: LexborNode) -> list[str] | None:
@@ -197,11 +193,7 @@ def _header_titles(table: LexborNode) -> list[str] | None:
 
 def _tables_with(tree: LexborHTMLParser, headers: tuple[str, ...]) -> list[LexborNode]:
     """Tables whose first header row has every one of ``headers``."""
-    return [
-        t
-        for t in tree.css("table")
-        if all(h in (_header_titles(t) or []) for h in headers)
-    ]
+    return [t for t in tree.css("table") if all(h in (_header_titles(t) or []) for h in headers)]
 
 
 def _games(tree: LexborHTMLParser) -> tuple[tuple[str, str], ...]:
@@ -215,11 +207,7 @@ def _games(tree: LexborHTMLParser) -> tuple[tuple[str, str], ...]:
     games", else ParseError (the layout changed). Page-wide text never counts:
     player news says "no games for 4 days".
     """
-    tables = [
-        t
-        for t in _tables_with(tree, _GAMES_HEADERS)
-        if "Name" not in (_header_titles(t) or [])
-    ]
+    tables = [t for t in _tables_with(tree, _GAMES_HEADERS) if "Name" not in (_header_titles(t) or [])]
     if len(tables) > 1:
         raise ParseError(PAGE, "several games tables (headers 'Game', 'Time')")
     for table in tables:
@@ -242,17 +230,13 @@ def _games(tree: LexborHTMLParser) -> tuple[tuple[str, str], ...]:
     raise ParseError(PAGE, "missing games table (headers 'Game', 'Time')")
 
 
-def _uncovered_teams(
-    rows: list[BbmRow], games: tuple[tuple[str, str], ...]
-) -> tuple[str, ...]:
+def _uncovered_teams(rows: list[BbmRow], games: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     """Teams with a projected game (``g >= 1``) that the games table does not list."""
     listed = {team for game in games for team in game}
     return tuple(sorted({r.projection.nba_team for r in rows if r.games >= 1} - listed))
 
 
-def _own_status(
-    cell: LexborNode, owner: str | None, filter_value: str
-) -> OwnStatus | None:
+def _own_status(cell: LexborNode, owner: str | None, filter_value: str) -> OwnStatus | None:
     """The Own cell: team-name span = mine (``IR`` too = on my IL), ``WW`` =
     waivers; blank = free agent when the page lists only available players."""
     if cell.css_first("span[title]") is not None:
@@ -299,9 +283,7 @@ def parse_page(html: str, scope: Scope) -> BbmPage:
     if not tables:
         if scope == "day" and _is_day_without_games(tree):
             return _empty_day(tree)
-        raise ParseError(
-            PAGE, f"missing player table (headers {', '.join(_PLAYER_HEADERS)})"
-        )
+        raise ParseError(PAGE, f"missing player table (headers {', '.join(_PLAYER_HEADERS)})")
     if len(tables) > 1:
         raise ParseError(PAGE, "several player tables")
     table = tables[0]
@@ -321,11 +303,7 @@ def parse_page(html: str, scope: Scope) -> BbmPage:
             stat_headers[field] = present[0]
         else:
             missing.append(accepted[0])
-    missing += [
-        h
-        for h in (_FG_PCT_HEADER, _FT_PCT_HEADER, *_CAT_VALUE_HEADERS)
-        if h not in columns
-    ]
+    missing += [h for h in (_FG_PCT_HEADER, _FT_PCT_HEADER, *_CAT_VALUE_HEADERS) if h not in columns]
     if missing:
         raise ParseError(PAGE, f"missing columns: {', '.join(missing)}")
 
@@ -344,9 +322,7 @@ def parse_page(html: str, scope: Scope) -> BbmPage:
         if not cells:
             continue
         if len(cells) != header_count:
-            raise ParseError(
-                PAGE, f"row has {len(cells)} cells, the header has {header_count}"
-            )
+            raise ParseError(PAGE, f"row has {len(cells)} cells, the header has {header_count}")
         name_cell = cells[columns["Name"]]
         link = name_cell.css_first("a")
         if link is None:
@@ -358,10 +334,7 @@ def parse_page(html: str, scope: Scope) -> BbmPage:
         def text(header: str, cells: list[LexborNode] = cells) -> str:
             return cells[columns[header]].text() or ""
 
-        stats = {
-            field: _number(text(header), header) or 0.0
-            for field, header in stat_headers.items()
-        }
+        stats = {field: _number(text(header), header) or 0.0 for field, header in stat_headers.items()}
         fga, fta = stats["fga"], stats["fta"]
         per_game = StatLine(
             fgm=_fraction(text(_FG_PCT_HEADER), _FG_PCT_HEADER) * fga,

@@ -44,9 +44,7 @@ TOKEN_FIELD_PREFIXES = ("__viewstate", "__eventvalidation")
 KEPT_FIELDS = frozenset({"__viewstatefieldcount"})
 MIN_NAME_LENGTH = 4
 # Text a manager name may legitimately share (players, teams, league titles).
-PROTECTED_TEXT_SELECTORS = (
-    "a.name, a[href*='playerinfo'], a[href*='/nba/'], title, option, td.player"
-)
+PROTECTED_TEXT_SELECTORS = "a.name, a[href*='playerinfo'], a[href*='/nba/'], title, option, td.player"
 
 
 def _warn(message: str) -> None:
@@ -98,20 +96,14 @@ def _is_manager_element(node) -> bool:
     if "user-id" in classes:
         return True
     href = node.attributes.get("href") or ""
-    return (
-        node.tag == "a"
-        and "/profile/" in href
-        and node.text(strip=True).casefold() not in GENERIC_LINK_TEXT
-    )
+    return node.tag == "a" and "/profile/" in href and node.text(strip=True).casefold() not in GENERIC_LINK_TEXT
 
 
 PLACEHOLDER = re.compile(r"(League|Team|Manager) ([1-9]\d*)")
 # Yahoo league home `/nba/<league>` and team `/nba/<league>/<team>` (no query: with
 # one it is a stat tab of the team page) or `/nba/<league>/<team>/team?...`.
 YAHOO_LEAGUE_HREF = re.compile(r"^(?:https?://[^/]+)?/nba/\d+/?$")
-YAHOO_TEAM_HREF = re.compile(
-    r"^(?:https?://[^/]+)?/nba/\d+/\d+(?:/?|/team(?:[?#].*)?)$"
-)
+YAHOO_TEAM_HREF = re.compile(r"^(?:https?://[^/]+)?/nba/\d+/\d+(?:/?|/team(?:[?#].*)?)$")
 YAHOO_TITLE = re.compile(r"^(.+?) - (.+?) \| Fantasy Basketball\b")
 YAHOO_CUSTOM_URL = re.compile(r"(fantasysports\.yahoo\.com/league/)[\w.-]+")
 # BBM league switch option: "_1. <name>  (Yahoo!)" or "3. <name>  (Yahoo!)".
@@ -243,9 +235,7 @@ def _in_player_link(node) -> bool:
     return False
 
 
-def _relabel_leagues_and_teams(
-    tree: LexborHTMLParser, site: str, keep: list[str], name_map: dict[str, str]
-) -> None:
+def _relabel_leagues_and_teams(tree: LexborHTMLParser, site: str, keep: list[str], name_map: dict[str, str]) -> None:
     """Replace real league and fantasy team names with "League N" / "Team N".
 
     Names are read from where each site shows them (Yahoo: league and team
@@ -279,11 +269,7 @@ def _relabel_leagues_and_teams(
                 child.replace_with(new)
     # ...elsewhere only names long enough not to hit unrelated words.
     pattern = _name_pattern(
-        [
-            n
-            for _, n, node in found
-            if (node is None or len(n) >= MIN_NAME_LENGTH) and labels[n] != n
-        ]
+        [n for _, n, node in found if (node is None or len(n) >= MIN_NAME_LENGTH) and labels[n] != n]
     )
     if pattern is None:
         return
@@ -359,20 +345,13 @@ def sanitize(
             paired = text if text.casefold() not in GENERIC_LINK_TEXT else None
             slug_map[slug] = managers.slug(slug, paired)
 
-    protected = " ".join(
-        node.text(separator=" ", strip=True)
-        for node in tree.css(PROTECTED_TEXT_SELECTORS)
-    )
+    protected = " ".join(node.text(separator=" ", strip=True) for node in tree.css(PROTECTED_TEXT_SELECTORS))
     patterns: dict[str, re.Pattern[str]] = {}
     for name in names:
         if len(name) < MIN_NAME_LENGTH:
-            _warn(
-                f"name {name!r} is shorter than {MIN_NAME_LENGTH}: only replaced in manager elements"
-            )
+            _warn(f"name {name!r} is shorter than {MIN_NAME_LENGTH}: only replaced in manager elements")
         elif _whole_word(name).search(protected):
-            _warn(
-                f"name {name!r} also occurs in player/team text: only replaced in manager elements"
-            )
+            _warn(f"name {name!r} also occurs in player/team text: only replaced in manager elements")
         else:
             patterns[name] = _whole_word(name)
     ordered = sorted(patterns, key=len, reverse=True)
@@ -439,9 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     name_map = dict(item.split("=", 1) for item in args.map)
     html = args.src.read_text(encoding="utf-8")
     args.dst.parent.mkdir(parents=True, exist_ok=True)
-    args.dst.write_text(
-        sanitize(html, args.site, args.name, args.keep_team, name_map), encoding="utf-8"
-    )
+    args.dst.write_text(sanitize(html, args.site, args.name, args.keep_team, name_map), encoding="utf-8")
     print(f"{args.dst}: {args.dst.stat().st_size} bytes")
     return 0
 
