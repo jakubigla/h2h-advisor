@@ -5,12 +5,16 @@ value is the mean of his nine, as on BBM."""
 import pytest
 
 from h2h_advisor.analysis.trades import (
+    ANY_POSITION,
     BUY_LOW,
     SELL_HIGH,
+    Available,
     Candidate,
     build_value,
     find_trades,
     infer_punts,
+    replacement,
+    replacement_levels,
     same_band,
     team_profiles,
 )
@@ -30,10 +34,11 @@ def cand(
     games: float | None = 40,
     status: str | None = None,
     value: float | None = None,
+    positions: tuple[str, ...] = ("PG",),
 ) -> Candidate:
     full = {c: cats.get(c, 0.0) for c in NINE_CAT}
     return Candidate(
-        player=Player(f"{name.lower()}|NBA", name, "NBA", ("PG",)),
+        player=Player(f"{name.lower()}|NBA", name, "NBA", positions),
         team_id=team,
         team_name=f"Team {team}",
         rank=rank,
@@ -292,3 +297,65 @@ def test_every_works_for_both_offer_comes_before_any_works_for_me_one():
     ]
     assert found[1].score > found[0].score
     assert [p.get.player.name for p in find_trades(players, ME, PUNT_BIG, max_results=1)] == ["Small Help"]
+
+
+# -- replacement level (spec #38): a player is worth what he adds over the waiver wire ---
+
+# Punting AST, PTS and FT_PCT: a build value is the mean over the six categories left, so
+# 6 * v in one of them is worth exactly v.
+PUNT_GUARD_STATS = frozenset({C.AST, C.PTS, C.FT_PCT})
+
+
+def fa(positions: tuple[str, ...], cat: Category, worth: float) -> Available:
+    return Available(positions=positions, cats={cat: 6 * worth})
+
+
+# Centers come cheap off waivers (3rd best 0.21), point guards don't (3rd best -0.40).
+POOL = [
+    *(fa(("C",), C.REB, v) for v in (0.37, 0.28, 0.21)),
+    *(fa(("PG",), C.STL, v) for v in (-0.22, -0.35, -0.40)),
+]
+
+
+def test_a_scarce_guard_for_a_replaceable_center_is_not_proposed():
+    """Example 1: raw gain +0.34, but against replacement (0.67-0.21) - (0.33+0.40) = -0.27."""
+    guard = cand("My Guard", ME, 40, {C.STL: 6 * 0.33}, value=0.4)
+    center = cand("Their Center", "2", 42, {C.REB: 6 * 0.67}, value=0.4, positions=("C",))
+    assert find_trades(league(guard, center), ME, PUNT_GUARD_STATS, free_agents=POOL) == []
+    # Example 3: without a free-agent pool, the raw gain still proposes it.
+    (p,) = find_trades(league(guard, center), ME, PUNT_GUARD_STATS)
+    assert p.my_gain == pytest.approx(0.34) and p.replacement_gap == 0
+
+
+def test_a_center_far_above_the_waiver_wire_is_still_an_upgrade():
+    """Example 2: (1.45-0.21) - (0.33+0.40) = 0.51, the gap 0.21 - (-0.40) = 0.61."""
+    guard = cand("My Guard", ME, 40, {C.STL: 6 * 0.33}, value=0.4)
+    center = cand("Their Center", "2", 42, {C.REB: 6 * 1.45}, value=0.4, positions=("C",))
+    (p,) = find_trades(league(guard, center), ME, PUNT_GUARD_STATS, free_agents=POOL)
+    assert p.my_gain == pytest.approx(0.51)
+    assert p.replacement_gap == pytest.approx(0.61)
+    # Team 2 punts STL (last there, below the mean), so it values over the eight left: my
+    # guard 0, its center 8.7 / 8; free centers 6v / 8 (3rd best 0.1575), free guards 0.
+    assert p.their_punt == frozenset({C.STL})
+    assert p.their_gain == pytest.approx(round((0 - 0) - (8.7 / 8 - 0.1575), 3))
+
+
+def test_replacement_is_the_scarcest_eligible_position():
+    """Example 4: an SG/SF/PF wing is measured against the SG wire, the scarcest of his three."""
+    pool = [fa(("SG",), C.STL, -0.2), fa(("SF", "PF"), C.REB, 0.1), fa(("C",), C.REB, 0.3)]
+    levels = replacement_levels(pool, PUNT_GUARD_STATS)
+    # Fewer than three at a position: its last one. No one at PG: the worst free agent.
+    assert levels == pytest.approx({"PG": -0.2, "SG": -0.2, "SF": 0.1, "PF": 0.1, "C": 0.3, ANY_POSITION: -0.2})
+    assert replacement(("SG", "SF", "PF"), levels) == pytest.approx(-0.2)
+    assert replacement(("SF", "PF"), levels) == pytest.approx(0.1)
+    # No primary position (Util only): the third best free agent of all.
+    assert replacement(("Util",), levels) == pytest.approx(-0.2)
+    assert replacement(("C",), {}) == 0.0
+    assert replacement_levels([], PUNT_GUARD_STATS) == {}
+
+
+def test_the_third_best_free_agent_sets_the_level():
+    pool = [fa(("C",), C.REB, v) for v in (0.5, 0.4, 0.3, 0.2)]
+    levels = replacement_levels(pool, PUNT_GUARD_STATS)
+    assert levels["C"] == pytest.approx(0.3)
+    assert levels[ANY_POSITION] == pytest.approx(0.3)

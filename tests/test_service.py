@@ -1430,10 +1430,25 @@ def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):
     (p,) = data["proposals"]
     assert (p.give.player.name, p.get.player.name, p.team_id, p.team_name) == (MID.name, "Opp Three", "4", "Rivals")
     assert (p.give.rank, p.get.rank) == (4, 5)
-    assert p.my_gain == pytest.approx(round(2.7 / 8, 3))  # STL over the eight unpunted
+    # Free: Hot Pickup (SF/PF, 2/9 a category), Waiver Guy (PG, 4/9), Meh Center (C, -2/9),
+    # so over the eight unpunted the C wire is at -2/9 and the SF/PF one at 2/9 (the last of
+    # fewer than three); nobody free plays SG, so it gets the worst, -2/9.
+    assert data["replacement"] == {"PG": 0.44, "SG": -0.22, "SF": 0.22, "PF": 0.22, "C": -0.22, "any": -0.22}
+    # STL over the eight unpunted, plus the center being harder to replace than an SF/PF.
+    assert p.replacement_gap == pytest.approx(round(-4 / 9, 3))
+    assert p.my_gain == pytest.approx(round(2.7 / 8 + 4 / 9, 3))
     assert p.tag_reasons == ("buys low on Opp Three (BBM: Buy Low)",)
     assert p.get.tags[0].note == "Shooting will come back (1.0d)"
     assert {f"yahoo:taken:{A}", "bbm:ros"} <= set(ages(env))
+
+
+def test_find_trades_without_free_agents_gives_raw_gains_and_says_so(make):
+    world = World(ros_edit=TRADE_EDIT, yahoo_taken=[HOT, WAIVER, MEH])  # everyone rostered
+    env = make(world, config=PUNT_PTS).advisor.find_trades(A, team="rivals")
+    assert env.data["replacement"] == {}
+    (p,) = env.data["proposals"]
+    assert p.my_gain == pytest.approx(round(2.7 / 8, 3)) and p.replacement_gap == 0
+    assert "Hoops League: no free agents with BBM numbers, so trade gains are raw build value" in " ".join(env.notices)
 
 
 def test_find_trades_ranks_by_value_where_bbm_shows_no_rank(make):

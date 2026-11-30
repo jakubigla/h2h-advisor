@@ -6,6 +6,7 @@ Top level:
 |---|---|
 | `name`, `my_team` | The league and the user's team. |
 | `build.punt`, `build.source` | Categories the user punts (`pinned` in config, else `inferred` from past weeks), left out of every gain. |
+| `replacement` | Per position (`PG` .. `C`, and `any` for a player with none of them), the build value the user's build gets from the free-agent pool there: the 3rd-best free agent eligible (fewer: the last one; nobody: the worst free agent). High means the waiver wire is full of such players; low means they are scarce. Empty when there is no free-agent pool (a notice says so). |
 | `proposals` | Trade ideas, best first: every `works_for_both` idea comes before any `works_for_me` one; within each, the user's gain, the tags, and the other side's gain or loss in its build decide the order. |
 | `reason` | Why there are none, when `proposals` is empty. |
 
@@ -15,8 +16,9 @@ Each proposal:
 |---|---|
 | `give`, `get` | The user's player and the one they would receive: `player` (name, `nba_team`, `positions`, `status`), `team_id`, `team_name`, `rank` and `value` (BBM rest-of-season), `cats` (BBM per-game category values), `games` (games left), `tags`. |
 | `team_id`, `team_name` | The other manager's team. |
-| `my_gain` | How much more the received player is worth to the user's build per game: the mean of BBM category values over unpunted categories, received minus given. At least 0.03. |
-| `their_gain` | The same for the other team, over the categories it doesn't punt. |
+| `my_gain` | How much more the received player is worth to the user's build per game **over replacement level**: each player's build value (the mean of BBM category values over unpunted categories) minus the `replacement` of his scarcest position, received minus given. At least 0.03. |
+| `replacement_gap` | `replacement` of the received player minus that of the given one, already taken off `my_gain`. Positive: what the user gets is easier to find on waivers than what they give (a big for a guard in a punt-AST build); the raw gain is `my_gain + replacement_gap`. |
+| `their_gain` | The same for the other team, over the categories it doesn't punt and its own replacement levels. |
 | `fit` | `works_for_both` when `their_gain` is above zero, else `works_for_me`. |
 | `my_per_cat_delta` | Per category, received minus given (BBM category values). Positive helps the user (TO included: BBM's `toV` is already signed so higher is better). |
 | `their_per_cat_delta` | The other side's view: given minus received. |
