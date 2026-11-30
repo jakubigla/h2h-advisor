@@ -104,11 +104,14 @@ command, since every call outside the session's directory asks the owner.
 - A lead's branch: `EnterWorktree(name=<branch with / as ->)` from the main checkout (it branches from
   `origin/main` under `.claude/worktrees/`), then `git branch -m <branch>`, `uv sync` and `mise install`. To move to
   another branch's worktree, `ExitWorktree(action="keep")` first.
-- A worker's or verifier's: from your own worktree, `git worktree add .claude/worktrees/<name> -b <branch>` (or
-  `--detach <head>`), which sits inside yours; its brief names the path, and the child starts with
-  `EnterWorktree(path=<that path>)`.
-- Teardown, children first: `ExitWorktree(action="remove")` for one made with `EnterWorktree(name=...)`, else
-  `git worktree remove --force <path>`. Nothing to run before: tests keep their state in a temp
+- A worker's or verifier's: from the worktree of the branch it works on (move there first),
+  `git worktree add .claude/worktrees/<name> -b <branch>` (or `--detach <head>`), so a branch's children sit inside
+  its worktree and go with it; the brief names the path, and the child starts with `EnterWorktree(path=<that path>)`.
+- A native child shares your session's worktree isolation: never leave a worktree while a child started from it
+  runs, or its writes are refused. Collect its report first.
+- Teardown, once the PR is landed or closed: `ExitWorktree(action="keep")` (`remove` refuses a squash-merged
+  branch and asks the owner), then from the main checkout `git worktree remove --force <path>`, which takes the
+  children nested in it, and `git branch -D <branch>`. Nothing to run before: tests keep their state in a temp
   `H2H_ADVISOR_HOME`, so a worktree holds no live data.
 
 ## Ledger
