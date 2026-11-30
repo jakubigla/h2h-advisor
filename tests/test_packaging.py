@@ -259,3 +259,10 @@ def test_repo_names_no_real_leagues_or_teams():
         if name_hashes(relative + "\n" + text) & PRIVATE_NAME_HASHES:
             hits.append(relative)
     assert not hits, f"private league/team names in: {hits}"
+
+
+def test_shared_agent_settings_ask_the_owner_for_nothing():
+    # The owner turned the ask-before prompts off (#32); login and the Chrome profile stay denied.
+    permissions = load_json(".claude/settings.json")["permissions"]
+    assert "ask" not in permissions
+    assert "Bash(uv run h2h-advisor login:*)" in permissions["deny"]
