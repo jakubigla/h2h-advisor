@@ -26,9 +26,13 @@ it. Uncomment an optional section to use it.
 
 ```yaml
 components:
-  area:src: the package under `src/`
-  area:tests: the tests under `tests/`
-  area:tooling: mise tasks, git hooks, CI workflows and agent configuration
+  area:server: the MCP tools in `server.py` and their orchestration in `service.py`
+  area:analysis: the maths under `analysis/` (projection, win odds, streamers, outlook, build)
+  area:sources: the Yahoo, Basketball Monster and ESPN URLs, parsers and fetching, and the schedule
+  area:guard: the read-only guard, the browser session and the rate limits under `browser/`
+  area:skills: the plugin skills under `skills/`, their references and evals
+  area:tests: the tests and sanitized fixtures under `tests/`
+  area:tooling: mise tasks, git hooks, CI workflows, the release and agent configuration
   area:docs: the README and the docs outside `docs/agents/`
 
 # categories:
@@ -52,6 +56,7 @@ board:
 
 ## Never on GitHub
 
-What must never appear in an issue, comment, commit message or PR, such as
-customer data, credentials or private figures, and what to write instead.
-"None" is an answer.
+Live fantasy data and anything that identifies a person or an account: real league ids, team or manager
+names, emails, cookies, crumbs, `__VIEWSTATE` or other tokens, raw saved pages, and screenshots of a league. Write
+synthetic ids and names instead (as the sanitized fixtures do), and attach a page only after
+`scripts/sanitize_fixture.py`.

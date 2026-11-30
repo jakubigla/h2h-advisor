@@ -9,16 +9,25 @@ Replace each prompt with this project's fact; keep the headings.
 
 ## Proof on a branch
 
-The commands that run this change where a person can see it working before
-review, and where the result is (a URL, a file, a command's output).
+- Code: `uv run pytest <the test files for the change> -q` and `uv run ruff check src tests`; the output goes on
+  the PR. Tests marked `browser` launch a real Chrome: run them only for a change to `browser/session.py`.
+- A tool's answer: `claude --plugin-dir .` from the branch, `/mcp` to reconnect, then ask the question the change
+  is about; the tool output (with `fetched_at`/`stale` and notices) goes on the PR.
+- A parser change: the fixture tests under `tests/fixtures/{yahoo,bbm,espn}/`. A new page layout becomes a fixture
+  through `/fixture <url>` (sanitized by `scripts/sanitize_fixture.py`), never a raw saved page.
+- A skill change: `uv run pytest tests/test_packaging.py -q`, and the skill's evals (`claude plugin eval`) when its
+  behaviour changed.
+- Never run `h2h-advisor login` (it opens a headed Chrome for the owner to type credentials): ask the owner.
 
 Keep this line: a demo goes on the PR through the `demo` skill's script; when it refuses, stop and report.
 
 ## Acceptance references
 
-What a new result is checked against, in order of preference: references the
-code did not produce, such as the owner's evidence, an external source, a
-recomputation or an invariant.
+1. The owner's evidence: the Yahoo or Basketball Monster page as the owner sees it in the browser.
+2. Sanitized fixtures of real pages in `tests/fixtures/{yahoo,bbm,espn}/`.
+3. Recomputation by hand of category maths (projection, win odds, streamer rankings) from the fixture numbers.
+4. Invariants: the guard's `decide()` denies anything it does not know to be a read, and no login host is ever
+   fetched; every tool response carries per-source `fetched_at` and `stale` and passes notices through.
 
 ## Approvals
 
@@ -69,23 +78,34 @@ what it means to keep, such as `.github/rulesets/**`.
 
 ## Risk criteria
 
-Optional. What makes a change risky here beyond the `risk` rule, in words,
-which the verifier reads when it judges a change's risk.
+- Anything that could make h2h-advisor send a state-changing request to Yahoo or Basketball Monster: changes under
+  `src/h2h_advisor/browser/` (`guard.py`, `guard_rules.toml`, `session.py`), `sources/*/source.py` and
+  `sources/*/urls.py`. A new allow rule or loosened pattern needs a test in `tests/browser/test_guard.py` showing
+  the request is a read, and a pass of the `guard-reviewer` agent.
+- Anything that loads pages faster or more often (`browser/ratelimit.py`, the daily caps, the 15-minute backoff):
+  it risks the owner's accounts being flagged.
+- Anything that could put live data in the repo: fixtures, `scripts/sanitize_fixture.py`, logs or snapshots.
+- A release: the version lives in `pyproject.toml`, `.claude-plugin/plugin.json`, the README badge and `uv.lock`,
+  and plugin installs only update when it changes.
 
 ## In use
 
-Who and what uses this project, and so how a finding is judged: by what a user
-or the pipeline hits in use, or also by what a hostile input could do.
+The owner, and anyone who installs the plugin from GitHub into Claude Code or Claude Desktop, against their own
+Yahoo Fantasy NBA and Basketball Monster accounts, through their own logged-in Chrome profile. Judge a finding by
+what such a user hits (a wrong recommendation, a crash instead of a notice, stale data shown as fresh) and also by
+what a hostile input could do: every page is untrusted HTML to the parsers, and a page's own scripts may try
+requests the guard must refuse.
 
 ## Worktree
 
-The command that creates a worktree for a branch, and anything to run before
-removing one.
+`git worktree add ../h2h-advisor-<branch> -b <branch>`, then `uv sync` and `mise install` in it. Nothing to run
+before removing one: tests keep their state in a temp `H2H_ADVISOR_HOME`, so a worktree holds no live data.
 
 ## Ledger
 
-The path of the file that lists known limitations, one line each.
+`docs/known-limitations.md`
 
 ## Verifier checklist
 
-The path of any checks the verifier runs beyond the gate, or "None".
+`.apm/agents/guard-reviewer.agent.md` (deployed as the `guard-reviewer` agent) for any change under
+`src/h2h_advisor/browser/`, `sources/*/source.py`, `sources/*/urls.py` or `guard_rules.toml`; otherwise None.
