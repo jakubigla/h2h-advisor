@@ -98,8 +98,18 @@ requests the guard must refuse.
 
 ## Worktree
 
-`git worktree add ../h2h-advisor-<branch> -b <branch>`, then `uv sync` and `mise install` in it. Nothing to run
-before removing one: tests keep their state in a temp `H2H_ADVISOR_HOME`, so a worktree holds no live data.
+With Claude Code's worktree tools, so the session's working directory is the worktree: never `cd` into one from a
+command, since every call outside the session's directory asks the owner.
+
+- A lead's branch: `EnterWorktree(name=<branch with / as ->)` from the main checkout (it branches from
+  `origin/main` under `.claude/worktrees/`), then `git branch -m <branch>`, `uv sync` and `mise install`. To move to
+  another branch's worktree, `ExitWorktree(action="keep")` first.
+- A worker's or verifier's: from your own worktree, `git worktree add .claude/worktrees/<name> -b <branch>` (or
+  `--detach <head>`), which sits inside yours; its brief names the path, and the child starts with
+  `EnterWorktree(path=<that path>)`.
+- Teardown, children first: `ExitWorktree(action="remove")` for one made with `EnterWorktree(name=...)`, else
+  `git worktree remove --force <path>`. Nothing to run before: tests keep their state in a temp
+  `H2H_ADVISOR_HOME`, so a worktree holds no live data.
 
 ## Ledger
 
