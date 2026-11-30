@@ -994,15 +994,12 @@ def test_categories_plan_chains_the_adds_though_the_matchup_is_won():
     assert all(m.gain >= 0.05 for m in plan.moves)  # gains are in expected categories
 
 
-@pytest.mark.parametrize(
-    ("scoring_type", "bar"), [("one_win", "PLAN_MIN_GAIN"), ("categories", "PLAN_MIN_GAIN_CATS")]
-)
-def test_a_streamer_is_swapped_for_a_better_fit_on_a_day_he_plays(monkeypatch, scoring_type, bar):
+@pytest.mark.parametrize("scoring_type", ["one_win", "categories"])
+def test_a_streamer_is_swapped_for_a_better_fit_on_a_day_he_plays(scoring_type):
     # "early" (a weak streamer) plays days 0-2; "late" (a better fit for the chase) only day 2.
     # Swapping early for late on day 2 gives up early's day-2 game, but early is this week's
     # streamer: his only value is that game, already netted out of the gain, and the add would
     # otherwise go unused. The roster-player bar must not block it (a C for a SF on Saturday).
-    monkeypatch.setattr(streamers, bar, 99.0)  # a drop that gives up a roster player's game: never
     ctx, fas, pool = streaming_ctx(
         {"early": [day(0), day(1), day(2)], "late": [day(2)]},
         fa_per_game={"early": StatLine(ast=2.0), "late": StatLine(ast=12.0)},
@@ -1072,15 +1069,23 @@ def test_plan_scores_a_lower_valued_player_who_plays_on_the_day():
 @pytest.mark.parametrize(
     ("scoring_type", "bar"), [("one_win", "PLAN_MIN_GAIN"), ("categories", "PLAN_MIN_GAIN_CATS")]
 )
-def test_a_free_drop_needs_a_smaller_gain_than_a_costly_one(monkeypatch, scoring_type, bar):
-    monkeypatch.setattr(streamers, bar, 99.0)  # impossible: a costly drop never qualifies
+def test_a_drop_who_starts_clears_the_same_bar_as_one_who_does_not(monkeypatch, scoring_type, bar):
+    # The gain is already net of the games the drop gives up, so a second, higher bar for a
+    # drop who would have started charges those games twice. With 7 adds in a two-week
+    # matchup it left 4 unused while throwaway swaps of +0.06 to +0.10 categories were open.
+    better = StatLine(fgm=10, fga=18, ftm=5, fta=6, tpm=3, pts=30, reb=10, ast=8, stl=2, blk=2)
     ctx, fas, pool = streaming_ctx(
-        {"mild": [day(0), day(1), day(2)]}, fa_values={"mild": 1.0}, scoring_type=scoring_type
+        {"mild": [day(0), day(1), day(2)]},
+        fa_per_game={"mild": better},  # better than M1, so dropping M1 is a net gain
+        fa_values={"mild": 1.0},
+        scoring_type=scoring_type,
     )
-    free = plan_adds(ctx, fas, pool)  # the pool is D, who never plays: his drop is free
-    assert [m.drop.key for m in free.moves] == ["D"]
-    costly = plan_adds(ctx, fas, [ctx.my_roster[0]])  # M1 starts every day: dropping him costs games
-    assert costly.moves == []
+    starter = [ctx.my_roster[0]]  # M1 starts every day: dropping him gives up games
+    assert [m.drop.key for m in plan_adds(ctx, fas, pool).moves] == ["D"]  # D never plays
+    assert [m.drop.key for m in plan_adds(ctx, fas, starter).moves] == ["M1"]
+    monkeypatch.setattr(streamers, bar, 99.0)  # one bar: neither drop clears it
+    assert plan_adds(ctx, fas, pool).moves == []
+    assert plan_adds(ctx, fas, starter).moves == []
 
 
 def test_every_eligible_free_agent_is_scored_not_only_the_best_by_value():
@@ -1115,10 +1120,9 @@ def test_plan_finds_an_early_add_that_a_bigger_later_add_replaces():
 
 def test_plan_finds_a_chain_that_starts_with_a_move_ranked_below_many_near_equal_ones():
     # A wing on day 0, six centres on day 1 (near equal), a guard on day 2. "G1", a weak
-    # roster guard, holds the only PG slot on day 2. Best: the wing for D, the best centre
-    # for G1 (not for the wing: that leaves G1 in the guard's way), then the guard for a
-    # spent streamer. "Centre for G1" ranks below all six "centre for the wing" moves, so a
-    # search that keeps only a few moves per step never tries it.
+    # roster guard, holds the only PG slot on day 2. Best: the wing for D, then the best
+    # centre and the guard, each for G1 or a spent streamer. Six near-equal centre moves
+    # must not crowd the rest of the chain out of a search that keeps a few moves per step.
     centres = {f"c{i}": [day(1)] for i in range(6)}
     fa_days = {"wing": [day(0)], "guard": [day(2)]} | centres
     positions = {"wing": ("SF",), "guard": ("PG",)} | {k: ("C",) for k in centres}
@@ -1138,6 +1142,9 @@ def test_plan_finds_a_chain_that_starts_with_a_move_ranked_below_many_near_equal
     )
     fas = [fa(k, k.upper(), positions[k]) for k in fa_days]
     plan = plan_adds(ctx, fas, [ctx.my_roster[1], ctx.my_roster[2]])
-    moves = [(m.on, m.add.key, m.drop.key) for m in plan.moves]
-    assert moves[:2] == [(day(0), "wing", "D"), (day(1), "c0", "G1")]
-    assert [(on, add) for on, add, _ in moves[2:]] == [(day(2), "guard")]
+    # Each plays his one game: the wing on day 0, the best centre on day 1, the guard on
+    # day 2 (for G1 directly or for a spent streamer: one bar for both, the same games).
+    assert [(m.on, m.add.key) for m in plan.moves] == [
+        (day(0), "wing"), (day(1), "c0"), (day(2), "guard")
+    ]
+    assert plan.moves[0].drop.key == "D"
