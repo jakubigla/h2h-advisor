@@ -1466,6 +1466,7 @@ def test_find_trades_never_offers_a_kept_player(make):
     data = rig.advisor.find_trades(A).data
     assert data["proposals"] == []
     assert data["reason"].startswith("none qualify:")
+    assert "no protected player of yours (never_drop or a keep note) sent" in data["reason"]
 
 
 def test_find_trades_names_rostered_players_bbm_does_not_project(make):

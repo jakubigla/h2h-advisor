@@ -6,7 +6,7 @@ Top level:
 |---|---|
 | `name`, `my_team` | The league and the user's team. |
 | `build.punt`, `build.source` | Categories the user punts (`pinned` in config, else `inferred` from past weeks), left out of every gain. |
-| `proposals` | Trade ideas, best first: the user's gain, the tags, and the other side's gain or loss in its build decide the order. |
+| `proposals` | Trade ideas, best first: every `works_for_both` idea comes before any `works_for_me` one; within each, the user's gain, the tags, and the other side's gain or loss in its build decide the order. |
 | `reason` | Why there are none, when `proposals` is empty. |
 
 Each proposal:
@@ -20,7 +20,7 @@ Each proposal:
 | `fit` | `works_for_both` when `their_gain` is above zero, else `works_for_me`. |
 | `my_per_cat_delta` | Per category, received minus given (BBM category values). Positive helps the user (TO included: BBM's `toV` is already signed so higher is better). |
 | `their_per_cat_delta` | The other side's view: given minus received. |
-| `their_punt` | The other team's punts, inferred from its roster: categories where its total is a standard deviation or more below the league's mean (at most three, none in leagues of fewer than four teams). A guess, not their config. |
+| `their_punt` | The other team's punts, inferred from its roster: categories where its total is in the league's bottom quarter (rounded up) and below the league's mean (at most three, the furthest below; none in leagues of fewer than four teams). A guess, not their config. |
 | `tag_reasons` | "sells high on X" / "buys low on Y" when a BBM tag favours the trade. |
 | `tags` | BBM analysts' badges: `analyst`, `tag` (`Buy Low`, `Sell High`, `Hold`, ..., some with a league size such as `Droppable 12 teams`) and `note` (ends with its age, `(23.6h)`). |
 | `flags` | Injury statuses of either player. |

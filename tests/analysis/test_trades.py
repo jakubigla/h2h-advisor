@@ -251,10 +251,18 @@ def test_one_player_received_fills_at_most_two_places():
     assert [p.get.player.name for p in found] == ["Guard", "Guard"]
 
 
-def test_a_tight_league_still_names_its_bottom_quarter():
-    # Twelve teams 0.1 apart in AST: the last three (a quarter) punt it, below the mean.
-    tight = team_profiles([cand(str(t), str(t), t, {C.AST: t * 0.1}) for t in range(1, 13)])
-    assert {t for t, p in infer_punts(tight).items() if C.AST in p} == {"1", "2", "3"}
+@pytest.mark.parametrize(
+    ("teams", "punting"),
+    [
+        (12, {"1", "2", "3"}),  # a quarter is 3
+        (10, {"1", "2", "3"}),  # a quarter of 10 is 2.5, rounded up to 3
+        (5, {"1", "2"}),  # 1.25, rounded up to 2
+    ],
+)
+def test_a_tight_league_still_names_its_bottom_quarter_rounded_up(teams, punting):
+    # Teams 0.1 apart in AST: the bottom quarter, rounded up, punts it (all below the mean).
+    tight = team_profiles([cand(str(t), str(t), t, {C.AST: t * 0.1}) for t in range(1, teams + 1)])
+    assert {t for t, p in infer_punts(tight).items() if C.AST in p} == punting
 
 
 def test_my_waiver_level_player_is_never_sent():
