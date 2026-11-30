@@ -88,9 +88,7 @@ def test_locked_when_no_games_left():
 
 
 def test_locked_loss():
-    ctx = make_ctx(
-        my_totals=StatLine(pts=300), opp_totals=StatLine(pts=400), today=date(2026, 11, 30)
-    )
+    ctx = make_ctx(my_totals=StatLine(pts=300), opp_totals=StatLine(pts=400), today=date(2026, 11, 30))
     pts = by_cat(analyze_week(ctx))[Category.PTS]
     assert pts.win_prob == 0.0
     assert pts.status == "locked_loss"
@@ -109,20 +107,14 @@ def test_turnovers_inverted():
 def test_pct_uses_attempts():
     # 0.522 vs 0.4125 with only 10 of my 900 attempts still to come: lead is safe
     mine, theirs = StatLine(fgm=470, fga=900), StatLine(fgm=330, fga=800)
-    prob = category_win_prob(
-        Category.FG_PCT, mine, theirs, 5, my_now=StatLine(fgm=465, fga=890), opp_now=theirs
-    )
+    prob = category_win_prob(Category.FG_PCT, mine, theirs, 5, my_now=StatLine(fgm=465, fga=890), opp_now=theirs)
     assert prob > 0.95
 
 
 def test_pct_more_remaining_attempts_is_less_certain():
     mine, theirs = StatLine(fgm=450, fga=900), StatLine(fgm=392, fga=800)  # 0.50 vs 0.49
-    few = category_win_prob(
-        Category.FG_PCT, mine, theirs, 5, my_now=StatLine(fgm=440, fga=880), opp_now=theirs
-    )
-    many = category_win_prob(
-        Category.FG_PCT, mine, theirs, 5, my_now=StatLine(), opp_now=theirs
-    )
+    few = category_win_prob(Category.FG_PCT, mine, theirs, 5, my_now=StatLine(fgm=440, fga=880), opp_now=theirs)
+    many = category_win_prob(Category.FG_PCT, mine, theirs, 5, my_now=StatLine(), opp_now=theirs)
     assert 0.5 < many < few < 1.0
 
 
@@ -134,9 +126,7 @@ def test_pct_no_remaining_attempts_is_deterministic():
 
 
 def test_remaining_days_follow_settings_week():
-    ctx = make_ctx(
-        week_start=date(2027, 2, 9), week_end=date(2027, 2, 22), today=date(2027, 2, 18)
-    )
+    ctx = make_ctx(week_start=date(2027, 2, 9), week_end=date(2027, 2, 22), today=date(2027, 2, 18))
     days = remaining_days(ctx)
     assert len(days) == 5
     assert days[0] == date(2027, 2, 18)

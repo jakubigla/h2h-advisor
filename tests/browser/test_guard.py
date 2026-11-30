@@ -200,17 +200,10 @@ def test_no_suffix_or_lookalike_host_matching(rules, url):
 
 
 def test_userinfo_and_odd_ports_denied(rules):
-    assert (
-        decide(req("https://user:pw@www.basketballmonster.com/"), rules).allowed
-        is False
-    )
-    assert (
-        decide(req("https://www.basketballmonster.com:8443/"), rules).allowed is False
-    )
-    assert (
-        decide(req("https://www.basketballmonster.com:443/x.aspx"), rules).allowed
-        is True
-    )
+    with_userinfo = "https://user:pw@www.basketballmonster.com/"  # pragma: allowlist secret
+    assert decide(req(with_userinfo), rules).allowed is False
+    assert decide(req("https://www.basketballmonster.com:8443/"), rules).allowed is False
+    assert decide(req("https://www.basketballmonster.com:443/x.aspx"), rules).allowed is True
 
 
 def test_bbm_deny_paths_case_insensitive(rules):
@@ -256,9 +249,7 @@ def test_head_treated_as_read(rules):
     assert decide(req(f"{YAHOO}/nba/123/addplayer", "HEAD"), rules).allowed is False
 
 
-@pytest.mark.parametrize(
-    "method", ["OPTIONS", "PUT", "DELETE", "PATCH", "TRACE", "CONNECT", ""]
-)
+@pytest.mark.parametrize("method", ["OPTIONS", "PUT", "DELETE", "PATCH", "TRACE", "CONNECT", ""])
 def test_other_methods_denied(rules, method):
     for url in (f"{YAHOO}/nba/123/", f"{BBM}/dailyprojections.aspx", f"{YAHOO}/api/x"):
         v = decide(req(url, method, post_data=gql("GetMatchup")), rules)
@@ -330,9 +321,7 @@ def test_bbm_login_page_denied(rules):
 
 def test_resource_block_applies_to_login_hosts_and_case(rules):
     v = decide(
-        req(
-            "https://login.yahoo.com/a.woff", resource_type="Font", is_navigation=False
-        ),
+        req("https://login.yahoo.com/a.woff", resource_type="Font", is_navigation=False),
         rules,
     )
     assert v.allowed is False
@@ -462,9 +451,7 @@ def test_yahoo_json_review_probes_denied(rules, body):
 
 
 def test_yahoo_json_plain_query_still_allowed(rules):
-    body = (
-        '{"operationName":"GetMatchup","query":"query GetMatchup { matchup { id } }"}'
-    )
+    body = '{"operationName":"GetMatchup","query":"query GetMatchup { matchup { id } }"}'
     v = decide(req(f"{YAHOO}/api/x", "POST", "xhr", False, body), rules)
     assert v.allowed is True
 
@@ -543,10 +530,7 @@ def test_trailing_dot_hosts_are_classified(rules):
     assert decide(req(f"{yahoo}/nba/1", "POST"), rules).allowed is False
     assert decide(req(f"{bbm}/dailyprojections.aspx", "POST"), rules).allowed is False
     assert decide(req(f"{bbm}/account.aspx"), rules).allowed is False
-    assert (
-        decide(req("https://basketballmonster.com./logout.aspx"), rules).allowed
-        is False
-    )
+    assert decide(req("https://basketballmonster.com./logout.aspx"), rules).allowed is False
     assert decide(req(f"{bbm}/dailyprojections.aspx"), rules).allowed is True
     assert decide(req(f"{yahoo}/nba/1"), rules).allowed is True
 
@@ -692,9 +676,7 @@ def test_real_deny_field_alongside_allowed_postback_denied(real, extra):
     assert "deny pattern" in v.reason
 
 
-@pytest.mark.parametrize(
-    "name", ["G12x", "xG1", "__VIEWSTATEabc", "cat_", "pos_1_2", "G", "cat_1\n"]
-)
+@pytest.mark.parametrize("name", ["G12x", "xG1", "__VIEWSTATEabc", "cat_", "pos_1_2", "G", "cat_1\n"])
 def test_real_partial_pattern_matches_denied(real, name):
     v = post(
         real,
@@ -789,9 +771,7 @@ def test_real_unknown_field_denied(real):
 
 
 def test_real_other_page_still_denied(real):
-    v = post(
-        real, f"{BBM}/playerrankings.aspx", ("__EVENTTARGET", "PlayerFilterControl")
-    )
+    v = post(real, f"{BBM}/playerrankings.aspx", ("__EVENTTARGET", "PlayerFilterControl"))
     assert v.allowed is False
 
 
@@ -842,10 +822,7 @@ def test_consistent_variant_loads(tmp_path):
         # post_fields key outside post_pages
         (
             '"/dailyprojections.aspx" = ["ctl00$Main$DateDDL", "ctl00$Main$ExportButton"]',
-            (
-                '"/dailyprojections.aspx" = ["ctl00$Main$DateDDL", "ctl00$Main$ExportButton"]\n'
-                '"/stray.aspx" = ["a"]'
-            ),
+            ('"/dailyprojections.aspx" = ["ctl00$Main$DateDDL", "ctl00$Main$ExportButton"]\n"/stray.aspx" = ["a"]'),
             "post_fields",
         ),
         # post_field_patterns key outside post_pages
@@ -892,9 +869,7 @@ def test_consistent_variant_loads(tmp_path):
 )
 def test_load_time_consistency_errors(tmp_path, old, new, message):
     assert old in CONSISTENT_TOML
-    with pytest.raises(
-        ValueError, match=message.replace("(", r"\(").replace("$", r"\$")
-    ):
+    with pytest.raises(ValueError, match=message.replace("(", r"\(").replace("$", r"\$")):
         load_variant(tmp_path, CONSISTENT_TOML.replace(old, new))
 
 
@@ -915,9 +890,7 @@ def test_load_rejects_missing_deny_patterns_key(tmp_path):
 
 def test_load_rejects_missing_post_field_patterns_table(tmp_path):
     with pytest.raises((KeyError, ValueError)):
-        load_variant(
-            tmp_path, CONSISTENT_TOML.replace("[bbm.post_field_patterns]", "[bbm.zzz]")
-        )
+        load_variant(tmp_path, CONSISTENT_TOML.replace("[bbm.post_field_patterns]", "[bbm.zzz]"))
 
 
 # --- fix round 1: GET query, POST query, __EVENTARGUMENT, overlap ------------------
@@ -947,18 +920,14 @@ def test_real_bbm_get_of_pages_and_assets_allowed(real, url, method):
     assert v.allowed is True, v.reason
 
 
-@pytest.mark.parametrize(
-    "path", ["/Account.aspx", "/Settings/x.css", "/LeagueSettings.aspx"]
-)
+@pytest.mark.parametrize("path", ["/Account.aspx", "/Settings/x.css", "/LeagueSettings.aspx"])
 def test_real_bbm_get_deny_path_still_wins(real, path):
     v = decide(req(BBM + path), real)
     assert v.allowed is False
     assert "deny path pattern" in v.reason
 
 
-@pytest.mark.parametrize(
-    "path", ["/somepage.aspx", "/dailyprojections.aspx.bak", "/rankings"]
-)
+@pytest.mark.parametrize("path", ["/somepage.aspx", "/dailyprojections.aspx.bak", "/rankings"])
 def test_real_bbm_get_unlisted_page_denied(real, path):
     v = decide(req(BBM + path), real)
     assert v.allowed is False

@@ -91,8 +91,7 @@ REFRESH_FLOOR_S = 120
 BUSY_NOTICE = "browser busy in another session; showing cached data"
 # The server cannot know where the plugin is installed, so the path stays a placeholder.
 LOGIN_HINT = (
-    "run /h2h-advisor:setup, or in a terminal: "
-    "uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
+    "run /h2h-advisor:setup, or in a terminal: uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
 )
 BROWSER_SITES = frozenset({"yahoo", "bbm"})
 MAX_SCHEDULE_DAYS = 14  # a schedule query loads one BBM day page per day
@@ -155,13 +154,7 @@ def _decode(tp: Any, value: Any) -> Any:
         return tp(value)
     if dataclasses.is_dataclass(tp):
         hints = get_type_hints(tp)
-        return tp(
-            **{
-                f.name: _decode(hints[f.name], value[f.name])
-                for f in dataclasses.fields(tp)
-                if f.name in value
-            }
-        )
+        return tp(**{f.name: _decode(hints[f.name], value[f.name]) for f in dataclasses.fields(tp) if f.name in value})
     if tp is float:
         return float(value)
     return value
@@ -211,9 +204,7 @@ class _CallSession:
         event_target: str,
         select: dict[str, str] | None = None,
     ) -> Any:
-        return self._open().postback(
-            site=site, url=url, event_target=event_target, select=select
-        )
+        return self._open().postback(site=site, url=url, event_target=event_target, select=select)
 
 
 @dataclass
@@ -244,9 +235,7 @@ class _Call:
     def blocked(self, site: str) -> bool:
         if site in BROWSER_SITES and self.busy:
             return True
-        return (
-            site in self.needs_login or site in self.capped or site in self.backed_off
-        )
+        return site in self.needs_login or site in self.capped or site in self.backed_off
 
 
 @dataclass(frozen=True)
@@ -298,9 +287,7 @@ class Advisor:
             lid = self._resolve(call, league)
             return self._envelope(call, self._settings(call, lid, refresh))
 
-    def matchup(
-        self, league: str, week: int | None = None, refresh: bool = False
-    ) -> Envelope:
+    def matchup(self, league: str, week: int | None = None, refresh: bool = False) -> Envelope:
         with self._calling() as call:
             lid = self._resolve(call, league)
             return self._envelope(call, self._matchup(call, lid, week, refresh))
@@ -320,19 +307,11 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             settings = self._settings(call, lid, refresh)
-            fas = (
-                None
-                if settings is None
-                else self._free_agents(call, lid, settings, refresh)
-            )
+            fas = None if settings is None else self._free_agents(call, lid, settings, refresh)
             if settings is None or fas is None:
                 return self._envelope(call, None)
             if position is not None:
-                fas = [
-                    f
-                    for f in fas
-                    if position == "Util" or position in _eligible(f.player)
-                ]
+                fas = [f for f in fas if position == "Util" or position in _eligible(f.player)]
             fas = fas[:limit]
             data = {
                 "free_agents": fas,
@@ -341,9 +320,7 @@ class Advisor:
             }
             return self._envelope(call, data)
 
-    def projections(
-        self, scope: str, day: date | None = None, refresh: bool = False
-    ) -> Envelope:
+    def projections(self, scope: str, day: date | None = None, refresh: bool = False) -> Envelope:
         if scope not in ("day", "ros"):
             raise ValueError(f"scope must be 'day' or 'ros', got {scope!r}")
         with self._calling() as call:
@@ -355,9 +332,7 @@ class Advisor:
         with self._calling() as call:
             span = (end - start).days + 1
             if span < 1:
-                raise ValueError(
-                    f"end {end.isoformat()} is before start {start.isoformat()}"
-                )
+                raise ValueError(f"end {end.isoformat()} is before start {start.isoformat()}")
             if span > MAX_SCHEDULE_DAYS:
                 raise ValueError(
                     f"schedule range is capped at {MAX_SCHEDULE_DAYS} days "
@@ -410,9 +385,7 @@ class Advisor:
             kind = _item_type(key)
             if kind in ("login", "backoff"):
                 continue
-            entry = by_type.setdefault(
-                kind, {"items": 0, "newest": fetched_at, "oldest": fetched_at}
-            )
+            entry = by_type.setdefault(kind, {"items": 0, "newest": fetched_at, "oldest": fetched_at})
             entry["items"] += 1
             entry["newest"] = max(entry["newest"], fetched_at)
             entry["oldest"] = min(entry["oldest"], fetched_at)
@@ -440,12 +413,8 @@ class Advisor:
                 if league.strip().casefold() == notes_store.ALL_LEAGUES
                 else self._resolve(call, league)
             )
-            note = notes_store.add(
-                self._notes_path(), kind, player, lid, reason, self._today(), until
-            )
-            return self._envelope(
-                call, {"note": note, "active": self._notes(None)}
-            )
+            note = notes_store.add(self._notes_path(), kind, player, lid, reason, self._today(), until)
+            return self._envelope(call, {"note": note, "active": self._notes(None)})
 
     def list_notes(self, league: str | None = None) -> Envelope:
         """Notes that count today, for one league (plus the all-leagues ones) or all."""
@@ -458,9 +427,7 @@ class Advisor:
             gone = notes_store.remove(self._notes_path(), note_id)
             if gone is None:
                 raise ValueError(f"no note with id {note_id}")
-            return self._envelope(
-                call, {"removed": gone, "active": self._notes(None)}
-            )
+            return self._envelope(call, {"removed": gone, "active": self._notes(None)})
 
     # -- public: analysis -------------------------------------------------------------
 
@@ -471,9 +438,7 @@ class Advisor:
             if week is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
-            return self._envelope(
-                call, _analysis_data(analyze_week_ctx(week.ctx), build)
-            )
+            return self._envelope(call, _analysis_data(analyze_week_ctx(week.ctx), build))
 
     def rank_streamers(
         self,
@@ -486,37 +451,26 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, horizon, refresh)
-            fas = (
-                None
-                if week is None
-                else self._free_agents(call, lid, week.settings, refresh)
-            )
+            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
-            options, reason = self._streamers(
-                lid, week, fas, horizon, build, max_results
-            )
-            return self._envelope(
-                call, _streamer_data(options, reason, fas, week.settings, build)
-            )
+            options, reason = self._streamers(lid, week, fas, horizon, build, max_results)
+            return self._envelope(call, _streamer_data(options, reason, fas, week.settings, build))
 
-    def plan_adds(
-        self, league: str, refresh: bool = False, target_cats: int | None = None
-    ) -> Envelope:
+    def plan_adds(self, league: str, refresh: bool = False, target_cats: int | None = None) -> Envelope:
         """Dated add/drop plan for the rest of the week (moves dated today are "do now")."""
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = (
-                None
-                if week is None
-                else self._free_agents(call, lid, week.settings, refresh)
-            )
+            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             plan = plan_adds_ctx(
-                week.ctx, fas, self._pool(lid, week, fas), self._config.drop_margin,
+                week.ctx,
+                fas,
+                self._pool(lid, week, fas),
+                self._config.drop_margin,
                 target_cats=target_cats,
                 build=self._build_for(call, lid, week),
                 drop_first=self._drop_first(lid, week.ctx.my_roster),
@@ -540,27 +494,17 @@ class Advisor:
                     (r.projection.player_key for r in ros.rows),
                 ),
             )
-            return self._envelope(
-                call, self._build(call, lid, settings, matchup, mine, ros_cats)
-            )
+            return self._envelope(call, self._build(call, lid, settings, matchup, mine, ros_cats))
 
-    def long_term_upgrades(
-        self, league: str, max_results: int = 5, refresh: bool = False
-    ) -> Envelope:
+    def long_term_upgrades(self, league: str, max_results: int = 5, refresh: bool = False) -> Envelope:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = (
-                None
-                if week is None
-                else self._free_agents(call, lid, week.settings, refresh)
-            )
+            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
-            return self._envelope(
-                call, self._upgrades(lid, week, fas, build, max_results)
-            )
+            return self._envelope(call, self._upgrades(lid, week, fas, build, max_results))
 
     def daily_brief(
         self,
@@ -604,9 +548,7 @@ class Advisor:
                 return
             with ExitStack() as stack:
                 call = _Call(stack)
-                call.proxy = _CallSession(
-                    lambda: self._open(call), lambda: call.session
-                )
+                call.proxy = _CallSession(lambda: self._open(call), lambda: call.session)
                 self._call = call
                 try:
                     yield call
@@ -638,13 +580,9 @@ class Advisor:
     def _record_login(self, call: _Call) -> None:
         now = self._clock()
         for site, reason in call.needs_login.items():
-            self._cache.put(
-                f"login:{site}", {"needs_login": True, "reason": reason}, now=now
-            )
+            self._cache.put(f"login:{site}", {"needs_login": True, "reason": reason}, now=now)
         for site in call.ok_sites - set(call.needs_login):
-            self._cache.put(
-                f"login:{site}", {"needs_login": False, "reason": None}, now=now
-            )
+            self._cache.put(f"login:{site}", {"needs_login": False, "reason": None}, now=now)
 
     @staticmethod
     def _envelope(call: _Call, data: Any) -> Envelope:
@@ -653,9 +591,7 @@ class Advisor:
     def _today(self) -> date:
         return self._clock().astimezone(NBA_TZ).date()
 
-    def _attempt(
-        self, call: _Call, site: str, label: str, fetch: Callable[[], Any]
-    ) -> tuple[Outcome, Any]:
+    def _attempt(self, call: _Call, site: str, label: str, fetch: Callable[[], Any]) -> tuple[Outcome, Any]:
         """Run ``fetch`` with the fallbacks.
 
         Outcome: "ok"; "parse" (the page changed layout); "failed" (this request
@@ -667,10 +603,7 @@ class Advisor:
             until = self._backoff_until(site)
             if until is not None:
                 call.backed_off.add(site)
-                call.notice(
-                    f"{site} backed off until {until:%H:%M} UTC after a blocking "
-                    "answer; showing cached data"
-                )
+                call.notice(f"{site} backed off until {until:%H:%M} UTC after a blocking answer; showing cached data")
         if call.blocked(site):
             if site in BROWSER_SITES and call.busy:
                 call.notice(BUSY_NOTICE)
@@ -685,13 +618,9 @@ class Advisor:
             call.notice(f"{exc.site} needs login: {LOGIN_HINT}")
         except DailyCapReached as exc:
             call.capped.add(exc.site)
-            call.notice(
-                f"daily page-load cap reached for {exc.site} ({exc.cap}); showing cached data"
-            )
+            call.notice(f"daily page-load cap reached for {exc.site} ({exc.cap}); showing cached data")
         except ParseError as exc:
-            call.notice(
-                f"could not read the {exc.page} page ({exc.detail}); {label} unavailable"
-            )
+            call.notice(f"could not read the {exc.page} page ({exc.detail}); {label} unavailable")
             return "parse", None
         except FetchFailed as exc:
             if not _backs_off(exc):
@@ -747,30 +676,22 @@ class Advisor:
             return call.values[key]
         now = self._clock()
         item = self._cache.get(key)
-        fresh = item is not None and (
-            ttl is None or Cache.is_fresh(item, self._config.ttl_s[ttl], now)
-        )
+        fresh = item is not None and (ttl is None or Cache.is_fresh(item, self._config.ttl_s[ttl], now))
         if item is not None and not force:
             young = Cache.is_fresh(item, REFRESH_FLOOR_S, now)
             if (fresh and not refresh) or young:
-                return call.keep(
-                    key, decode(item.value), SourceAge(label, item.fetched_at, False)
-                )
+                return call.keep(key, decode(item.value), SourceAge(label, item.fetched_at, False))
         outcome, value = self._attempt(call, site, label, fetch)
         if outcome == "ok":
             self._cache.put(key, value, now=now)
             return call.keep(key, value, SourceAge(label, now, False))
         if outcome == "parse":
-            return call.keep(
-                key, None, SourceAge(label, item.fetched_at if item else None, True)
-            )
+            return call.keep(key, None, SourceAge(label, item.fetched_at if item else None, True))
         if item is None:
             call.notice(f"no cached data for {label}")
             return call.keep(key, None, SourceAge(label, None, True))
         stale = not fresh or site in call.needs_login
-        return call.keep(
-            key, decode(item.value), SourceAge(label, item.fetched_at, stale)
-        )
+        return call.keep(key, decode(item.value), SourceAge(label, item.fetched_at, stale))
 
     # -- pieces ----------------------------------------------------------------------
 
@@ -787,9 +708,7 @@ class Advisor:
         if refs is None:
             if wanted.isdigit():
                 return wanted
-            raise ValueError(
-                f"cannot look up league {wanted!r}: the league list is unavailable"
-            )
+            raise ValueError(f"cannot look up league {wanted!r}: the league list is unavailable")
         if any(r.league_id == wanted for r in refs):
             return wanted
         needle = wanted.casefold()
@@ -804,9 +723,7 @@ class Advisor:
         refs = self._leagues(call) or []
         return next((r for r in refs if r.league_id == lid), None)
 
-    def _settings(
-        self, call: _Call, lid: str, refresh: bool, force_week: bool = False
-    ) -> LeagueSettings | None:
+    def _settings(self, call: _Call, lid: str, refresh: bool, force_week: bool = False) -> LeagueSettings | None:
         """Static settings (7 d) with week info from the matchup page (matchup TTL).
 
         ``force_week`` re-fetches the week info whatever its age (consistency repair).
@@ -825,11 +742,7 @@ class Advisor:
         current, start, end = week
         settings = replace(static, current_week=current, week_start=start, week_end=end)
         league_cfg = self._config.leagues.get(lid)
-        if (
-            league_cfg
-            and league_cfg.max_adds is not None
-            and settings.max_adds_per_week <= 0
-        ):
+        if league_cfg and league_cfg.max_adds is not None and settings.max_adds_per_week <= 0:
             settings = replace(settings, max_adds_per_week=league_cfg.max_adds)
         return settings
 
@@ -848,15 +761,11 @@ class Advisor:
             force=force,
         )  # fmt: skip
 
-    def _roster(
-        self, call: _Call, lid: str, team: str, refresh: bool
-    ) -> list[RosterEntry] | None:
+    def _roster(self, call: _Call, lid: str, team: str, refresh: bool) -> list[RosterEntry] | None:
         if team == "me":
             ref = self._league_ref(call, lid)
             if ref is None:
-                call.notice(
-                    f"my team in league {lid} is unknown: the league list is unavailable"
-                )
+                call.notice(f"my team in league {lid} is unknown: the league list is unavailable")
                 return None
             team_id = ref.team_id
         elif team == "opponent":
@@ -895,30 +804,21 @@ class Advisor:
         if page.uncovered_teams and day > self._today():
             raise ParseError(
                 "bbm",
-                f"games table lacks games for {', '.join(page.uncovered_teams)}, "
-                "which have projected games",
+                f"games table lacks games for {', '.join(page.uncovered_teams)}, which have projected games",
             )
         return page
 
-    def _day_pages(
-        self, call: _Call, days: list[date], refresh: bool
-    ) -> dict[date, BbmPage]:
+    def _day_pages(self, call: _Call, days: list[date], refresh: bool) -> dict[date, BbmPage]:
         """The BBM day page of each day that has one (others get a notice)."""
         pages: dict[date, BbmPage] = {}
         for d in days:
             page = self._day(call, d, refresh)
             if page is None:
-                call.notice(
-                    f"BBM day page for {d.isoformat()} unavailable: no games or "
-                    "projections known for that day"
-                )
+                call.notice(f"BBM day page for {d.isoformat()} unavailable: no games or projections known for that day")
             else:
                 pages[d] = page
                 if page.uncovered_teams:
-                    call.notice(
-                        "BBM games table may omit games already started "
-                        f"({', '.join(page.uncovered_teams)})"
-                    )
+                    call.notice(f"BBM games table may omit games already started ({', '.join(page.uncovered_teams)})")
         return pages
 
     def _schedule(self, call: _Call, days: list[date], refresh: bool) -> Schedule:
@@ -931,9 +831,7 @@ class Advisor:
             lambda: self._yahoo(call).waivers(lid), _as(list[FreeAgent]), refresh,
         )  # fmt: skip
 
-    def _bbm_league_id(
-        self, call: _Call, lid: str, settings: LeagueSettings, refresh: bool
-    ) -> str | None:
+    def _bbm_league_id(self, call: _Call, lid: str, settings: LeagueSettings, refresh: bool) -> str | None:
         """Configured BBM league id, else the one-to-one name match (with a notice)."""
         league_cfg = self._config.leagues.get(lid)
         if league_cfg and league_cfg.bbm_league_id is not None:
@@ -943,9 +841,7 @@ class Advisor:
         names = {r.league_id: r.name for r in self._leagues(call) or []}
         names.setdefault(lid, settings.name)
         taken = {
-            c.bbm_league_id
-            for other, c in self._config.leagues.items()
-            if other != lid and c.bbm_league_id is not None
+            c.bbm_league_id for other, c in self._config.leagues.items() if other != lid and c.bbm_league_id is not None
         }
         free_options = {v: t for v, t in options.items() if v not in taken}
         bbm_id = match_bbm_leagues(names, free_options).get(lid)
@@ -953,9 +849,7 @@ class Advisor:
             # "<option value> = <name>": the value is what goes in the config.
             by_name = sorted(options.items(), key=lambda o: o[1])
             listing = "; ".join(f"{v} = {t}" for v, t in by_name) or "none loaded"
-            call.notice(
-                f"set bbm_league_id for {settings.name} in config (BBM leagues: {listing})"
-            )
+            call.notice(f"set bbm_league_id for {settings.name} in config (BBM leagues: {listing})")
         else:
             call.notice(f"matched {settings.name} ↔ BBM {options[bbm_id]}")
         return bbm_id
@@ -966,9 +860,7 @@ class Advisor:
             lambda: self._yahoo(call).taken(lid), _as(list[Player]), refresh,
         )  # fmt: skip
 
-    def _free_agents(
-        self, call: _Call, lid: str, settings: LeagueSettings, refresh: bool
-    ) -> list[FreeAgent] | None:
+    def _free_agents(self, call: _Call, lid: str, settings: LeagueSettings, refresh: bool) -> list[FreeAgent] | None:
         """Who is free is Yahoo's call: every BBM player (rest-of-season page) who is
         not on a Yahoo roster, with Yahoo's waivers list for who must be claimed.
 
@@ -1022,8 +914,7 @@ class Advisor:
             r
             for r in rows
             if r.projection.player_key not in gone
-            and self._index.match(r.projection.name, r.projection.nba_team, rest)
-            is None
+            and self._index.match(r.projection.name, r.projection.nba_team, rest) is None
         ]
 
     def _merge_bbm_free_agents(
@@ -1049,9 +940,7 @@ class Advisor:
         # Yahoo's shortened names ("N. Alexander-Walker") against BBM's full ones
         yahoo_by_bbm_key = {
             bbm: yahoo_waivers[yahoo]
-            for yahoo, bbm in reconcile_keys(
-                yahoo_waivers, (r.projection.player_key for r in rows)
-            ).items()
+            for yahoo, bbm in reconcile_keys(yahoo_waivers, (r.projection.player_key for r in rows)).items()
         }
         reserved = {f.player.key for f in yahoo_by_bbm_key.values()}
         matched: set[str] = set()
@@ -1059,9 +948,7 @@ class Advisor:
         undated: list[str] = []
         for row in rows:
             p = row.projection
-            player = Player(
-                p.player_key, p.name, p.nba_team, row.positions, _status(row.status)
-            )
+            player = Player(p.player_key, p.name, p.nba_team, row.positions, _status(row.status))
             found = yahoo_by_bbm_key.get(p.player_key)
             if found is None:
                 # name-only fallback: never a waiver player another row already took
@@ -1069,11 +956,7 @@ class Advisor:
                 found = self._index.match(
                     p.name,
                     p.nba_team,
-                    {
-                        k: f
-                        for k, f in yahoo_waivers.items()
-                        if k not in matched and k not in reserved
-                    },
+                    {k: f for k, f in yahoo_waivers.items() if k not in matched and k not in reserved},
                 )
             if found is not None:
                 matched.add(found.player.key)
@@ -1092,8 +975,7 @@ class Advisor:
         out += [f for key, f in yahoo_waivers.items() if key not in matched]
         if undated and waivers is not None:
             call.notice(
-                f"{settings.name}: no Yahoo waiver date for {', '.join(undated)}; "
-                "left out of adds until it is known"
+                f"{settings.name}: no Yahoo waiver date for {', '.join(undated)}; left out of adds until it is known"
             )
         return out
 
@@ -1115,9 +997,7 @@ class Advisor:
             item = self._cache.get(f"history:{lid}:{week}")
             if item is not None:
                 found[week] = _decode(Matchup, item.value)
-                newest = (
-                    item.fetched_at if newest is None else max(newest, item.fetched_at)
-                )
+                newest = item.fetched_at if newest is None else max(newest, item.fetched_at)
                 continue
             now = self._clock()
             failed = self._cache.get(f"history_failed:{lid}:{week}")
@@ -1143,9 +1023,7 @@ class Advisor:
 
     # -- analysis inputs -------------------------------------------------------------
 
-    def _week(
-        self, call: _Call, lid: str, horizon: Horizon, refresh: bool
-    ) -> _Week | None:
+    def _week(self, call: _Call, lid: str, horizon: Horizon, refresh: bool) -> _Week | None:
         """WeekContext from settings, matchup, rosters, BBM day pages and ROS.
 
         The day pages of all remaining days give the schedule (the teams in each
@@ -1170,11 +1048,7 @@ class Advisor:
         if settings.current_week != matchup.week:
             settings = self._settings(call, lid, refresh, force_week=True)
             matchup = self._matchup(call, lid, None, refresh, force=True)
-            if (
-                settings is None
-                or matchup is None
-                or settings.current_week != matchup.week
-            ):
+            if settings is None or matchup is None or settings.current_week != matchup.week:
                 week_info = settings.current_week if settings else "unknown"
                 shown = matchup.week if matchup else "unknown"
                 call.notice(
@@ -1196,9 +1070,7 @@ class Advisor:
         # lineups take effect tomorrow); only some also give projections.
         pages = self._day_pages(call, days, refresh)
         if days and not pages:
-            call.notice(
-                f"league {lid}: no BBM day page available; week analysis unavailable"
-            )
+            call.notice(f"league {lid}: no BBM day page available; week analysis unavailable")
             return None
         schedule = _schedule_of(pages)
         probe = replace(probe, schedule=schedule)
@@ -1228,11 +1100,7 @@ class Advisor:
         values: dict[str, float] = {}
         active: dict[str, set[date]] = {}
         for key in keys:
-            playing = [
-                rows[key]
-                for rows in rows_by_day.values()
-                if key in rows and rows[key].games >= 1
-            ]
+            playing = [rows[key] for rows in rows_by_day.values() if key in rows and rows[key].games >= 1]
             if playing:
                 total = StatLine()
                 for row in playing:
@@ -1281,17 +1149,13 @@ class Advisor:
         # A questionable player in an IL slot is coming back: count him (and the drop).
         never_drop = self._protected(lid)
         proj_minutes = {
-            key: row.projection.minutes
-            for key, row in ros_rows.items()
-            if row.projection.minutes is not None
+            key: row.projection.minutes for key, row in ros_rows.items() if row.projection.minutes is not None
         }
         rotation = self._rotation(call, ctx, mine, never_drop, proj_minutes, refresh)
         keep = frozenset(rotation)
         with_il, il_moves = activate_il(ctx, "mine", never_drop, keep)
         il_skipped: list[tuple[Player, Player]] = []
-        if il_moves and (
-            analyze_week_ctx(with_il).matchup_win_prob < analyze_week_ctx(ctx).matchup_win_prob
-        ):
+        if il_moves and (analyze_week_ctx(with_il).matchup_win_prob < analyze_week_ctx(ctx).matchup_win_prob):
             # the dropped player is worth more this week than the returning one adds
             il_skipped, il_moves, with_il = il_moves, [], ctx
         ctx = with_il
@@ -1301,9 +1165,7 @@ class Advisor:
         build = self._build(call, lid, settings, matchup, ctx.my_roster, ros_cats)
         weights = category_weights(build, analyze_week_ctx(ctx).categories)
         ctx = replace(ctx, my_values=_build_values(ctx.values, ros_cats, weights))
-        return _Week(
-            settings, matchup, ctx, ros_cats, ros_games, il_moves, il_skipped, rotation, proj_minutes
-        )
+        return _Week(settings, matchup, ctx, ros_cats, ros_games, il_moves, il_skipped, rotation, proj_minutes)
 
     def _rotation(
         self,
@@ -1328,7 +1190,8 @@ class Advisor:
             return {}
         weakest = sorted(
             (
-                e.player for e in roster
+                e.player
+                for e in roster
                 if e.slot not in INACTIVE_SLOTS
                 and e.player.status not in OUT_STATUSES
                 and normalize_name(e.player.name) not in never_drop
@@ -1343,8 +1206,7 @@ class Advisor:
         for player in weakest:
             item = self._cache.get(f"espn_min:{player.key}")
             if item is not None and (
-                (Cache.is_fresh(item, ttl, now) and not refresh)
-                or Cache.is_fresh(item, REFRESH_FLOOR_S, now)
+                (Cache.is_fresh(item, ttl, now) and not refresh) or Cache.is_fresh(item, REFRESH_FLOOR_S, now)
             ):
                 found[player.key] = _decode(RecentMinutes, item.value)
                 fetched_at.append(item.fetched_at)
@@ -1366,15 +1228,13 @@ class Advisor:
                 found[player.key] = outcome
                 fetched_at.append(now)
         if failed:
-            call.notice(
-                "ESPN game logs unavailable for " + ", ".join(failed)
-                + ": recent minutes not checked for them"
-            )
+            call.notice("ESPN game logs unavailable for " + ", ".join(failed) + ": recent minutes not checked for them")
         if fetched_at:
             call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed))
         floor, gain = self._config.rotation_mpg, self._config.rotation_gain_mpg
         return {
-            key: m for key, m in found.items()
+            key: m
+            for key, m in found.items()
             if m.games >= ROTATION_MIN_GAMES
             and m.mpg >= floor
             and (key not in proj_minutes or m.mpg - proj_minutes[key] >= gain)
@@ -1406,22 +1266,13 @@ class Advisor:
         ros_cats: dict[str, dict[Category, float]],
     ) -> Build:
         history = self._history(call, lid, matchup.week)
-        roster_cats = {
-            c: sum(ros_cats.get(e.player.key, {}).get(c, 0.0) for e in mine)
-            for c in NINE_CAT
-        }
-        inferred = infer_build(
-            roster_cats, [matchup_result(m, settings.categories) for m in history]
-        )
+        roster_cats = {c: sum(ros_cats.get(e.player.key, {}).get(c, 0.0) for e in mine) for c in NINE_CAT}
+        inferred = infer_build(roster_cats, [matchup_result(m, settings.categories) for m in history])
         league_cfg = self._config.leagues.get(lid)
-        return resolve_build(
-            build_from_config(league_cfg.build if league_cfg else None), inferred
-        )
+        return resolve_build(build_from_config(league_cfg.build if league_cfg else None), inferred)
 
     def _build_for(self, call: _Call, lid: str, week: _Week) -> Build:
-        return self._build(
-            call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats
-        )
+        return self._build(call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats)
 
     def _pool(self, lid: str, week: _Week, fas: list[FreeAgent]) -> list[RosterEntry]:
         league_cfg = self._config.leagues.get(lid)
@@ -1463,9 +1314,7 @@ class Advisor:
     def _drop_first(self, lid: str, roster: list[RosterEntry]) -> frozenset[str]:
         """Player keys on `roster` the user said to drop first."""
         names = {n.name_key for n in self._notes(lid) if n.kind == "drop_first"}
-        return frozenset(
-            e.player.key for e in roster if normalize_name(e.player.name) in names
-        )
+        return frozenset(e.player.key for e in roster if normalize_name(e.player.name) in names)
 
     def _streamers(
         self,
@@ -1506,9 +1355,7 @@ class Advisor:
             ros_games=week.ros_games,
         )
 
-    def _brief(
-        self, call: _Call, lid: str, horizon: Horizon, refresh: bool
-    ) -> dict[str, Any]:
+    def _brief(self, call: _Call, lid: str, horizon: Horizon, refresh: bool) -> dict[str, Any]:
         empty = {"analysis": None, "streamers": [], "streamer_reason": None,
                  "upgrades": [], "claims": {}, "facts": [], "potential": None}  # fmt: skip
         # The status block always uses the whole week's day pages (shared by every
@@ -1526,12 +1373,13 @@ class Advisor:
         }
         fas = self._free_agents(call, lid, week.settings, refresh)
         if fas is not None:
-            options, reason = self._streamers(
-                lid, week, fas, horizon, build, BRIEF_STREAMERS
-            )
+            options, reason = self._streamers(lid, week, fas, horizon, build, BRIEF_STREAMERS)
             upgrades = self._upgrades(lid, week, fas, build, 5)
             brief["potential"] = plan_adds_ctx(
-                week.ctx, fas, self._pool(lid, week, fas), self._config.drop_margin,
+                week.ctx,
+                fas,
+                self._pool(lid, week, fas),
+                self._config.drop_margin,
                 build=build,
                 drop_first=self._drop_first(lid, week.ctx.my_roster),
             )
@@ -1544,38 +1392,23 @@ class Advisor:
             )
         return brief
 
-    def _facts(
-        self, call: _Call, lid: str, week: _Week, analysis: WeekAnalysis
-    ) -> list[str]:
+    def _facts(self, call: _Call, lid: str, week: _Week, analysis: WeekAnalysis) -> list[str]:
         ctx, settings, matchup = week.ctx, week.settings, week.matchup
         facts: list[str] = []
         start = effective_start(settings, ctx.today)
         # a day absent from the schedule has no BBM page: unknown, not "0 games"
-        games = [
-            (d, len(ctx.schedule[d]) // 2)
-            for d in analysis.days_left
-            if d >= start and d in ctx.schedule
-        ]
+        games = [(d, len(ctx.schedule[d]) // 2) for d in analysis.days_left if d >= start and d in ctx.schedule]
         light = [(d, n) for d, n in games if 0 < n <= self._config.light_day_max_games]
         if light:
             facts.append(
-                "Light days left: "
-                + ", ".join(
-                    f"{d.isoformat()} ({n} game{'' if n == 1 else 's'})"
-                    for d, n in light
-                )
+                "Light days left: " + ", ".join(f"{d.isoformat()} ({n} game{'' if n == 1 else 's'})" for d, n in light)
             )
         idle = [d for d, n in games if n == 0]
         if idle:
             facts.append("No NBA games: " + ", ".join(d.isoformat() for d in idle))
-        close = [
-            o for o in analysis.categories if abs(o.win_prob - 0.5) < CLOSE_CATEGORY
-        ]
+        close = [o for o in analysis.categories if abs(o.win_prob - 0.5) < CLOSE_CATEGORY]
         if close:
-            facts.append(
-                "Close categories: "
-                + ", ".join(f"{o.category.value} ({o.win_prob:.0%})" for o in close)
-            )
+            facts.append("Close categories: " + ", ".join(f"{o.category.value} ({o.win_prob:.0%})" for o in close))
         for label, roster in (("me", ctx.my_roster), ("opponent", ctx.opp_roster)):
             sitting = projected_rest(
                 roster, ctx.schedule, [d for d in analysis.days_left if d >= start], ctx.active_days
@@ -1583,10 +1416,7 @@ class Advisor:
             if sitting:
                 facts.append(
                     f"Projected to sit though their team plays (BBM), {label}: "
-                    + ", ".join(
-                        f"{p.name} ({', '.join(d.strftime('%a') for d in days)})"
-                        for p, days in sitting
-                    )
+                    + ", ".join(f"{p.name} ({', '.join(d.strftime('%a') for d in days)})" for p, days in sitting)
                 )
         if week.rotation:
             by_key = {e.player.key: e.player for e in ctx.my_roster}
@@ -1595,7 +1425,8 @@ class Advisor:
             for key, m in week.rotation.items():
                 player = by_key[key]
                 days = [
-                    d.strftime("%a") for d in games
+                    d.strftime("%a")
+                    for d in games
                     if player.nba_team in ctx.schedule.get(d, frozenset())
                     and d in (ctx.active_days or {}).get(key, set(games))
                 ]
@@ -1620,14 +1451,13 @@ class Advisor:
             )
         notes = self._notes(lid)
         if notes:
-            facts.append("Your notes (the engine follows them): " + "; ".join(
-                _note_text(n, ctx.my_roster, self._today()) for n in notes
-            ))
+            facts.append(
+                "Your notes (the engine follows them): "
+                + "; ".join(_note_text(n, ctx.my_roster, self._today()) for n in notes)
+            )
         mine = _usable_games(ctx, ctx.my_roster, ctx.active_days)
         theirs = _usable_games(ctx, ctx.opp_roster, ctx.active_days)
-        facts.append(
-            f"Usable games left: me {mine}, opponent {theirs} ({mine - theirs:+d})"
-        )
+        facts.append(f"Usable games left: me {mine}, opponent {theirs} ({mine - theirs:+d})")
         met = [m for m in self._history(call, lid, matchup.week)
                if m.opponent_team_id == matchup.opponent_team_id]  # fmt: skip
         if met:
@@ -1710,11 +1540,7 @@ def match_bbm_leagues(names: dict[str, str], options: dict[str, str]) -> dict[st
     for found in candidates.values():
         for value in found:
             claims[value] = claims.get(value, 0) + 1
-    return {
-        lid: found[0]
-        for lid, found in candidates.items()
-        if len(found) == 1 and claims[found[0]] == 1
-    }
+    return {lid: found[0] for lid, found in candidates.items() if len(found) == 1 and claims[found[0]] == 1}
 
 
 def _status(bbm_status: str | None) -> str | None:
@@ -1724,26 +1550,16 @@ def _status(bbm_status: str | None) -> str | None:
     return _BBM_STATUS.get(bbm_status, bbm_status)
 
 
-def _bbm_to_yahoo_keys(
-    yahoo_keys: Iterable[str], bbm_keys: Iterable[str]
-) -> dict[str, str]:
+def _bbm_to_yahoo_keys(yahoo_keys: Iterable[str], bbm_keys: Iterable[str]) -> dict[str, str]:
     """BBM key -> Yahoo key for players Yahoo names differently (exact matches omitted)."""
-    return {
-        bbm: yahoo
-        for yahoo, bbm in reconcile_keys(yahoo_keys, bbm_keys).items()
-        if yahoo != bbm
-    }
+    return {bbm: yahoo for yahoo, bbm in reconcile_keys(yahoo_keys, bbm_keys).items() if yahoo != bbm}
 
 
 def _rows_by_key(rows: Iterable[BbmRow], to_yahoo: dict[str, str]) -> dict[str, BbmRow]:
-    return {
-        to_yahoo.get(r.projection.player_key, r.projection.player_key): r for r in rows
-    }
+    return {to_yahoo.get(r.projection.player_key, r.projection.player_key): r for r in rows}
 
 
-def _ros_cats(
-    ros: BbmPage, to_yahoo: dict[str, str] | None = None
-) -> dict[str, dict[Category, float]]:
+def _ros_cats(ros: BbmPage, to_yahoo: dict[str, str] | None = None) -> dict[str, dict[Category, float]]:
     return {
         key: dict(row.projection.cat_values)
         for key, row in _rows_by_key(ros.rows, to_yahoo or {}).items()
@@ -1787,9 +1603,7 @@ def _build_values(
     A player without category values keeps his plain overall value.
     """
     return {
-        key: sum(weights.get(c, 0.0) * v for c, v in ros_cats[key].items())
-        if key in ros_cats
-        else value
+        key: sum(weights.get(c, 0.0) * v for c, v in ros_cats[key].items()) if key in ros_cats else value
         for key, value in values.items()
     }
 
@@ -1798,15 +1612,12 @@ def _schedule_of(pages: dict[date, BbmPage]) -> Schedule:
     """Teams in each day page's games, plus any team the page's players show with a
     game that its games table omits; a day without games maps to no teams."""
     return {
-        d: frozenset(team for game in page.games for team in game)
-        | frozenset(page.uncovered_teams)
+        d: frozenset(team for game in page.games for team in game) | frozenset(page.uncovered_teams)
         for d, page in pages.items()
     }
 
 
-def _claims(
-    fas: list[FreeAgent], keys: list[str], settings: LeagueSettings
-) -> dict[str, dict[str, Any]]:
+def _claims(fas: list[FreeAgent], keys: list[str], settings: LeagueSettings) -> dict[str, dict[str, Any]]:
     """For each add that is on waivers: when he clears and whether it is a FAB bid."""
     by_key = {f.player.key: f for f in fas}
     claims = {}
@@ -1814,9 +1625,7 @@ def _claims(
         fa = by_key.get(key)
         if fa is not None and fa.on_waivers:
             claims[key] = {
-                "waiver_clear": fa.waiver_clear.isoformat()
-                if fa.waiver_clear
-                else None,
+                "waiver_clear": fa.waiver_clear.isoformat() if fa.waiver_clear else None,
                 "faab": settings.faab,
             }
     return claims

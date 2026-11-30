@@ -30,14 +30,38 @@ RECENT_GAMES = 5
 # Team (Basketball Monster abbreviation) -> a word of ESPN's team name, to tell apart
 # players who share a name. Only used when the name alone is ambiguous.
 TEAM_WORD: dict[str, str] = {
-    "ATL": "hawks", "BKN": "nets", "BOS": "celtics", "CHA": "hornets", "CHI": "bulls",
-    "CLE": "cavaliers", "DAL": "mavericks", "DEN": "nuggets", "DET": "pistons",
-    "GSW": "warriors", "HOU": "rockets", "IND": "pacers", "LAC": "clippers",
-    "LAL": "lakers", "MEM": "grizzlies", "MIA": "heat", "MIL": "bucks",
-    "MIN": "timberwolves", "NOR": "pelicans", "NOP": "pelicans", "NYK": "knicks",
-    "OKC": "thunder", "ORL": "magic", "PHI": "76ers", "PHO": "suns", "PHX": "suns",
-    "POR": "trail blazers", "SAC": "kings", "SAS": "spurs", "TOR": "raptors",
-    "UTA": "jazz", "WAS": "wizards",
+    "ATL": "hawks",
+    "BKN": "nets",
+    "BOS": "celtics",
+    "CHA": "hornets",
+    "CHI": "bulls",
+    "CLE": "cavaliers",
+    "DAL": "mavericks",
+    "DEN": "nuggets",
+    "DET": "pistons",
+    "GSW": "warriors",
+    "HOU": "rockets",
+    "IND": "pacers",
+    "LAC": "clippers",
+    "LAL": "lakers",
+    "MEM": "grizzlies",
+    "MIA": "heat",
+    "MIL": "bucks",
+    "MIN": "timberwolves",
+    "NOR": "pelicans",
+    "NOP": "pelicans",
+    "NYK": "knicks",
+    "OKC": "thunder",
+    "ORL": "magic",
+    "PHI": "76ers",
+    "PHO": "suns",
+    "PHX": "suns",
+    "POR": "trail blazers",
+    "SAC": "kings",
+    "SAS": "spurs",
+    "TOR": "raptors",
+    "UTA": "jazz",
+    "WAS": "wizards",
 }
 
 
@@ -103,9 +127,7 @@ def parse_gamelog(data: Any, games: int = RECENT_GAMES) -> RecentMinutes | None:
     try:
         names = data["names"]
         minutes_at = names.index("minutes")
-        season = next(
-            t for t in data["seasonTypes"] if str(t.get("displayName", "")).endswith("Regular Season")
-        )
+        season = next(t for t in data["seasonTypes"] if str(t.get("displayName", "")).endswith("Regular Season"))
         dates = {eid: ev["gameDate"] for eid, ev in data.get("events", {}).items()}
         played: list[tuple[date, float]] = []
         for category in season.get("categories", []):

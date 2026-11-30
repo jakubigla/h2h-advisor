@@ -56,16 +56,11 @@ def test_profile_lock_released_after_exception(tmp_path):
 
 
 def test_detect_login_redirect():
-    assert (
-        detect_auth_problem("yahoo", "https://login.yahoo.com/?done=..", "") is not None
-    )
+    assert detect_auth_problem("yahoo", "https://login.yahoo.com/?done=..", "") is not None
 
 
 def test_detect_bbm_login_path():
-    assert (
-        detect_auth_problem("bbm", "https://basketballmonster.com/login.aspx", "")
-        is not None
-    )
+    assert detect_auth_problem("bbm", "https://basketballmonster.com/login.aspx", "") is not None
 
 
 def test_detect_captcha():
@@ -242,17 +237,13 @@ def test_fetch_returns_page_result(make_session, limiter):
 
 
 def test_fetch_safe_same_site_redirect_ok(make_session):
-    redirect = FakeResponse(
-        200, chain(("GET", YAHOO_PAGE), ("GET", YAHOO_PAGE + "/team"))
-    )
+    redirect = FakeResponse(200, chain(("GET", YAHOO_PAGE), ("GET", YAHOO_PAGE + "/team")))
     result = make_session(FakePage([redirect])).fetch("yahoo", YAHOO_PAGE)
     assert result.final_url == YAHOO_PAGE + "/team"
 
 
 def test_fetch_redirect_to_foreign_host_is_unsafe(make_session):
-    redirect = FakeResponse(
-        200, chain(("GET", YAHOO_PAGE), ("GET", "https://evil.example.com/"))
-    )
+    redirect = FakeResponse(200, chain(("GET", YAHOO_PAGE), ("GET", "https://evil.example.com/")))
     with pytest.raises(FetchFailed) as err:
         make_session(FakePage([redirect])).fetch("yahoo", YAHOO_PAGE)
     assert err.value.site == "yahoo"
@@ -273,17 +264,13 @@ def test_fetch_redirect_hop_through_action_url_is_unsafe(make_session):
 
 
 def test_fetch_redirect_with_non_get_hop_is_unsafe(make_session):
-    redirect = FakeResponse(
-        200, chain(("GET", YAHOO_PAGE), ("POST", YAHOO_PAGE + "/team"))
-    )
+    redirect = FakeResponse(200, chain(("GET", YAHOO_PAGE), ("POST", YAHOO_PAGE + "/team")))
     with pytest.raises(FetchFailed, match="unsafe redirect"):
         make_session(FakePage([redirect])).fetch("yahoo", YAHOO_PAGE)
 
 
 def test_fetch_redirect_to_login_host_needs_login(make_session):
-    redirect = FakeResponse(
-        200, chain(("GET", YAHOO_PAGE), ("GET", "https://login.yahoo.com/?done=x"))
-    )
+    redirect = FakeResponse(200, chain(("GET", YAHOO_PAGE), ("GET", "https://login.yahoo.com/?done=x")))
     with pytest.raises(NeedsLogin) as err:
         make_session(FakePage([redirect])).fetch("yahoo", YAHOO_PAGE)
     assert err.value.site == "yahoo"
@@ -381,9 +368,7 @@ def test_route_denied_request_aborted_and_logged(make_session, cache):
 
 def test_route_foreign_host_logged_as_other(make_session, cache):
     route = FakeRoute()
-    make_session(FakePage([]))._on_route(
-        route, FakeRequest(url="https://evil.example.com/", navigation=False)
-    )
+    make_session(FakePage([]))._on_route(route, FakeRequest(url="https://evil.example.com/", navigation=False))
     assert route.aborted == "blockedbyclient"
     assert cache.recent_blocked()[0]["site"] == "other"
 
@@ -417,9 +402,7 @@ def test_download_rejects_unlisted_selector(make_session):
 # -- session lifecycle --------------------------------------------------------------
 
 
-def test_session_takes_lock_before_launch_and_releases_on_failure(
-    home, cache, limiter, monkeypatch
-):
+def test_session_takes_lock_before_launch_and_releases_on_failure(home, cache, limiter, monkeypatch):
     from h2h_advisor import paths
     from h2h_advisor.browser import session as session_module
 
@@ -461,14 +444,10 @@ def test_session_busy_when_profile_locked(home, cache, limiter, monkeypatch):
 def test_postback_sets_selects_without_events_and_loads_once(make_session, limiter):
     page = FakePage([ok(BBM_PAGE)], url=BBM_PAGE)
     session = make_session(page)
-    result = session.postback(
-        "bbm", BBM_PAGE, "PlayerFilterControl", select={"GAMEDATE": "11/25/2026"}
-    )
+    result = session.postback("bbm", BBM_PAGE, "PlayerFilterControl", select={"GAMEDATE": "11/25/2026"})
     assert result.final_url == BBM_PAGE
     # One field assignment, then exactly one __doPostBack inside one navigation.
-    field_calls = [
-        arg for _, arg in page.evaluated if arg == ["GAMEDATE", "11/25/2026"]
-    ]
+    field_calls = [arg for _, arg in page.evaluated if arg == ["GAMEDATE", "11/25/2026"]]
     assert len(field_calls) == 1
     assert "dispatchEvent" not in page.evaluated[0][0]
     assert page.evaluated[1][1] == "PlayerFilterControl"
@@ -491,9 +470,7 @@ def test_postback_sets_selects_without_events_and_loads_once(make_session, limit
         ("PlayerFilterControl", {"__VIEWSTATE": "forged"}),
     ],
 )
-def test_postback_refuses_unapproved_target_or_field_before_touching_page(
-    make_session, limiter, event_target, select
-):
+def test_postback_refuses_unapproved_target_or_field_before_touching_page(make_session, limiter, event_target, select):
     page = FakePage([ok(BBM_PAGE)], url="about:blank")
     with pytest.raises(FetchFailed, match="postback"):
         make_session(page).postback("bbm", BBM_PAGE, event_target, select=select)
@@ -505,16 +482,12 @@ def test_postback_refuses_unapproved_target_or_field_before_touching_page(
 
 def test_postback_settable_field_match_is_case_insensitive(make_session):
     page = FakePage([ok(BBM_PAGE)], url=BBM_PAGE)
-    make_session(page).postback(
-        "bbm", BBM_PAGE, "pageTitleRowLeague", select={"PAGETITLEROWLEAGUE": "602"}
-    )
+    make_session(page).postback("bbm", BBM_PAGE, "pageTitleRowLeague", select={"PAGETITLEROWLEAGUE": "602"})
     assert page.navigations == 1
 
 
 def test_postback_unsafe_redirect_detected(make_session):
-    redirect = FakeResponse(
-        200, chain(("POST", BBM_PAGE), ("GET", "https://evil.example.com/"))
-    )
+    redirect = FakeResponse(200, chain(("POST", BBM_PAGE), ("GET", "https://evil.example.com/")))
     page = FakePage([redirect], url=BBM_PAGE)
     with pytest.raises(FetchFailed, match="unsafe redirect"):
         make_session(page).postback("bbm", BBM_PAGE, "PlayerFilterControl")
@@ -631,9 +604,7 @@ class FakePlaywright:
         return FakeLaunchedContext()
 
 
-def test_launch_keeps_real_keychain_so_plain_chrome_cookies_decrypt(
-    home, monkeypatch, cache, limiter
-):
+def test_launch_keeps_real_keychain_so_plain_chrome_cookies_decrypt(home, monkeypatch, cache, limiter):
     fake = FakePlaywright()
     monkeypatch.setattr("h2h_advisor.browser.session.sync_playwright", lambda: fake)
     with BrowserSession(cache, limiter, GuardRules.load()):

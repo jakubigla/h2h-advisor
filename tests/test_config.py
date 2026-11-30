@@ -15,8 +15,7 @@ def test_defaults_when_no_file(home):
 def test_never_drop_merges_global_and_league(home):
     paths.config_file().parent.mkdir(parents=True)
     paths.config_file().write_text(
-        '[global]\nnever_drop=["Victor Wembanyama"]\n'
-        '[league."123"]\nnever_drop=["Tyrese Haliburton"]\nstream_slots=5\n'
+        '[global]\nnever_drop=["Victor Wembanyama"]\n[league."123"]\nnever_drop=["Tyrese Haliburton"]\nstream_slots=5\n'
     )
     c = load_config()
     assert c.never_drop_for("123") == {"victor wembanyama", "tyrese haliburton"}
@@ -30,9 +29,7 @@ def test_paths_respect_env(home):
 
 def test_never_drop_uses_roster_name_normalisation(home):
     paths.config_file().parent.mkdir(parents=True)
-    paths.config_file().write_text(
-        '[global]\nnever_drop=["Nikola Jokić", "Jaren Jackson Jr."]\n'
-    )
+    paths.config_file().write_text('[global]\nnever_drop=["Nikola Jokić", "Jaren Jackson Jr."]\n')
     c = load_config()
     assert c.never_drop_for("1") == {normalize_name("Nikola Jokic"), "jaren jackson"}
 
@@ -59,9 +56,7 @@ def test_light_day_max_games(home):
     assert load_config().light_day_max_games == 6
 
 
-@pytest.mark.parametrize(
-    "text", ['[global]\nnever_drop="Nikola Jokic"\n', '[league."1"]\nnever_drop="Nikola Jokic"\n']
-)
+@pytest.mark.parametrize("text", ['[global]\nnever_drop="Nikola Jokic"\n', '[league."1"]\nnever_drop="Nikola Jokic"\n'])
 def test_never_drop_string_rejected(home, text):
     _write(text)
     with pytest.raises(ValueError, match="never_drop") as exc:

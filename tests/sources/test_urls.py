@@ -35,30 +35,18 @@ def test_yahoo_free_agents_first_page_is_all_available():
 
 
 def test_yahoo_free_agents_paging_uses_count_offset():
-    assert (
-        yahoo.free_agents(51347, start=25)
-        == f"{YAHOO}/nba/51347/players?status=A&count=25"
-    )
+    assert yahoo.free_agents(51347, start=25) == f"{YAHOO}/nba/51347/players?status=A&count=25"
 
 
 def test_yahoo_free_agents_position_filter():
-    assert (
-        yahoo.free_agents(51347, start=50, position="PG")
-        == f"{YAHOO}/nba/51347/players?status=A&pos=PG&count=50"
-    )
-    assert (
-        yahoo.free_agents(51347, position="Util")
-        == f"{YAHOO}/nba/51347/players?status=A&pos=Util"
-    )
+    assert yahoo.free_agents(51347, start=50, position="PG") == f"{YAHOO}/nba/51347/players?status=A&pos=PG&count=50"
+    assert yahoo.free_agents(51347, position="Util") == f"{YAHOO}/nba/51347/players?status=A&pos=Util"
 
 
 def test_yahoo_free_agents_status_filter():
     assert yahoo.free_agents(51347, status="W") == f"{YAHOO}/nba/51347/players?status=W"
     assert yahoo.free_agents(51347, status="T") == f"{YAHOO}/nba/51347/players?status=T"
-    assert (
-        yahoo.free_agents(51347, start=25, status="W")
-        == f"{YAHOO}/nba/51347/players?status=W&count=25"
-    )
+    assert yahoo.free_agents(51347, start=25, status="W") == f"{YAHOO}/nba/51347/players?status=W&count=25"
 
 
 @pytest.mark.parametrize("bad", ["", "w", "t", "K", "ALL", None])

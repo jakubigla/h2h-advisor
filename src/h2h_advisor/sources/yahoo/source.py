@@ -70,9 +70,7 @@ class YahooSource:
             html = self._get(urls.matchup(league, week))
             shown = parsers.parse_matchup_week(html)
             if week is not None and shown != week:
-                raise ParseError(
-                    "matchup", f"asked for week {week}, the page shows week {shown}"
-                )
+                raise ParseError("matchup", f"asked for week {week}, the page shows week {shown}")
             pages.append((html, shown))
         if not pages:
             return []
@@ -98,14 +96,9 @@ class YahooSource:
 
     def roster(self, league_id: str | int, team_id: str | int) -> list[RosterEntry]:
         html = self._get(urls.team(int(league_id), int(team_id)))
-        return [
-            replace(entry, player=self._rekey(entry.player))
-            for entry in parsers.parse_roster(html)
-        ]
+        return [replace(entry, player=self._rekey(entry.player)) for entry in parsers.parse_roster(html)]
 
-    def free_agents(
-        self, league_id: str | int, limit: int = 50, position: str | None = None
-    ) -> list[FreeAgent]:
+    def free_agents(self, league_id: str | int, limit: int = 50, position: str | None = None) -> list[FreeAgent]:
         """Available players, best-ranked first, at most ``ceil(limit/25)`` pages."""
         return self._players(int(league_id), limit, position, "A")
 
@@ -122,31 +115,19 @@ class YahooSource:
         league = int(league_id)
         found: list[Player] = []
         for page in range(TAKEN_PAGES_MAX):
-            html = self._get(
-                urls.free_agents(league, page * urls.PAGE_SIZE, status="T")
-            )
+            html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, status="T"))
             found.extend(self._rekey(p) for p in parsers.parse_taken_players(html))
             if not parsers.has_next_page(html):
                 return found
-        raise ParseError(
-            "players", f"taken list runs past {TAKEN_PAGES_MAX} pages; not read whole"
-        )
+        raise ParseError("players", f"taken list runs past {TAKEN_PAGES_MAX} pages; not read whole")
 
-    def _players(
-        self, league: int, limit: int, position: str | None, status: str
-    ) -> list[FreeAgent]:
+    def _players(self, league: int, limit: int, position: str | None, status: str) -> list[FreeAgent]:
         if limit <= 0:
             raise ValueError(f"limit must be positive, got {limit!r}")
         found: list[FreeAgent] = []
         for page in range(math.ceil(limit / urls.PAGE_SIZE)):
-            html = self._get(
-                urls.free_agents(
-                    league, page * urls.PAGE_SIZE, position=position, status=status
-                )
-            )
-            listed = parsers.parse_free_agents(
-                html, self._today(), allow_empty=status == "W"
-            )
+            html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, position=position, status=status))
+            listed = parsers.parse_free_agents(html, self._today(), allow_empty=status == "W")
             found.extend(replace(fa, player=self._rekey(fa.player)) for fa in listed)
             if not listed or len(found) >= limit or not parsers.has_next_page(html):
                 break

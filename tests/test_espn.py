@@ -30,8 +30,13 @@ def test_gamelog_gives_latest_five_regular_season_games():
 
 def test_gamelog_ignores_preseason_and_dnp():
     data = load("gamelog_reed.json")
-    data["seasonTypes"].insert(0, {"displayName": "2026-27 Preseason", "categories": [
-        {"displayName": "Preseason", "events": [{"eventId": "x", "stats": ["99"] + ["0"] * 13}]}]})
+    data["seasonTypes"].insert(
+        0,
+        {
+            "displayName": "2026-27 Preseason",
+            "categories": [{"displayName": "Preseason", "events": [{"eventId": "x", "stats": ["99"] + ["0"] * 13}]}],
+        },
+    )
     data["events"]["x"] = {"gameDate": "2026-12-31T00:00:00.000+00:00"}
     first = data["seasonTypes"][1]["categories"][0]["events"]
     first.insert(0, {"eventId": first[0]["eventId"], "stats": ["--"] + first[0]["stats"][1:]})

@@ -71,9 +71,7 @@ def server():
 @pytest.fixture
 def rules():
     base = GuardRules.load()
-    hosts = HostRules(
-        yahoo=frozenset({"127.0.0.1"}), bbm=base.hosts.bbm, login=base.hosts.login
-    )
+    hosts = HostRules(yahoo=frozenset({"127.0.0.1"}), bbm=base.hosts.bbm, login=base.hosts.login)
     return dataclasses.replace(base, hosts=hosts)
 
 

@@ -178,7 +178,8 @@ def drop_pool(
     chosen = [e for e in roster if e.player.key in drop_first and e.slot not in INACTIVE_SLOTS]
     eligible = sorted(
         (
-            e for e in roster
+            e
+            for e in roster
             if e.slot not in INACTIVE_SLOTS
             and e.player.status not in OUT_STATUSES
             and e.player.key not in keep
@@ -219,11 +220,7 @@ def _after_return(
 ) -> tuple[list[RosterEntry], dict[str, set[date]]]:
     """`returning` leaves IL for the bench; `drop` plays only the days before `release`."""
     kept = {d for d in days if d < release} & active_days.get(drop.player.key, set(days))
-    new_roster = [
-        RosterEntry(returning.player, "BN") if e is returning else e
-        for e in roster
-        if e is not drop or kept
-    ]
+    new_roster = [RosterEntry(returning.player, "BN") if e is returning else e for e in roster if e is not drop or kept]
     return new_roster, active_days | {drop.player.key: kept}
 
 
@@ -265,7 +262,8 @@ def activate_il(
         release = back[0]
         candidates = sorted(
             (
-                e for e in roster
+                e
+                for e in roster
                 if e.slot not in INACTIVE_SLOTS
                 and e.player.key not in keep
                 and normalize_name(e.player.name) not in protected
@@ -297,9 +295,7 @@ def swap_context(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set
     return _swap(ctx, drop, add, add_days, release_from=effective_start(ctx.settings, ctx.today))
 
 
-def _swap(
-    ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date], release_from: date
-) -> WeekContext:
+def _swap(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date], release_from: date) -> WeekContext:
     days = remaining_days(ctx)
     active_days = dict(ctx.active_days or {})
     kept = {d for d in days if d < release_from}
@@ -334,8 +330,13 @@ def _games(ctx: WeekContext, team: str, days: list[date]) -> list[date]:
 
 def _usable_slots(ctx: WeekContext, add_key: str, days: list[date]) -> dict[date, str]:
     lineups = lineup_by_day(
-        ctx.my_roster, ctx.per_game, ctx.my_lineup_values, ctx.schedule, days,
-        ctx.settings.roster_slots, active_days=ctx.active_days,
+        ctx.my_roster,
+        ctx.per_game,
+        ctx.my_lineup_values,
+        ctx.schedule,
+        days,
+        ctx.settings.roster_slots,
+        active_days=ctx.active_days,
     )
     return {d: lineups[d][add_key] for d in days if add_key in lineups[d]}
 
@@ -378,6 +379,7 @@ def _win_prob_delta(frozen: dict[Category, float], new: WeekAnalysis, base: Week
     chained swaps (a follow-up is scored against the first swap) add up exactly:
     delta1 + delta2 == M(final) - M(original base), with punted cats frozen throughout.
     """
+
     def matchup(a: WeekAnalysis) -> float:
         return matchup_win_prob([frozen.get(o.category, o.win_prob) for o in a.categories])
 
@@ -421,9 +423,7 @@ def _evaluate(
     delta, per_cat = _weighted(scoring.weights, new, base)
     delta_objective = _win_prob_delta(scoring.frozen, new, base) if scoring.objective == "one_win" else delta
     usable = sorted(slot_by_day)
-    light = [
-        d for d in usable if d in ctx.schedule and len(ctx.schedule[d]) // 2 <= scoring.light_day_max_games
-    ]
+    light = [d for d in usable if d in ctx.schedule and len(ctx.schedule[d]) // 2 <= scoring.light_day_max_games]
     drop_ros = scoring.ros_values.get(drop.player.key)
     option = StreamerOption(
         add=add,
@@ -487,9 +487,7 @@ def rank_streamers(
     # Every eligible free agent is scored: a cut by overall value before scoring hides the
     # low-value player who fits this week (a wing for the one open SF slot, a rebounder
     # when REB is the coin flip).
-    candidates = sorted(
-        eligible, key=lambda f: (-ctx.my_lineup_values.get(f.player.key, _NEG_INF), f.player.key)
-    )
+    candidates = sorted(eligible, key=lambda f: (-ctx.my_lineup_values.get(f.player.key, _NEG_INF), f.player.key))
 
     scoring = _Scoring(
         weights=category_weights(build, base.categories),
@@ -504,10 +502,19 @@ def rank_streamers(
         swap
         for f in candidates
         for drop in pool
-        if (swap := _evaluate(
-            ctx, base, scoring, drop, f.player, windows[f.player.key],
-            release[f.player.key], adds_left_after,
-        )) is not None
+        if (
+            swap := _evaluate(
+                ctx,
+                base,
+                scoring,
+                drop,
+                f.player,
+                windows[f.player.key],
+                release[f.player.key],
+                adds_left_after,
+            )
+        )
+        is not None
     ]
     if not swaps:
         return [], "no eligible free agent"
@@ -517,9 +524,7 @@ def rank_streamers(
     swaps.sort(key=lambda s: _sort_key(s.option))
     # follow-ups are tried in the order of what each free agent adds on his own
     order = {key: i for i, key in enumerate(dict.fromkeys(s.option.add.key for s in swaps))}
-    candidates = sorted(
-        (f for f in candidates if f.player.key in order), key=lambda f: order[f.player.key]
-    )
+    candidates = sorted((f for f in candidates if f.player.key in order), key=lambda f: order[f.player.key])
 
     options = [s.option for s in swaps]
     if horizon == "rest_of_week" and adds_left_after >= 1:
@@ -566,12 +571,9 @@ def plan_adds(
     """
     base = analyze_week(ctx)
     weights = category_weights(build or Build(), base.categories)
-    objective: Literal["categories", "one_win", "target"] = (
-        "target" if target_cats is not None else base.objective
-    )
+    objective: Literal["categories", "one_win", "target"] = "target" if target_cats is not None else base.objective
     min_gain, spare_gain = (
-        (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories"
-        else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
+        (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories" else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
     def score(a: WeekAnalysis) -> float:
@@ -645,8 +647,12 @@ def plan_adds(
     def expand(state: _PlanState) -> list[_PlanState]:
         """The best few next moves from `state`, each as a new state."""
         starting = lineup_by_day(
-            state.current.my_roster, state.current.per_game, state.current.my_lineup_values,
-            state.current.schedule, days, state.current.settings.roster_slots,
+            state.current.my_roster,
+            state.current.per_game,
+            state.current.my_lineup_values,
+            state.current.schedule,
+            days,
+            state.current.settings.roster_slots,
             active_days=state.current.active_days,
         )
         options = []
@@ -701,7 +707,10 @@ def plan_adds(
                     current=swapped,
                     candidates=tuple(c for c in state.candidates if c.player.key != f.player.key),
                     # a later move may replace this add after his last useful game
-                    droppable=(*(e for e in state.droppable if e.player.key != drop.player.key), RosterEntry(f.player, "BN")),
+                    droppable=(
+                        *(e for e in state.droppable if e.player.key != drop.player.key),
+                        RosterEntry(f.player, "BN"),
+                    ),
                     added_on={**state.added_on, f.player.key: day},
                     moves=(*state.moves, move),
                 )
@@ -757,21 +766,29 @@ def _best_follow_up(
     first_add = first.option.add
     last_day = first.option.usable_days[-1]
     first_entry = next(e for e in first.ctx.my_roster if e.player.key == first_add.key)
-    late_windows = {
-        f.player.key: [d for d in windows[f.player.key] if d > last_day] for f in candidates
-    }
+    late_windows = {f.player.key: [d for d in windows[f.player.key] if d > last_day] for f in candidates}
     others = [
-        f for f in candidates
+        f
+        for f in candidates
         if f.player.key != first_add.key and _games(ctx, f.player.nba_team, late_windows[f.player.key])
     ][:FOLLOW_UP_CANDIDATES]
     follow_ups = [
         swap.option
         for f in others
-        if (swap := _evaluate(
-            first.ctx, first.analysis, scoring, first_entry, f.player,
-            late_windows[f.player.key], last_day + timedelta(days=1),
-            first.option.adds_left_after - 1,
-        )) is not None and swap.option.delta_objective > _min_gain(scoring.objective)
+        if (
+            swap := _evaluate(
+                first.ctx,
+                first.analysis,
+                scoring,
+                first_entry,
+                f.player,
+                late_windows[f.player.key],
+                last_day + timedelta(days=1),
+                first.option.adds_left_after - 1,
+            )
+        )
+        is not None
+        and swap.option.delta_objective > _min_gain(scoring.objective)
     ]
     return min(follow_ups, key=_sort_key, default=None)
 
@@ -793,6 +810,7 @@ def long_term_upgrades(
     skipped too; a missing entry is unknown and kept.
     """
     ros_games = ros_games or {}
+
     def weighted(key: str) -> float:
         cats = ros_cat_values[key]
         return sum(cats.get(c, 0.0) for c in NINE_CAT if c not in build.punt)

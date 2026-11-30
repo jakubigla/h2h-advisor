@@ -127,11 +127,7 @@ class BbmSource:
                 select[urls.DATE_FIELD] = want.game_date.isoformat()
         page = self._post(scope, url, event_target, select)
 
-        if (
-            switching_league
-            and want.league_matches(page)
-            and not want.filter_matches(page)
-        ):
+        if switching_league and want.league_matches(page) and not want.filter_matches(page):
             # The league switched but the filter did not stick: set it once more.
             page = self._post(
                 scope,
@@ -151,9 +147,7 @@ class BbmSource:
         event_target: str,
         select: dict[str, str],
     ) -> BbmPage:
-        result = self._session.postback(
-            site=SITE, url=url, event_target=event_target, select=select
-        )
+        result = self._session.postback(site=SITE, url=url, event_target=event_target, select=select)
         return self._load(scope, url, result.html)
 
     def _rekey(self, page: BbmPage) -> BbmPage:
@@ -163,9 +157,7 @@ class BbmSource:
                 row,
                 projection=replace(
                     row.projection,
-                    player_key=self._index.key(
-                        row.projection.name, row.projection.nba_team
-                    ),
+                    player_key=self._index.key(row.projection.name, row.projection.nba_team),
                 ),
             )
             for row in page.rows

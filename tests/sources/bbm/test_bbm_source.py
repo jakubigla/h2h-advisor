@@ -35,9 +35,7 @@ def with_state(
         assert sep, name
         body, end, tail = rest.partition("</select>")
         body = body.replace(' selected="selected"', "")
-        body, n = re.subn(
-            rf'<option value="{re.escape(value)}"', r'\g<0> selected="selected"', body
-        )
+        body, n = re.subn(rf'<option value="{re.escape(value)}"', r'\g<0> selected="selected"', body)
         assert n == 1, (name, value)
         return head + sep + body + end + tail
 
@@ -46,9 +44,7 @@ def with_state(
     if filter_value is not None:
         html = select(html, "PlayerFilterControl", filter_value)
     if game_date is not None:
-        html, n = re.subn(
-            r'(name="GAMEDATE"[^>]*value=")[^"]*', rf"\g<1>{game_date}", html
-        )
+        html, n = re.subn(r'(name="GAMEDATE"[^>]*value=")[^"]*', rf"\g<1>{game_date}", html)
         assert n == 1
     return html
 
@@ -232,9 +228,7 @@ def test_league_view_resets_the_filter_when_it_did_not_stick():
 
 
 def test_league_view_on_the_right_league_only_fixes_the_filter():
-    session, source = make(
-        {ROS_URL: LEAGUE_VIEW}, [with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)]
-    )
+    session, source = make({ROS_URL: LEAGUE_VIEW}, [with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)])
     source.league_view("602")
     assert [p[2] for p in session.postbacks] == [urls.FILTER_CONTROL]
 

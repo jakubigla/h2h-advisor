@@ -35,9 +35,7 @@ class FakeSession:
 
 def make(pages: dict[str, str], aliases: dict[str, str] | None = None):
     session = FakeSession(pages)
-    return session, YahooSource(
-        session, PlayerIndex(aliases or {}), today=lambda: TODAY
-    )
+    return session, YahooSource(session, PlayerIndex(aliases or {}), today=lambda: TODAY)
 
 
 def test_leagues():
@@ -68,9 +66,7 @@ def test_settings_combines_settings_and_matchup_pages():
         date(2026, 11, 23),
         date(2026, 11, 29),
     )
-    assert sorted(session.urls) == sorted(
-        [urls.league_settings(51347), urls.matchup(51347)]
-    )
+    assert sorted(session.urls) == sorted([urls.league_settings(51347), urls.matchup(51347)])
 
 
 def test_matchup_current_week_reads_adds_from_my_team_page():
@@ -206,9 +202,7 @@ def test_free_agents_stops_when_there_is_no_next_page():
 
 
 def test_free_agents_position_filter_is_passed_to_the_url():
-    session, source = make(
-        {urls.free_agents(51347, 0, position="PG"): load("players_51347.html")}
-    )
+    session, source = make({urls.free_agents(51347, 0, position="PG"): load("players_51347.html")})
     source.free_agents("51347", limit=25, position="PG")
     assert session.urls == [urls.free_agents(51347, 0, position="PG")]
 
@@ -245,9 +239,7 @@ def test_empty_waivers_page_gives_no_waivers_and_one_load():
     head, sep, rest = page.partition("<table")
     table, end, tail = rest.partition("</table>")
     table = re.sub(r"<tbody>.*</tbody>", "<tbody></tbody>", table, flags=re.DOTALL)
-    session, source = make(
-        {urls.free_agents(51347, 0, status="W"): head + sep + table + end + tail}
-    )
+    session, source = make({urls.free_agents(51347, 0, status="W"): head + sep + table + end + tail})
     assert source.waivers("51347") == []
     assert len(session.calls) == 1
 
@@ -273,8 +265,6 @@ def test_taken_reads_every_page_until_there_is_no_next():
 def test_taken_list_that_never_ends_is_an_error_not_a_short_list(monkeypatch):
     monkeypatch.setattr("h2h_advisor.sources.yahoo.source.TAKEN_PAGES_MAX", 2)
     page = load("players_taken_57243.html")
-    _, source = make(
-        {urls.free_agents(57243, n, status="T"): page for n in (0, 25, 50)}
-    )
+    _, source = make({urls.free_agents(57243, n, status="T"): page for n in (0, 25, 50)})
     with pytest.raises(ParseError, match="not read whole"):
         source.taken(57243)

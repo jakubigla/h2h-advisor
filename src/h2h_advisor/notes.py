@@ -69,11 +69,7 @@ def load(path: Path) -> list[Note]:
 
 def active(path: Path, today: date, league_id: str | None = None) -> list[Note]:
     """Notes that still count today, for one league (with the all-leagues ones) or all."""
-    return [
-        n
-        for n in load(path)
-        if n.counts_on(today) and (league_id is None or n.applies_to(league_id))
-    ]
+    return [n for n in load(path) if n.counts_on(today) and (league_id is None or n.applies_to(league_id))]
 
 
 def add(
@@ -96,9 +92,7 @@ def add(
         raise ValueError("a note needs a player name")
     until = until or today + timedelta(days=DEFAULT_DAYS)
     if until < today:
-        raise ValueError(
-            f"until {until.isoformat()} is already past (today is {today.isoformat()})"
-        )
+        raise ValueError(f"until {until.isoformat()} is already past (today is {today.isoformat()})")
     existing = load(path)
     note = Note(
         id=max((n.id for n in existing), default=0) + 1,
@@ -109,12 +103,7 @@ def add(
         created=today,
         until=until,
     )
-    kept = [
-        n
-        for n in existing
-        if n.counts_on(today)
-        and not (n.league == league and n.name_key == note.name_key)
-    ]
+    kept = [n for n in existing if n.counts_on(today) and not (n.league == league and n.name_key == note.name_key)]
     _save(path, [*kept, note])
     return note
 
@@ -130,14 +119,7 @@ def remove(path: Path, note_id: int) -> Note | None:
 
 def _save(path: Path, notes: list[Note]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {
-        "notes": [
-            asdict(n) | {"created": n.created.isoformat(), "until": n.until.isoformat()}
-            for n in notes
-        ]
-    }
+    data = {"notes": [asdict(n) | {"created": n.created.isoformat(), "until": n.until.isoformat()} for n in notes]}
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)  # atomic: a crash never leaves half a file

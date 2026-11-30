@@ -36,4 +36,3 @@ today's moves are first; later ones are to prepare and may change as injuries an
 move. `claim: true` means the add is on waivers now: bid (FAB) or claim before he clears, or
 add him after `waiver_clear` if he is still free. Waiting risks someone else taking him.
 Past Sunday nothing is reliable (next week's schedule may not be set).
-

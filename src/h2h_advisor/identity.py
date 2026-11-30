@@ -32,9 +32,7 @@ def normalize_name(name: str) -> str:
     decomposed = unicodedata.normalize("NFKD", name.lower())
     stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
     mapped = stripped.translate(_UNDECOMPOSED)
-    cleaned = (
-        mapped.replace("'", "").replace("’", "").replace(".", "").replace("-", " ")
-    )
+    cleaned = mapped.replace("'", "").replace("’", "").replace(".", "").replace("-", " ")
     tokens = cleaned.split()
     if len(tokens) > 1 and tokens[-1] in _SUFFIXES:
         tokens.pop()
@@ -56,9 +54,7 @@ def _first_names_align(a: str, b: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
-def reconcile_keys(
-    yahoo_keys: Iterable[str], bbm_keys: Iterable[str]
-) -> dict[str, str]:
+def reconcile_keys(yahoo_keys: Iterable[str], bbm_keys: Iterable[str]) -> dict[str, str]:
     """Map Yahoo player keys to Basketball Monster keys for the same player.
 
     Yahoo shortens first names ("N. Alexander-Walker", "Nic Claxton") where BBM
@@ -92,9 +88,7 @@ def reconcile_keys(
         found = [
             k
             for k, other in by_team.get(team, [])
-            if other[1:] == tokens[1:]
-            and _first_names_align(tokens[0], other[0])
-            and k not in exact
+            if other[1:] == tokens[1:] and _first_names_align(tokens[0], other[0]) and k not in exact
         ]
         if len(found) == 1:
             proposed[key] = found[0]
@@ -108,9 +102,7 @@ class PlayerIndex:
 
     def __init__(self, aliases: dict[str, str]) -> None:
         # Aliases are given as raw names; compare on normalised forms.
-        self._aliases = {
-            normalize_name(alt): normalize_name(canon) for alt, canon in aliases.items()
-        }
+        self._aliases = {normalize_name(alt): normalize_name(canon) for alt, canon in aliases.items()}
 
     def _canonical_name(self, name: str) -> str:
         normalized = normalize_name(name)
@@ -129,7 +121,5 @@ class PlayerIndex:
         if key in candidates:
             return candidates[key]
         canonical = self._canonical_name(name)
-        same_name = [
-            v for k, v in candidates.items() if k.rpartition("|")[0] == canonical
-        ]
+        same_name = [v for k, v in candidates.items() if k.rpartition("|")[0] == canonical]
         return same_name[0] if len(same_name) == 1 else None

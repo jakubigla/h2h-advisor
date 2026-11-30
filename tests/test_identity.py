@@ -100,10 +100,7 @@ def test_exact_key_match():
 
 def test_name_only_fallback_when_unique():
     idx = PlayerIndex({})
-    assert (
-        idx.match("Dennis Schroder", "LAL", {player_key("Dennis Schröder", "BKN"): 1})
-        == 1
-    )
+    assert idx.match("Dennis Schroder", "LAL", {player_key("Dennis Schröder", "BKN"): 1}) == 1
 
 
 def test_name_only_fallback_ambiguous_returns_none():
@@ -117,9 +114,7 @@ def test_name_only_fallback_ambiguous_returns_none():
 
 def test_no_match_returns_none():
     idx = PlayerIndex({})
-    assert (
-        idx.match("Nobody Here", "LAL", {player_key("Someone Else", "LAL"): 1}) is None
-    )
+    assert idx.match("Nobody Here", "LAL", {player_key("Someone Else", "LAL"): 1}) is None
     assert idx.match("Nobody Here", "LAL", {}) is None
 
 
@@ -140,9 +135,7 @@ def test_alias_table():
 def test_alias_names_are_normalised_on_both_sides():
     idx = PlayerIndex({"Nicolas Claxton": "Nic Claxtön Jr."})
     assert idx.key("nicolas claxton", "bkn") == "nic claxton|BKN"
-    assert (
-        idx.match("Nicolas Claxton", "BKN", {player_key("Nic Claxton", "BKN"): 3}) == 3
-    )
+    assert idx.match("Nicolas Claxton", "BKN", {player_key("Nic Claxton", "BKN"): 3}) == 3
 
 
 def test_alias_with_trade_uses_name_only_fallback():
@@ -220,9 +213,7 @@ def test_reconcile_keys_later_tokens_must_be_identical():
 
 def test_reconcile_keys_does_not_reuse_a_bbm_key_exactly_matched_elsewhere():
     yahoo = ["alexandre sarr|WAS", "alex sarr|WAS"]
-    assert reconcile_keys(yahoo, ["alexandre sarr|WAS"]) == {
-        "alexandre sarr|WAS": "alexandre sarr|WAS"
-    }
+    assert reconcile_keys(yahoo, ["alexandre sarr|WAS"]) == {"alexandre sarr|WAS": "alexandre sarr|WAS"}
 
 
 def test_reconcile_keys_two_yahoo_keys_proposing_one_bbm_key_stay_unmapped():

@@ -34,10 +34,7 @@ def test_manager_named_like_a_player_keeps_the_player_name(capsys):
 
 def test_short_nicknames_leave_markup_and_position_cells_alone(capsys):
     out = sanitize(
-        page(
-            '<span class="user-id">C</span><span class="user-id">td</span>'
-            f"{PLAYER}<p>c td C</p>"
-        ),
+        page(f'<span class="user-id">C</span><span class="user-id">td</span>{PLAYER}<p>c td C</p>'),
         "yahoo",
     )
     assert "<td>C</td>" in out
@@ -57,10 +54,7 @@ def test_similar_names_are_different_managers():
         ),
         "yahoo",
     )
-    assert (
-        '<span class="user-id">Manager 1</span><span class="user-id">Manager 2</span>'
-        in out
-    )
+    assert '<span class="user-id">Manager 1</span><span class="user-id">Manager 2</span>' in out
     assert '<a href="/profile/manager-2">Manager 2</a>' in out
     assert '<a href="/profile/manager-1">Manager 1</a>' in out
 
@@ -134,28 +128,21 @@ def test_crumb_value_replaced(markup):
 
 
 def test_crumb_input_blanked_and_scripts_removed():
-    out = sanitize(
-        page('<input name="crumb" value="tok"><script>var a=1</script>'), "yahoo"
-    )
+    out = sanitize(page('<input name="crumb" value="tok"><script>var a=1</script>'), "yahoo")
     assert 'name="crumb" value="X"' in out
     assert "<script" not in out
 
 
-def bbm_table(
-    own_titles: list[str], *, header: str = "<th>Own</th><th>Rank</th>"
-) -> str:
+def bbm_table(own_titles: list[str], *, header: str = "<th>Own</th><th>Rank</th>") -> str:
     rows = "".join(
-        f'<tr><td><span data-toggle="tooltip" title="{t}">&nbsp;</span></td><td>1</td></tr>'
-        for t in own_titles
+        f'<tr><td><span data-toggle="tooltip" title="{t}">&nbsp;</span></td><td>1</td></tr>' for t in own_titles
     )
     return f"<table><thead><tr>{header}</tr></thead><tbody>{rows}</tbody></table>"
 
 
 def test_bbm_own_column_team_names_become_stable_generic_labels():
     out = sanitize(
-        page(
-            bbm_table(["Chyzio's Choice Team", "Quokka Five", "Chyzio's Choice Team"])
-        ),
+        page(bbm_table(["Chyzio's Choice Team", "Quokka Five", "Chyzio's Choice Team"])),
         "bbm",
     )
     assert out.count('title="Team 1"') == 2  # the same team keeps its label
@@ -307,9 +294,7 @@ def test_bbm_league_options_keep_values_and_ordinals():
     out = sanitize(page(BBM_LEAGUE_SELECT), "bbm")
     for name in ("Quokka", "Emu", "dingo"):
         assert name not in out, name
-    assert (
-        '<option value="602" selected="selected">_1. League 1  (Yahoo!)</option>' in out
-    )
+    assert '<option value="602" selected="selected">_1. League 1  (Yahoo!)</option>' in out
     assert '<option value="30008">_2. League 2  (Yahoo!)</option>' in out
     assert '<option value="5344">1. League 3  (Yahoo!)</option>' in out
     assert '<span class="bm-custom-select-value">_1. League 1  (Yahoo!)</span>' in out
@@ -352,7 +337,5 @@ def test_yahoo_team_page_title_names_the_league_and_own_team():
 
 
 def test_mapped_names_are_replaced_even_where_no_rule_finds_them():
-    out = sanitize(
-        page("<p>Go Wombat City!</p>"), "bbm", name_map={"Wombat City": "Team 7"}
-    )
+    out = sanitize(page("<p>Go Wombat City!</p>"), "bbm", name_map={"Wombat City": "Team 7"})
     assert "<p>Go Team 7!</p>" in out

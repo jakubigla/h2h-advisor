@@ -72,9 +72,7 @@ def test_plugin_contacts_only_yahoo_and_basketball_monster():
 def test_marketplace_lists_the_plugin_from_repo_root():
     market = load_json(".claude-plugin/marketplace.json")
     assert market["name"] == "h2h-advisor"
-    assert [(p["name"], p["source"]) for p in market["plugins"]] == [
-        ("h2h-advisor", "./")
-    ]
+    assert [(p["name"], p["source"]) for p in market["plugins"]] == [("h2h-advisor", "./")]
 
 
 def test_mcp_json_points_to_serve():
@@ -187,14 +185,14 @@ def test_readme_names_every_tool_and_desktop_config():
 # committed (the names themselves are not written down anywhere in the repo).
 PRIVATE_NAME_HASHES = frozenset(
     {
-        "836111611220587b15e181a6ad2c497f6cd4de8d277c6cc5e3ebb95561a35095",
-        "f58d2c4c9903b958c4602ff1ffc9d54a8247680778d611c2e92a78a59a9e384f",
-        "b566c1850ed8b2868601460d01d19dda04acc1801e1f9752c6132a0551a7c4ce",
-        "e52da15f92c74149b756f3fa2a06982d274a155778fc15681c465c650a6a5980",
-        "f4d9b5e134142ab7aa3871cb217f7e1267db2374a1cc7c96ec94e4fe9e9fd044",
-        "1573952f87c33fdedc95a44039f36eb470c103708ac4f7f8ddd2b8ad1e2071ad",
-        "b6e36ddb1128e517fc6fd3591eca065485aa32308072de6302aaef737aff808b",
-        "8cba27dc9dcaa45d68344bf3258b216a7f4a943373dd978eb3fef213d6b52742",
+        "836111611220587b15e181a6ad2c497f6cd4de8d277c6cc5e3ebb95561a35095",  # pragma: allowlist secret
+        "f58d2c4c9903b958c4602ff1ffc9d54a8247680778d611c2e92a78a59a9e384f",  # pragma: allowlist secret
+        "b566c1850ed8b2868601460d01d19dda04acc1801e1f9752c6132a0551a7c4ce",  # pragma: allowlist secret
+        "e52da15f92c74149b756f3fa2a06982d274a155778fc15681c465c650a6a5980",  # pragma: allowlist secret
+        "f4d9b5e134142ab7aa3871cb217f7e1267db2374a1cc7c96ec94e4fe9e9fd044",  # pragma: allowlist secret
+        "1573952f87c33fdedc95a44039f36eb470c103708ac4f7f8ddd2b8ad1e2071ad",  # pragma: allowlist secret
+        "b6e36ddb1128e517fc6fd3591eca065485aa32308072de6302aaef737aff808b",  # pragma: allowlist secret
+        "8cba27dc9dcaa45d68344bf3258b216a7f4a943373dd978eb3fef213d6b52742",  # pragma: allowlist secret
     }
 )
 MAX_NAME_WORDS = 5

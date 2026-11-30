@@ -91,9 +91,7 @@ def test_parse_settings_details():
 
 
 def test_parse_settings_rejects_other_scoring_type():
-    html = load("settings_51347.html").replace(
-        "Head-to-Head - One Win", "Season Points"
-    )
+    html = load("settings_51347.html").replace("Head-to-Head - One Win", "Season Points")
     with pytest.raises(ParseError, match="Scoring Type"):
         parsers.parse_settings(html, "51347", WEEK6)
 
@@ -196,14 +194,10 @@ def test_parse_matchup_current_week_requires_score_row():
 def test_parse_matchup_future_week_reads_dashes_as_zero():
     # Before a week starts Yahoo shows "-" and "-/-" for every stat; the page
     # still names the opponent and counts each side's games for the week.
-    m = parsers.parse_matchup(
-        load("matchup_57243_future.html"), "57243", moves_used=0, current=False
-    )
+    m = parsers.parse_matchup(load("matchup_57243_future.html"), "57243", moves_used=0, current=False)
     assert m.week == 7
     assert (m.opponent_team_id, m.opponent_name) == ("3", "Team 2")
-    zero = StatLine(
-        fgm=0, fga=0, ftm=0, fta=0, tpm=0, pts=0, reb=0, ast=0, stl=0, blk=0, to=0
-    )
+    zero = StatLine(fgm=0, fga=0, ftm=0, fta=0, tpm=0, pts=0, reb=0, ast=0, stl=0, blk=0, to=0)
     assert m.my_totals == zero
     assert m.opp_totals == zero
     assert (m.cats_won, m.cats_lost) == (0, 0)
@@ -394,8 +388,6 @@ def test_no_table_and_no_empty_state_text_is_a_parse_error():
 
 
 def test_empty_state_text_outside_the_players_table_container_is_not_enough():
-    html = load("waivers_empty_211727.html").replace(
-        'id="players-table"', 'id="other-table"'
-    )
+    html = load("waivers_empty_211727.html").replace('id="players-table"', 'id="other-table"')
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY, allow_empty=True)

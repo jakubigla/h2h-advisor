@@ -222,16 +222,33 @@ def analyze_week(ctx: WeekContext) -> WeekAnalysis:
     slots = settings.roster_slots
 
     my_proj = project_week(
-        matchup.my_totals, ctx.my_roster, ctx.per_game, ctx.my_lineup_values,
-        ctx.schedule, days, slots, active_days=ctx.active_days,
+        matchup.my_totals,
+        ctx.my_roster,
+        ctx.per_game,
+        ctx.my_lineup_values,
+        ctx.schedule,
+        days,
+        slots,
+        active_days=ctx.active_days,
     )
     opp_proj = project_week(
-        matchup.opp_totals, ctx.opp_roster, ctx.per_game, ctx.values,
-        ctx.schedule, days, slots, active_days=ctx.active_days,
+        matchup.opp_totals,
+        ctx.opp_roster,
+        ctx.per_game,
+        ctx.values,
+        ctx.schedule,
+        days,
+        slots,
+        active_days=ctx.active_days,
     )
     lineups = [
         lineup_by_day(
-            roster, ctx.per_game, values, ctx.schedule, days, slots,
+            roster,
+            ctx.per_game,
+            values,
+            ctx.schedule,
+            days,
+            slots,
             active_days=ctx.active_days,
         )
         for roster, values in ((ctx.my_roster, ctx.my_lineup_values), (ctx.opp_roster, ctx.values))
@@ -241,13 +258,16 @@ def analyze_week(ctx: WeekContext) -> WeekAnalysis:
     outlooks = []
     for c in settings.categories:
         variance = (
-            sum(counting_variance(c, lineup, ctx.per_game) for lineup in lineups)
-            if c in SD_PER_PLAYER_GAME
-            else None
+            sum(counting_variance(c, lineup, ctx.per_game) for lineup in lineups) if c in SD_PER_PLAYER_GAME else None
         )
         win_prob = category_win_prob(
-            c, my_proj, opp_proj, remaining_player_games,
-            my_now=matchup.my_totals, opp_now=matchup.opp_totals, variance=variance,
+            c,
+            my_proj,
+            opp_proj,
+            remaining_player_games,
+            my_now=matchup.my_totals,
+            opp_now=matchup.opp_totals,
+            variance=variance,
         )
         my_p, opp_p = category_value(my_proj, c), category_value(opp_proj, c)
         outlooks.append(

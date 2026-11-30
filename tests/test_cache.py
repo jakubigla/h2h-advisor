@@ -94,9 +94,7 @@ def test_snapshots_keep_last_five(cache):
 
 def test_snapshot_retention_is_per_page_type(cache):
     for i in range(6):
-        cache.put(
-            "a", i, raw=b"a%d" % i, page_type="matchup", now=T0 + timedelta(minutes=i)
-        )
+        cache.put("a", i, raw=b"a%d" % i, page_type="matchup", now=T0 + timedelta(minutes=i))
     cache.put("b", 0, raw=b"b0", page_type="roster", now=T0)
     assert len(cache.snapshots("matchup")) == 5
     assert [raw for _, raw in cache.snapshots("roster")] == [b"b0"]
@@ -119,9 +117,7 @@ def test_page_loads_counts_per_site_per_day(cache):
     today = now.astimezone().date()
     for _ in range(3):
         cache.log_request("yahoo", "GET", "https://y/x", "load", "ok", now=now)
-    cache.log_request(
-        "yahoo", "GET", "https://y/x", "load", "ok", now=now - timedelta(days=1)
-    )
+    cache.log_request("yahoo", "GET", "https://y/x", "load", "ok", now=now - timedelta(days=1))
     cache.log_request("yahoo", "POST", "https://y/drop", "block", "action url", now=now)
     for _ in range(2):
         cache.log_request("bbm", "GET", "https://b/x", "load", "ok", now=now)
@@ -163,9 +159,7 @@ def test_last_load_at(cache):
 def test_recent_blocked_newest_first_and_limited(cache):
     cache.log_request("yahoo", "GET", "u0", "load", "ok", now=T0)
     for i in range(3):
-        cache.log_request(
-            "yahoo", "POST", f"u{i}", "block", f"r{i}", now=T0 + timedelta(seconds=i)
-        )
+        cache.log_request("yahoo", "POST", f"u{i}", "block", f"r{i}", now=T0 + timedelta(seconds=i))
     blocked = cache.recent_blocked(limit=2)
     assert [b["url"] for b in blocked] == ["u2", "u1"]
     assert blocked[0] == {
@@ -234,9 +228,7 @@ def test_concurrent_first_open_from_processes(tmp_path):
         for round_no in range(8):
             path = str(tmp_path / f"fresh{round_no}" / "cache.db")
             start_at = time.time() + 0.3
-            errors = [
-                e for e in pool.map(_open_fresh, [(path, start_at)] * workers, 1) if e
-            ]
+            errors = [e for e in pool.map(_open_fresh, [(path, start_at)] * workers, 1) if e]
             assert errors == []
 
 

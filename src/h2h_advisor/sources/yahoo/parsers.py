@@ -92,28 +92,20 @@ def parse_league_list(html: str) -> list[LeagueRef]:
     leagues: list[LeagueRef] = []
     for heading in teams.css("h3"):
         link = heading.css_first("a")
-        match = (
-            re.fullmatch(r"/nba/(\d+)", link.attributes.get("href") or "")
-            if link
-            else None
-        )
+        match = re.fullmatch(r"/nba/(\d+)", link.attributes.get("href") or "") if link else None
         if link is None or match is None:
             continue  # section heading, not a league
         league_id = match.group(1)
         name = _norm(link.text())
         item = _next_league_item(heading)
-        target = _need(item, page, f"team row of league {league_id}").attributes.get(
-            "data-target"
-        )
+        target = _need(item, page, f"team row of league {league_id}").attributes.get("data-target")
         mine = re.search(r"[?&]mid1=(\d+)", target or "")
         if mine is None:
             raise ParseError(page, f"league {league_id}: no mid1 in the matchup link")
         team_id = mine.group(1)
         team_name = ""
         for a in item.css("a"):
-            if re.search(
-                rf"/nba/{league_id}/{team_id}$", a.attributes.get("href") or ""
-            ):
+            if re.search(rf"/nba/{league_id}/{team_id}$", a.attributes.get("href") or ""):
                 team_name = _norm(a.text())
                 if team_name:
                     break
@@ -268,9 +260,7 @@ def _row_team_name(row: LexborNode, page: str) -> str:
     raise ParseError(page, "team row has no team name")
 
 
-def parse_matchup(
-    html: str, league_id: str, moves_used: int, current: bool = True
-) -> Matchup:
+def parse_matchup(html: str, league_id: str, moves_used: int, current: bool = True) -> Matchup:
     """A matchup page.
 
     ``moves_used`` is not on this page (see ``parse_adds_used``); the caller
@@ -313,9 +303,7 @@ def parse_matchup(
     )
 
 
-def _parse_score(
-    tree: LexborHTMLParser, page: str, required: bool
-) -> tuple[int | None, int | None]:
+def _parse_score(tree: LexborHTMLParser, page: str, required: bool) -> tuple[int | None, int | None]:
     """Categories won/lost: the row `<td>6</td> <th>vs</th> <td>3</td>`."""
     for row in tree.css("tr"):
         if not any(_norm(th.text()) == "vs" for th in row.css("th")):
@@ -343,11 +331,7 @@ def _parse_games(tree: LexborHTMLParser, page: str, required: bool) -> _Games:
         return (None,) * 6
     # Label spans carry F-shade; the four value spans are, in order: my
     # remaining, my played/total, opponent played/total, opponent remaining.
-    values = [
-        _norm(s.text())
-        for s in block.css("span")
-        if "F-shade" not in (s.attributes.get("class") or "")
-    ]
+    values = [_norm(s.text()) for s in block.css("span") if "F-shade" not in (s.attributes.get("class") or "")]
     if len(values) != 4:
         raise ParseError(page, f"remaining-games: expected 4 values, got {len(values)}")
 
@@ -385,9 +369,7 @@ def parse_adds_used(team_html: str) -> tuple[int, int]:
 
 def parse_team_week(team_html: str) -> int:
     """The current week, from the team page's matchup card ("Week 6 vs ...")."""
-    card = _need(
-        _tree(team_html).css_first("#team-card-matchup"), "team", "#team-card-matchup"
-    )
+    card = _need(_tree(team_html).css_first("#team-card-matchup"), "team", "#team-card-matchup")
     match = re.match(r"Week (\d+)\b", _norm(card.text()))
     if match is None:
         raise ParseError("team", "matchup card does not start with 'Week N'")
@@ -425,8 +407,7 @@ def parse_roster(html: str) -> list[RosterEntry]:
         slot = label.attributes.get("data-pos") or _norm(label.text())
         cell = _need(row.css_first("td.player"), page, "player cell")
         if cell.css_first("a.name") is None and (
-            cell.css_first(".emptyplayer") is not None
-            or "(empty)" in _norm(cell.text()).lower()
+            cell.css_first(".emptyplayer") is not None or "(empty)" in _norm(cell.text()).lower()
         ):
             continue  # an unfilled slot: Yahoo writes "(Empty)" in a div.emptyplayer
         entries.append(RosterEntry(_parse_player(cell, page), slot))
@@ -458,9 +439,7 @@ def _setting(rows: dict[str, str], label: str, required: bool = True) -> str | N
     return None
 
 
-def parse_settings(
-    html: str, league_id: str, week: tuple[int, date, date]
-) -> LeagueSettings:
+def parse_settings(html: str, league_id: str, week: tuple[int, date, date]) -> LeagueSettings:
     """League rules. Week info is not on this page; pass ``parse_week``'s result."""
     page = "settings"
     rows = _settings_rows(_tree(html))
@@ -496,10 +475,7 @@ def parse_settings(
         lineup_effective=lineup,  # type: ignore[arg-type]
         scoring_type=scoring_type,  # type: ignore[arg-type]
         waiver_type=waiver_type,
-        faab=bool(
-            waiver_type
-            and re.search(r"\bFAAB\b|\bFAB\b|budget", waiver_type, re.IGNORECASE)
-        ),
+        faab=bool(waiver_type and re.search(r"\bFAAB\b|\bFAB\b|budget", waiver_type, re.IGNORECASE)),
     )
 
 
@@ -554,9 +530,7 @@ def _players_table(tree: LexborHTMLParser) -> LexborNode:
     return _need(tree.css_first("table.Table-interactive"), "players", "players table")
 
 
-def parse_free_agents(
-    html: str, today: date, allow_empty: bool = False
-) -> list[FreeAgent]:
+def parse_free_agents(html: str, today: date, allow_empty: bool = False) -> list[FreeAgent]:
     """Players listed on a players page.
 
     ``allow_empty`` (the waivers filter, often empty) turns two empty shapes into
@@ -594,18 +568,12 @@ def parse_free_agents(
         cells = row.css("td")
         if len(cells) <= status_col:
             raise ParseError(page, "player row has fewer cells than the header")
-        player = _parse_player(
-            _need(row.css_first("td.player"), page, "player cell"), page
-        )
+        player = _parse_player(_need(row.css_first("td.player"), page, "player cell"), page)
         status = _norm(cells[status_col].text())
         if status == "FA":
             free_agents.append(FreeAgent(player, on_waivers=False))
         else:
-            free_agents.append(
-                FreeAgent(
-                    player, on_waivers=True, waiver_clear=_waiver_clear(status, today)
-                )
-            )
+            free_agents.append(FreeAgent(player, on_waivers=True, waiver_clear=_waiver_clear(status, today)))
     if not free_agents:
         if allow_empty and tree.css_first('form.ysf-form select[name="status"]'):
             return []
@@ -618,13 +586,10 @@ def parse_taken_players(html: str) -> list[Player]:
     column names the fantasy team, which nothing here needs."""
     page = "players"
     table = _players_table(_tree(html))
-    if not any(
-        _norm(th.text()).startswith("Roster Status") for th in table.css("thead th")
-    ):
+    if not any(_norm(th.text()).startswith("Roster Status") for th in table.css("thead th")):
         raise ParseError(page, "missing 'Roster Status' column")
     players = [
-        _parse_player(_need(row.css_first("td.player"), page, "player cell"), page)
-        for row in table.css("tbody tr")
+        _parse_player(_need(row.css_first("td.player"), page, "player cell"), page) for row in table.css("tbody tr")
     ]
     if not players:
         raise ParseError(page, "players table has no rows")
@@ -633,7 +598,5 @@ def parse_taken_players(html: str) -> list[Player]:
 
 def has_next_page(html: str) -> bool:
     """True when the players page links to a 'Next 25' page."""
-    nav = _need(
-        _tree(html).css_first("ul#playerspagenav1"), "players", "page navigation"
-    )
+    nav = _need(_tree(html).css_first("ul#playerspagenav1"), "players", "page navigation")
     return any(_norm(a.text()).startswith("Next") for a in nav.css("a"))
