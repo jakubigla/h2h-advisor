@@ -39,8 +39,8 @@
 - `add`, `drop`, `usable_days` with `slot_by_day`, `raw_games` (not what counts), `light_days`
   (days with ≤ 4 NBA games: open slots are likeliest there).
 - `delta_objective` (ranked on), `delta_expected_cats`, `adds_left_after`. In a categories
-  league both count only this week's chase categories: punted ones and strong ones already
-  safe weigh 0, and each category's win chance counts only inside 10-90% (1% to 5% TPM, or 94%
+  league both count only this week's chase categories: punted ones you are losing (50% or
+  less) and strong ones already safe weigh 0 (a punted one you are winning counts), and each category's win chance counts only inside 10-90% (1% to 5% TPM, or 94%
   to 99% STL, adds nothing; 8% to 40% REB counts from 10%). `per_cat_delta` stays raw, so it
   can still show a move in a decided category: don't quote that one.
 - `drop_ros_value` / `add_ros_value`: rest-of-season value for this league's build (the mean of

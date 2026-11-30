@@ -71,12 +71,18 @@ def resolve_build(pinned: Build | None, inferred: Build) -> Build:
 
 
 def category_weights(build: Build, outlook: list[CatOutlook]) -> dict[Category, float]:
-    """0.0 for punted categories and strong ones already safely won this week, else 1.0."""
+    """0.0 for punted categories and strong ones already safely won this week, else 1.0.
+
+    A punted category projected won this week (over 50%) counts like any other: a punt
+    says not to chase it, not to give it away, and a categories league counts every
+    category won. Weighed 0, a plan would trade a 77% PTS for a coin flip in TO.
+    """
     weights: dict[Category, float] = {}
     for o in outlook:
         c = o.category
         safe_strong = c in build.strong and o.status in _SAFE_STATUSES
-        weights[c] = 0.0 if c in build.punt or safe_strong else 1.0
+        conceded = c in build.punt and o.win_prob <= 0.5
+        weights[c] = 0.0 if conceded or safe_strong else 1.0
     return weights
 
 

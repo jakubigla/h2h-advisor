@@ -128,6 +128,15 @@ def test_weights_zero_for_punt_and_safe_strong():
     assert category_weights(build, [outlook(C.BLK, "locked_win")])[C.BLK] == 0.0
 
 
+def test_weights_count_a_punted_category_projected_won():
+    # A punt is a reason not to chase a category, not to give one away: a categories
+    # league counts every category won, so a punted PTS at 77% this week still counts.
+    build = Build(punt=frozenset({C.PTS, C.FT_PCT}), source="inferred")
+    winning = CatOutlook(C.PTS, 0.0, 0.0, 0.0, 0.0, 0.77, "swing")
+    losing = CatOutlook(C.FT_PCT, 0.0, 0.0, 0.0, 0.0, 0.20, "swing")
+    assert category_weights(build, [winning, losing]) == {C.PTS: 1.0, C.FT_PCT: 0.0}
+
+
 @pytest.mark.parametrize("status", ["swing", "likely_loss", "locked_loss", "tied"])
 def test_at_risk_statuses(status):
     build = Build(strong=frozenset({C.BLK}))
