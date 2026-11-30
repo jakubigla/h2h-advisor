@@ -16,13 +16,6 @@
       "Bash(gh release list:*)",
       "Bash(gh release view:*)"
     ],
-    "ask": [
-      "Bash(git push:*)",
-      "Bash(git tag:*)",
-      "Bash(gh pr merge:*)",
-      "Bash(gh release create:*)",
-      "Edit(src/h2h_advisor/browser/guard_rules.toml)"
-    ],
     "deny": [
       "Bash(uv run h2h-advisor login:*)",
       "Bash(h2h-advisor login:*)",
