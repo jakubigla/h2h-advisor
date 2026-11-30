@@ -40,13 +40,13 @@ PLAN_CANDIDATES = 30  # free agents kept for the search, by what they add
 # the first step of a longer chain, which often ranks below all of them.
 PLAN_BEAM = 12  # partial plans kept at each step of the search
 PLAN_EXPAND = 12  # next moves tried from each of them
-PLAN_MIN_GAIN = 0.03  # a move that gives up games must add this much win probability
-PLAN_FREE_GAIN = 0.01  # a move that gives up none (the drop would not have started) only this much
+# One bar for a move that drops a throwaway, whether or not he would have started: the gain
+# is already net of the games he gives up, so a higher bar for a starter charges those games
+# twice (it left 4 of 7 adds unused in a two-week matchup with open slots on light days).
+PLAN_MIN_GAIN = 0.01  # win probability
 # Categories leagues plan on expected categories won (every category counts in the
-# standings), so the bars are in categories: the skill's "negligible" cut for a free
-# drop, twice that when the drop gives up games.
-PLAN_MIN_GAIN_CATS = 0.10
-PLAN_FREE_GAIN_CATS = 0.05
+# standings): the skill's "negligible" cut.
+PLAN_MIN_GAIN_CATS = 0.05
 # A swap that drops a streamer added earlier in the plan costs nothing past this week: his
 # only value is the games given up, already netted out of the gain, and adds left unused are
 # lost when the week ends. Such a swap (a C for a SF on Saturday, for REB and BLK) needs only
@@ -560,7 +560,7 @@ def plan_adds(
     player who plays today is not dropped before he has played. A move can drop an
     earlier planned add after his last useful game. Waiver players can be claimed from
     the day they clear. Conservative on purpose: a move must clear the objective's
-    minimum gain (lower when the drop would not have started on any day he is gone);
+    minimum gain (net of the games the drop gives up, so one bar whether he starts or not);
     nothing above replacement level is dropped unless the user named him in
     `drop_first` (player keys to drop first), and a one-win week already PLAN_SAFE is left alone.
     """
@@ -569,9 +569,9 @@ def plan_adds(
     objective: Literal["categories", "one_win", "target"] = (
         "target" if target_cats is not None else base.objective
     )
-    min_gain, free_gain, spare_gain = (
-        (PLAN_MIN_GAIN_CATS, PLAN_FREE_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories"
-        else (PLAN_MIN_GAIN, PLAN_FREE_GAIN, PLAN_SPARE_GAIN)
+    min_gain, spare_gain = (
+        (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories"
+        else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
     def score(a: WeekAnalysis) -> float:
@@ -664,11 +664,10 @@ def plan_adds(
                         continue
                     new = analyze_week(swapped)
                     gain = score(new) - score(state.analysis)
-                    gives_up = any(drop.player.key in starting[d] for d in window)
                     if drop.player.key in state.added_on:
                         bar = spare_gain  # this week's streamer: nothing lost past the week
                     else:
-                        bar = min_gain if gives_up else free_gain
+                        bar = min_gain
                     if gain < bar:
                         continue  # not worth what the drop costs
                     options.append(((*rank(new), day.toordinal()), new, swapped, f, drop, day, starting))
