@@ -1401,6 +1401,7 @@ class Advisor:
             give=give_key,
             team=team_id,
             max_results=max_results,
+            waiver_rank=len(rostered),
         )
         return {
             "name": settings.name,

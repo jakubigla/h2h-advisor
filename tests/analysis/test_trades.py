@@ -197,3 +197,50 @@ def test_punts_need_enough_teams_and_a_clear_gap():
     skewed = [cand("A", "1", 1, {C.AST: -4.0, C.STL: -3.0, C.TPM: -2.0, C.PTS: -1.5})]
     skewed += [cand(str(t), str(t), t, dict.fromkeys(NINE_CAT, (t - 5) * 0.5)) for t in range(2, 9)]
     assert infer_punts(team_profiles(skewed))["1"] == frozenset({C.AST, C.STL, C.TPM})
+
+
+# -- tuned on the live check: what a manager would laugh off -------------------------
+
+
+def test_same_band_needs_comparable_games_left():
+    a = cand("A", ME, 60, {}, value=0.2, games=22)
+    assert not same_band(a, cand("B", "2", 62, {}, value=0.2, games=55))  # 22 < 0.75 * 55
+    assert same_band(cand("A", ME, 60, {}, value=0.2, games=42), cand("B", "2", 62, {}, value=0.2, games=55))
+    assert same_band(cand("A", ME, 60, {}, value=0.2, games=None), cand("B", "2", 62, {}, value=0.2))
+    assert same_band(cand("A", ME, 60, {}, value=0.2, games=0), cand("B", "2", 62, {}, value=0.2, games=0))
+
+
+def test_waiver_level_players_are_never_traded():
+    big, guard = cand("Big", ME, 40, BIG), cand("Guard", "2", 42, GUARD)
+    assert find_trades(league(big, guard), ME, PUNT_BIG, waiver_rank=41) == []
+    assert len(find_trades(league(big, guard), ME, PUNT_BIG, waiver_rank=42)) == 1
+
+
+def test_never_send_a_must_add_or_receive_a_droppable_player():
+    rising = cand("Rising Big", ME, 40, BIG, tags=("Must Add",))
+    guard = cand("Guard", "2", 42, GUARD)
+    assert find_trades(league(rising, guard), ME, PUNT_BIG) == []
+    big = cand("Big", ME, 40, BIG)
+    dud = cand("Dud Guard", "2", 42, GUARD, tags=("Droppable 12 teams",))
+    assert find_trades(league(big, dud), ME, PUNT_BIG) == []
+
+
+def test_an_offer_that_hurts_them_sinks_below_a_smaller_one_that_helps_them():
+    """Team 2 punts AST and STL (gets nothing from my guard-ish return); team 3 punts BLK
+    and REB, so taking my big costs them more than the guard they give."""
+    big = cand("Big", ME, 40, BIG)
+    helps = cand("Small Gain", "2", 42, {C.AST: 1.0, C.STL: 0.6, C.FG_PCT: 0.5, C.BLK: 1.2, C.REB: 1.2})
+    hurts = cand("Big Gain", "3", 42, GUARD)
+    players = [big, helps, hurts, *(p for t in ("1", "4", "5", "6") for p in filler(t, 2))]
+    players += filler("2", 2, AST=-3.0, STL=-3.0) + filler("3", 2, BLK=-3.0, REB=-3.0)
+    found = find_trades(players, ME, PUNT_BIG)
+    assert [p.get.player.name for p in found] == ["Small Gain", "Big Gain"]
+    assert found[1].my_gain > found[0].my_gain
+    assert found[1].their_gain < 0 < found[0].their_gain
+
+
+def test_one_player_received_fills_at_most_two_places():
+    guard = cand("Guard", "2", 42, GUARD)
+    bigs = [cand(f"Big {i}", ME, 40 + i, BIG) for i in range(3)]
+    found = find_trades(league(guard, *bigs), ME, PUNT_BIG)
+    assert [p.get.player.name for p in found] == ["Guard", "Guard"]

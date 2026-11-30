@@ -17,14 +17,18 @@ from typing import Literal
 from h2h_advisor.models import NINE_CAT, Category, Player
 
 # Same band: ranks within max(RANK_FLOOR, RANK_SHARE * the better rank) of each other,
-# and BBM values within VALUE_BAND. #10 trades with #2..#18, #60 with #48..#72.
+# BBM values within VALUE_BAND, and the one with fewer games left has at least
+# GAMES_SHARE of the other's (per-game values hide an injured player's missing games).
+# #10 trades with #2..#18, #60 with #48..#72.
 RANK_FLOOR = 8
 RANK_SHARE = 0.2
 VALUE_BAND = 0.15
+GAMES_SHARE = 0.75
 # My build-weighted gain a proposal needs (the per-game category-value scale).
 MIN_GAIN = 0.03
 # Ranking: each tag on my side's terms (my Sell High sent, their Buy Low received)
-# adds TAG_BONUS; a gain for the other side adds THEIR_WEIGHT of it.
+# adds TAG_BONUS; the other side's gain or loss in its build adds THEIR_WEIGHT of it,
+# so an offer that clearly hurts them sinks however much it helps me.
 TAG_BONUS = 0.1
 THEIR_WEIGHT = 0.5
 # A team's inferred punts: categories where its roster total sits at least PUNT_Z
@@ -33,11 +37,18 @@ THEIR_WEIGHT = 0.5
 PUNT_Z = 1.0
 MAX_PUNTS = 3
 MIN_TEAMS = 4
-# Proposals per player sent, so one player does not fill the list.
+# Proposals per player sent and per player received, so one player does not fill the list.
 PER_GIVE = 2
+PER_GET = 2
 
 BUY_LOW = "Buy Low"
 SELL_HIGH = "Sell High"
+MUST_ADD = "Must Add"
+DROPPABLE = "Droppable"
+# Never sent: BBM says the player is rising. Never received: BBM says he is falling or
+# replaceable from waivers.
+KEEP_TAGS = (BUY_LOW, MUST_ADD)
+SHED_TAGS = (SELL_HIGH, DROPPABLE)
 
 Fit = Literal["works_for_both", "works_for_me"]
 
@@ -89,7 +100,10 @@ def same_band(a: Candidate, b: Candidate) -> bool:
     """Close enough on paper that neither manager is offered a fleecing."""
     better = min(a.rank, b.rank)
     rank_ok = abs(a.rank - b.rank) <= max(RANK_FLOOR, math.floor(RANK_SHARE * better))
-    return rank_ok and abs(a.value - b.value) <= VALUE_BAND
+    games_ok = True
+    if a.games is not None and b.games is not None and max(a.games, b.games) > 0:
+        games_ok = min(a.games, b.games) >= GAMES_SHARE * max(a.games, b.games)
+    return rank_ok and games_ok and abs(a.value - b.value) <= VALUE_BAND
 
 
 def build_value(cats: dict[Category, float], punt: frozenset[Category]) -> float:
@@ -141,31 +155,37 @@ def find_trades(
     give: str | None = None,
     team: str | None = None,
     max_results: int = 10,
+    waiver_rank: int | None = None,
 ) -> list[Proposal]:
     """1-for-1 proposals with every other team, best first.
 
     ``players`` is every rostered player in the league with BBM numbers, mine
     included (the league's profiles need every team). ``protected`` holds player
     keys never offered. ``give`` keeps only proposals sending that player key,
-    ``team`` only those with that team id.
+    ``team`` only those with that team id. ``waiver_rank`` is the number of rostered
+    players in the league: a player ranked below it is waiver level (None: no cutoff).
 
-    Never proposed: a pair outside the same band; a gain for me below MIN_GAIN; my
-    Buy Low player sent or their Sell High player received; a player with no games
-    left received; a protected player sent.
+    Never proposed: a pair outside the same band; a player ranked below ``waiver_rank``
+    (waiver level: stream him instead); a gain for me below MIN_GAIN;
+    my Buy Low or Must Add player sent, or their Sell High or Droppable player
+    received; a player with no games left received; a protected player sent.
     """
     punts = infer_punts(team_profiles(players))
+    waiver_level = waiver_rank if waiver_rank is not None else math.inf
     mine = [p for p in players if p.team_id == my_team_id]
     theirs = [p for p in players if p.team_id != my_team_id]
     proposals: list[Proposal] = []
     for out in mine:
-        if out.player.key in protected or out.has_tag(BUY_LOW):
+        if out.player.key in protected or out.rank > waiver_level or any(out.has_tag(t) for t in KEEP_TAGS):
             continue
         if give is not None and out.player.key != give:
             continue
         for into in theirs:
             if team is not None and into.team_id != team:
                 continue
-            if into.has_tag(SELL_HIGH) or into.games == 0 or not same_band(out, into):
+            if into.rank > waiver_level or into.games == 0 or any(into.has_tag(t) for t in SHED_TAGS):
+                continue
+            if not same_band(out, into):
                 continue
             my_gain = build_value(into.cats, my_punt) - build_value(out.cats, my_punt)
             if my_gain < MIN_GAIN:
@@ -177,7 +197,7 @@ def find_trades(
                 reasons.append(f"sells high on {out.player.name} (BBM: {SELL_HIGH})")
             if into.has_tag(BUY_LOW):
                 reasons.append(f"buys low on {into.player.name} (BBM: {BUY_LOW})")
-            score = my_gain + TAG_BONUS * len(reasons) + THEIR_WEIGHT * max(0.0, their_gain)
+            score = my_gain + TAG_BONUS * len(reasons) + THEIR_WEIGHT * their_gain
             proposals.append(
                 Proposal(
                     team_id=into.team_id,
@@ -198,11 +218,15 @@ def find_trades(
     proposals.sort(key=lambda p: (-p.score, p.give.rank, p.get.rank, p.get.player.key))
     picked: list[Proposal] = []
     per_give: dict[str, int] = {}
+    per_get: dict[str, int] = {}
     for p in proposals:
-        key = p.give.player.key
-        if give is None and per_give.get(key, 0) >= PER_GIVE:
+        sent, received = p.give.player.key, p.get.player.key
+        if give is None and per_give.get(sent, 0) >= PER_GIVE:
             continue
-        per_give[key] = per_give.get(key, 0) + 1
+        if per_get.get(received, 0) >= PER_GET:
+            continue
+        per_give[sent] = per_give.get(sent, 0) + 1
+        per_get[received] = per_get.get(received, 0) + 1
         picked.append(p)
         if len(picked) >= max_results:
             break

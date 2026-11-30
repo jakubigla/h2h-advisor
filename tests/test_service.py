@@ -1405,12 +1405,13 @@ def test_build_ros_leaves_punted_categories_out():
 
 # -- trades -------------------------------------------------------------------------
 
-# Mine (Nickeil Alexander-Walker, #40) is all PTS, theirs (Opp Three, #42) all STL, at the
-# same 0.3 value; everyone else is far out of their band.
+# Mine (Nickeil Alexander-Walker, #4) is all PTS, theirs (Opp Three, #5) all STL, at the
+# same 0.3 value; everyone else is far out of their band. Nine players are rostered, so
+# both are above waiver level.
 TRADE_EDIT = {
-    MID.name: {"rank": 40, "value": 0.3, "cats": {Category.PTS: 2.7}},
+    MID.name: {"rank": 4, "value": 0.3, "cats": {Category.PTS: 2.7}},
     OPP[2].name: {
-        "rank": 42,
+        "rank": 5,
         "value": 0.3,
         "cats": {Category.STL: 2.7},
         "tags": (BbmTag("Josh", "Buy Low", "Shooting will come back (1.0d)"),),
@@ -1427,7 +1428,7 @@ def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):
     assert data["reason"] is None
     (p,) = data["proposals"]
     assert (p.give.player.name, p.get.player.name, p.team_id, p.team_name) == (MID.name, "Opp Three", "4", "Rivals")
-    assert (p.give.rank, p.get.rank) == (40, 42)
+    assert (p.give.rank, p.get.rank) == (4, 5)
     assert p.my_gain == pytest.approx(round(2.7 / 8, 3))  # STL over the eight unpunted
     assert p.tag_reasons == ("buys low on Opp Three (BBM: Buy Low)",)
     assert p.get.tags[0].note == "Shooting will come back (1.0d)"

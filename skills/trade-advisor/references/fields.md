@@ -6,7 +6,7 @@ Top level:
 |---|---|
 | `name`, `my_team` | The league and the user's team. |
 | `build.punt`, `build.source` | Categories the user punts (`pinned` in config, else `inferred` from past weeks), left out of every gain. |
-| `proposals` | Trade ideas, best first: tags, the user's gain and the other side's gain decide the order. |
+| `proposals` | Trade ideas, best first: the user's gain, the tags, and the other side's gain or loss in its build decide the order. |
 | `reason` | Why there are none, when `proposals` is empty. |
 
 Each proposal:
@@ -26,5 +26,8 @@ Each proposal:
 | `flags` | Injury statuses of either player. |
 
 Never in `proposals`: a pair outside the same band (ranks within max(8, 20% of the better
-rank) and values within 0.15), the user's `Buy Low` player sent, another team's `Sell High`
-player received, a player with no games left received, a protected player sent.
+rank), values within 0.15, and the one with fewer games left has at least 75% of the other's);
+a player ranked below the number of rostered players in the league (waiver level: stream
+instead); the user's `Buy Low` or `Must Add` player sent; another team's `Sell High` or
+`Droppable` player received; a player with no games left received; a protected player sent.
+A player appears at most twice on either side of the list.

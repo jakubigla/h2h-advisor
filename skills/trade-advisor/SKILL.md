@@ -75,8 +75,9 @@ Each rule is one bullet: the rule in bold, then why.
 - **Lead with Basketball Monster's tags: sell the user's `Sell High` players, buy other teams'
   `Buy Low` players, and quote BBM's note with its age.** The analyst's timing is the reason the
   trade makes sense now. The note ends with how old it is (`(2.1d)`); an old note is weaker advice.
-- **Never suggest selling a player BBM tags `Buy Low` or buying one it tags `Sell High`.** The
-  tool already leaves those out; don't add one back from your own knowledge.
+- **Never suggest selling a player BBM tags `Buy Low` or `Must Add`, or buying one it tags
+  `Sell High` or `Droppable`.** The tool already leaves those out; don't add one back from your
+  own knowledge.
 - **No tag is not a reason to skip an idea.** A band trade that fits the build is still good;
   tags only order them.
 
