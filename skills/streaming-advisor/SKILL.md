@@ -72,12 +72,15 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 - **Never headline the as-is win chance alone; pair it with `potential`** ("23% as is, 41% with
   3 streams"; in a categories league, expected categories: "4.7 as is, 5.5 with 2 streams").
   As-is assumes no moves, so a low number with adds left is a to-do list, not a verdict.
-- **Derive the week's punts yourself; never ask the user.** Concede `build.punt` plus any category
-  under ~10% this week; chase the swing ones and `at_risk_strong`. The data answers it, and the
-  user expects you to read it.
+- **Derive the week's punts yourself; never ask the user.** Concede `build.punt` categories you are
+  losing plus any category under ~10% this week; chase the swing ones and `at_risk_strong`. The
+  data answers it, and the user expects you to read it.
 - **Respect the league build.** No credit for categories in `build.punt` or `build.strong`, no
   penalty for hurting a punted one - except `at_risk_strong`, a strong category not safe this
   week: flag it and chase it.
+- **A punted category you are projected to win (over 50%) counts like any other: never give it
+  away.** A punt means don't chase it; every category won still counts. The engine weighs it, so
+  a move that sinks a 77% PTS for TO is a loss: name the category it costs.
 - **When the user's read disagrees with the numbers, look for what the engine cannot see** (an
   IL player returning, a stream already planned, a teammate's injury opening minutes) before
   restating them. If they are right about a player, store it as a note (below); don't just agree.
