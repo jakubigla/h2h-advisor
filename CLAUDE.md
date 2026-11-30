@@ -1,6 +1,6 @@
 # h2h-advisor
 
-A new software/python project.
+Read-only fantasy basketball advisor (a Claude Code plugin and MCP server) over Yahoo Fantasy NBA and Basketball Monster data. It never changes anything on either site.
 
 ## Conventions
 
