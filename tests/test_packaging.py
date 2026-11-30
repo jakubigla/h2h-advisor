@@ -140,6 +140,13 @@ def test_trade_skill_covers_its_tool_and_rules():
     assert "`find_trades(" in body
     for phrase in ("Buy Low", "Sell High", "works_for_both", "same band", "never claim", "none qualify"):
         assert phrase.lower() in body.lower(), phrase
+    # Spec #38: gains are over replacement level, and a scarce player is never sold for a replaceable one.
+    for phrase in (
+        "`replacement`",
+        "`replacement_gap`",
+        "Never trade a scarce player for one the waiver wire replaces",
+    ):
+        assert phrase in body, phrase
 
 
 def test_skill_folders_are_the_packaged_skills():

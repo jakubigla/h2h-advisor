@@ -7,7 +7,8 @@ with the data-age line.
 
 ```markdown
 ### <League name> - trade ideas
-Your build punts: BLK, REB (pinned). Gains below leave those out.
+Your build punts: BLK, REB (pinned). Gains below leave those out, and count what the waiver
+wire replaces: for your build, guards come off it at 0.10 and centers at 0.05.
 
 | # | You give | You get | Team | Ranks (BBM) | You gain | They gain | Tags |
 |---|---|---|---|---|---|---|---|
@@ -16,7 +17,8 @@ Your build punts: BLK, REB (pinned). Gains below leave those out.
 
 1. **Big Center for Steady Guard (Rivals).** Same band: #40 for #42. You give up BLK and REB,
    which you punt, for AST, STL and TPM. Rivals punt AST and STL, so your big helps them where
-   they compete. BBM tags Steady Guard Buy Low: "<BBM's note> (2.1d)".
+   they compete. Guards are a little easier to find on waivers (gap +0.05, already counted).
+   BBM tags Steady Guard Buy Low: "<BBM's note> (2.1d)".
 2. ...
 
 Flags: Steady Guard is GTD; Big Center has 6 fewer games left.

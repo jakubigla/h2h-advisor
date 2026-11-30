@@ -33,12 +33,14 @@ more than one league, ask which one; `list_leagues(` lists them.
 
 1. **Health.** If a notice says a site needs login, say so first; cached data can still be shown.
 2. **Read the build** (`build.punt`): say which categories the user punts, since every gain is
-   measured without them.
+   measured without them. Read `replacement` too: it says which positions the waiver wire
+   refills cheaply for this build and which are scarce.
 3. **Pick 3 to 5 ideas** from `proposals`, best first, each checked against the rules below.
    Lead with `works_for_both`; show a `works_for_me` idea only after them and say it is a
    harder sell.
 4. **Explain each** in a line or two: the band (both ranks and values), the categories the
-   user gains and gives up (`my_per_cat_delta`, unpunted ones only), the tag and BBM's note.
+   user gains and gives up (`my_per_cat_delta`, unpunted ones only), what the waiver wire
+   would cost to replace each player (`replacement_gap`), the tag and BBM's note.
 5. **Draft the offer** for the best one or two: a short message from the user to that manager,
    written from their side (`their_per_cat_delta` in categories they don't punt).
 6. **Answer** with the template, ending with the data-age line.
@@ -68,8 +70,15 @@ Each rule is one bullet: the rule in bold, then why.
 - **Say who it helps on the other side and why** (`fit`, `their_punt`, `their_per_cat_delta`).
   `works_for_both` is the offer to send first; a `works_for_me` offer needs a reason the other
   manager would still say yes (a position need, a player they like), or say it is a long shot.
+- **Never trade a scarce player for one the waiver wire replaces.** A build that punts AST and
+  PTS rates most centers above most guards, but free agency is full of such centers and has
+  few guards who fit. `my_gain` already counts this (it is the gain over each player's
+  `replacement`). Never argue a trade from raw category totals or build value instead, and
+  when `replacement_gap` is large and positive, say the user gets a player they could find on
+  waivers.
 - **Check positions.** A trade that leaves the user without a center or a point guard eligible
-  for a starting slot is worse than its numbers; look at `positions` and say so.
+  for a starting slot is worse than its numbers; look at `positions` and say so. Two ideas
+  that both bring in the same position stack it: suggest one.
 
 **Buy low, sell high**
 - **Lead with Basketball Monster's tags: sell the user's `Sell High` players, buy other teams'

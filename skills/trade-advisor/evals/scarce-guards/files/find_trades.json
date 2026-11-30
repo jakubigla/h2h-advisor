@@ -1,0 +1,232 @@
+{
+  "data": {
+    "name": "Hoops League B",
+    "my_team": "Glass and Steals",
+    "build": {
+      "punt": [
+        "AST",
+        "FT_PCT",
+        "PTS"
+      ],
+      "source": "pinned"
+    },
+    "replacement": {
+      "PG": -0.4,
+      "SG": -0.18,
+      "SF": 0.0,
+      "PF": 0.07,
+      "C": 0.21,
+      "any": 0.21
+    },
+    "proposals": [
+      {
+        "team_id": "4",
+        "team_name": "Corner Threes",
+        "give": {
+          "player": {
+            "key": "glass eater|UTA",
+            "name": "Glass Eater",
+            "nba_team": "UTA",
+            "positions": [
+              "C"
+            ],
+            "status": null,
+            "yahoo_id": null
+          },
+          "team_id": "9",
+          "team_name": "Glass and Steals",
+          "rank": 70,
+          "value": 0.08,
+          "cats": {
+            "FG_PCT": 1.2,
+            "FT_PCT": -0.6,
+            "TPM": -1.4,
+            "PTS": -0.3,
+            "REB": 1.5,
+            "AST": -0.6,
+            "STL": -0.3,
+            "BLK": 0.9,
+            "TO": 0.3
+          },
+          "games": 55,
+          "status": null,
+          "tags": []
+        },
+        "get": {
+          "player": {
+            "key": "pest wing|CHA",
+            "name": "Pest Wing",
+            "nba_team": "CHA",
+            "positions": [
+              "SG",
+              "SF"
+            ],
+            "status": null,
+            "yahoo_id": null
+          },
+          "team_id": "4",
+          "team_name": "Corner Threes",
+          "rank": 74,
+          "value": 0.15,
+          "cats": {
+            "FG_PCT": 0.4,
+            "FT_PCT": -1.65,
+            "TPM": 1.0,
+            "PTS": -0.2,
+            "REB": 0.1,
+            "AST": -0.3,
+            "STL": 1.6,
+            "BLK": 0.2,
+            "TO": 0.2
+          },
+          "games": 55,
+          "status": null,
+          "tags": []
+        },
+        "my_gain": 0.607,
+        "their_gain": 0.12,
+        "fit": "works_for_both",
+        "my_per_cat_delta": {
+          "FG_PCT": -0.8,
+          "FT_PCT": -1.05,
+          "TPM": 2.4,
+          "PTS": 0.1,
+          "REB": -1.4,
+          "AST": 0.3,
+          "STL": 1.9,
+          "BLK": -0.7,
+          "TO": -0.1
+        },
+        "their_per_cat_delta": {
+          "FG_PCT": 0.8,
+          "FT_PCT": 1.05,
+          "TPM": -2.4,
+          "PTS": -0.1,
+          "REB": 1.4,
+          "AST": -0.3,
+          "STL": -1.9,
+          "BLK": 0.7,
+          "TO": 0.1
+        },
+        "their_punt": [
+          "FT_PCT",
+          "TPM"
+        ],
+        "tag_reasons": [],
+        "flags": [],
+        "replacement_gap": -0.39,
+        "score": 0.0
+      },
+      {
+        "team_id": "6",
+        "team_name": "Paint Patrol",
+        "give": {
+          "player": {
+            "key": "pesky guard|MEM",
+            "name": "Pesky Guard",
+            "nba_team": "MEM",
+            "positions": [
+              "PG"
+            ],
+            "status": null,
+            "yahoo_id": null
+          },
+          "team_id": "9",
+          "team_name": "Glass and Steals",
+          "rank": 40,
+          "value": 0.49,
+          "cats": {
+            "FG_PCT": 0.2,
+            "FT_PCT": 0.6,
+            "TPM": 0.4,
+            "PTS": 0.6,
+            "REB": -0.3,
+            "AST": 1.2,
+            "STL": 1.5,
+            "BLK": -0.4,
+            "TO": 0.58
+          },
+          "games": 55,
+          "status": null,
+          "tags": []
+        },
+        "get": {
+          "player": {
+            "key": "elite swat|SAC",
+            "name": "Elite Swat",
+            "nba_team": "SAC",
+            "positions": [
+              "C"
+            ],
+            "status": null,
+            "yahoo_id": null
+          },
+          "team_id": "6",
+          "team_name": "Paint Patrol",
+          "rank": 36,
+          "value": 0.58,
+          "cats": {
+            "FG_PCT": 2.5,
+            "FT_PCT": -2.75,
+            "TPM": -1.4,
+            "PTS": 0.3,
+            "REB": 2.4,
+            "AST": -1.0,
+            "STL": 0.2,
+            "BLK": 4.0,
+            "TO": 1.0
+          },
+          "games": 55,
+          "status": null,
+          "tags": []
+        },
+        "my_gain": 0.51,
+        "their_gain": -0.45,
+        "fit": "works_for_me",
+        "my_per_cat_delta": {
+          "FG_PCT": 2.3,
+          "FT_PCT": -3.35,
+          "TPM": -1.8,
+          "PTS": -0.3,
+          "REB": 2.7,
+          "AST": -2.2,
+          "STL": -1.3,
+          "BLK": 4.4,
+          "TO": 0.42
+        },
+        "their_per_cat_delta": {
+          "FG_PCT": -2.3,
+          "FT_PCT": 3.35,
+          "TPM": 1.8,
+          "PTS": 0.3,
+          "REB": -2.7,
+          "AST": 2.2,
+          "STL": 1.3,
+          "BLK": -4.4,
+          "TO": -0.42
+        },
+        "their_punt": [
+          "STL"
+        ],
+        "tag_reasons": [],
+        "flags": [],
+        "replacement_gap": 0.61,
+        "score": 0.0
+      }
+    ],
+    "reason": null
+  },
+  "ages": [
+    {
+      "source": "yahoo:taken:1002",
+      "fetched_at": "2026-11-30T20:40:00+00:00",
+      "stale": false
+    },
+    {
+      "source": "bbm:ros",
+      "fetched_at": "2026-11-30T17:00:00+00:00",
+      "stale": false
+    }
+  ],
+  "notices": []
+}

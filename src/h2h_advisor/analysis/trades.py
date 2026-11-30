@@ -5,6 +5,11 @@ Pure: every input is rest-of-season data the service gathered; nothing is fetche
 Values are BBM's per-game category values (the ``pV`` .. ``toV`` columns), the scale
 `long_term_upgrades` already uses: a player's worth to a build is the mean of his
 category values over the categories that build does not punt.
+
+A gain is measured over replacement level: what the same build gets from the free-agent
+pool at the player's scarcest position. A build that punts AST and PTS rates most
+centers above most guards, but the waiver wire is full of such centers and holds few
+guards who fit the build, so a guard for a center of the same raw value is a loss.
 """
 
 from __future__ import annotations
@@ -38,6 +43,14 @@ THEIR_WEIGHT = 0.5
 # Fewer than MIN_TEAMS teams with data: no punts inferred.
 MAX_PUNTS = 3
 MIN_TEAMS = 4
+# Replacement level: per primary position, the build value of the REPLACEMENT_DEPTH-th
+# best free agent eligible there (the best few get claimed; fewer eligible: the last one).
+# A position nobody free can fill is as scarce as it gets: the worst free agent's value.
+# A player without a primary position is measured against ANY_POSITION, the same depth
+# over the whole pool.
+POSITIONS = ("PG", "SG", "SF", "PF", "C")
+ANY_POSITION = "any"
+REPLACEMENT_DEPTH = 3
 # Proposals per player sent and per player received, so one player does not fill the list.
 PER_GIVE = 2
 PER_GET = 2
@@ -74,19 +87,30 @@ class Candidate:
 
 
 @dataclass(frozen=True)
+class Available:
+    """A free agent's positions and BBM rest-of-season category values."""
+
+    positions: tuple[str, ...]
+    cats: dict[Category, float]
+
+
+@dataclass(frozen=True)
 class Proposal:
     team_id: str
     team_name: str
     give: Candidate
     get: Candidate
-    my_gain: float  # build-weighted, per game
-    their_gain: float  # in their inferred build, per game
+    my_gain: float  # build-weighted, per game, over each player's replacement level
+    their_gain: float  # in their inferred build, per game, over replacement level too
     fit: Fit
     my_per_cat_delta: dict[Category, float]  # get - give
     their_per_cat_delta: dict[Category, float]  # give - get
     their_punt: frozenset[Category]
     tag_reasons: tuple[str, ...] = ()
     flags: tuple[str, ...] = ()
+    # My build's replacement level of the player received minus the one sent, already
+    # taken off my_gain: positive when what I get is easier to find on waivers.
+    replacement_gap: float = 0.0
     score: float = field(default=0.0, compare=False)
 
 
@@ -104,6 +128,35 @@ def build_value(cats: dict[Category, float], punt: frozenset[Category]) -> float
     """Mean category value over the categories not punted (all nine when every one is)."""
     kept = [c for c in NINE_CAT if c not in punt] or list(NINE_CAT)
     return sum(cats.get(c, 0.0) for c in kept) / len(kept)
+
+
+def _nth_best(values: list[float]) -> float:
+    ordered = sorted(values, reverse=True)
+    return ordered[min(REPLACEMENT_DEPTH, len(ordered)) - 1]
+
+
+def replacement_levels(free_agents: list[Available], punt: frozenset[Category]) -> dict[str, float]:
+    """Per primary position (and ANY_POSITION), what this build gets from the free-agent
+    pool there (see REPLACEMENT_DEPTH). Empty without free agents."""
+    if not free_agents:
+        return {}
+    worth = [(f.positions, build_value(f.cats, punt)) for f in free_agents]
+    floor = min(v for _, v in worth)
+    levels = {}
+    for pos in POSITIONS:
+        eligible = [v for positions, v in worth if pos in positions]
+        levels[pos] = _nth_best(eligible) if eligible else floor
+    levels[ANY_POSITION] = _nth_best([v for _, v in worth])
+    return levels
+
+
+def replacement(positions: tuple[str, ...], levels: dict[str, float]) -> float:
+    """A player's replacement level: the lowest among his primary positions (his scarcest
+    slot), ANY_POSITION without one, 0 without levels."""
+    if not levels:
+        return 0.0
+    eligible = [levels[p] for p in positions if p in POSITIONS]
+    return min(eligible) if eligible else levels[ANY_POSITION]
 
 
 def team_profiles(players: list[Candidate]) -> dict[str, dict[Category, float]]:
@@ -164,6 +217,7 @@ def find_trades(
     team: str | None = None,
     max_results: int = 10,
     waiver_rank: int | None = None,
+    free_agents: list[Available] | None = None,
 ) -> list[Proposal]:
     """1-for-1 proposals with every other team, best first.
 
@@ -172,6 +226,8 @@ def find_trades(
     keys never offered. ``give`` keeps only proposals sending that player key,
     ``team`` only those with that team id. ``waiver_rank`` is the number of rostered
     players in the league: a player ranked below it is waiver level (None: no cutoff).
+    ``free_agents`` is the league's free-agent pool: each side's gain is measured over
+    replacement level in its own build (None or empty: raw build value).
 
     Never proposed: a pair outside the same band; a player ranked below ``waiver_rank``
     (waiver level: stream him instead); a gain for me below MIN_GAIN;
@@ -179,6 +235,15 @@ def find_trades(
     received; a player with no games left received; a protected player sent.
     """
     punts = infer_punts(team_profiles(players))
+    pool = free_agents or []
+    levels: dict[frozenset[Category], dict[str, float]] = {}
+
+    def over_replacement(p: Candidate, punt: frozenset[Category]) -> tuple[float, float]:
+        """His build value and his replacement level in that build."""
+        if punt not in levels:
+            levels[punt] = replacement_levels(pool, punt)
+        return build_value(p.cats, punt), replacement(p.player.positions, levels[punt])
+
     waiver_level = waiver_rank if waiver_rank is not None else math.inf
     mine = [p for p in players if p.team_id == my_team_id]
     theirs = [p for p in players if p.team_id != my_team_id]
@@ -195,11 +260,16 @@ def find_trades(
                 continue
             if not same_band(out, into):
                 continue
-            my_gain = build_value(into.cats, my_punt) - build_value(out.cats, my_punt)
+            get_value, get_repl = over_replacement(into, my_punt)
+            give_value, give_repl = over_replacement(out, my_punt)
+            gap = get_repl - give_repl
+            my_gain = get_value - give_value - gap
             if my_gain < MIN_GAIN:
                 continue
             their_punt = punts.get(into.team_id, frozenset())
-            their_gain = build_value(out.cats, their_punt) - build_value(into.cats, their_punt)
+            they_get, they_get_repl = over_replacement(out, their_punt)
+            they_give, they_give_repl = over_replacement(into, their_punt)
+            their_gain = (they_get - they_get_repl) - (they_give - they_give_repl)
             reasons = []
             if out.has_tag(SELL_HIGH):
                 reasons.append(f"sells high on {out.player.name} (BBM: {SELL_HIGH})")
@@ -220,6 +290,7 @@ def find_trades(
                     their_punt=their_punt,
                     tag_reasons=tuple(reasons),
                     flags=tuple(_flags(out) + _flags(into)),
+                    replacement_gap=round(gap, 3),
                     score=round(score, 4),
                 )
             )

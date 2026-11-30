@@ -58,7 +58,7 @@ from h2h_advisor.analysis.streamers import long_term_upgrades as long_term_upgra
 from h2h_advisor.analysis.streamers import plan_adds as plan_adds_ctx
 from h2h_advisor.analysis.streamers import rank_streamers as rank_streamers_ctx
 from h2h_advisor.analysis.trades import MIN_GAIN as MIN_TRADE_GAIN
-from h2h_advisor.analysis.trades import Candidate, send_block
+from h2h_advisor.analysis.trades import Available, Candidate, replacement_levels, send_block
 from h2h_advisor.analysis.trades import find_trades as find_trades_ctx
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import (
@@ -1392,6 +1392,19 @@ class Advisor:
         protected = frozenset(p.player.key for p in my_players if normalize_name(p.player.name) in names)
         sent = None if give is None else _pick_player(give, my_players)
         team_id = None if team is None else _pick_team(team, [p for p in players if p.team_id != ref.team_id])
+        # The free-agent pool sets each position's replacement level: a center the waiver
+        # wire is full of is worth less in a trade than a guard nobody free can match. A
+        # free agent with no games left (out for the season) replaces nobody.
+        pool = [
+            Available(positions=r.positions, cats=dict(r.projection.cat_values))
+            for r in self._not_taken(ros.rows, [r.player for r in rostered])
+            if r.projection.cat_values and r.games != 0
+        ]
+        if not pool:
+            call.notice(
+                f"{settings.name}: no free agents with BBM numbers, so trade gains are raw build value, "
+                "not measured against what the waiver wire offers at each position"
+            )
         proposals = find_trades_ctx(
             players,
             ref.team_id,
@@ -1401,12 +1414,15 @@ class Advisor:
             team=team_id,
             max_results=max_results,
             waiver_rank=len(rostered),
+            free_agents=pool,
         )
         blocked = None if sent is None else send_block(sent, protected, len(rostered))
         return {
             "name": settings.name,
             "my_team": ref.team_name,
             "build": {"punt": sorted(c.value for c in build.punt), "source": build.source},
+            # + 0.0 turns round's -0.0 into 0.0
+            "replacement": {pos: round(v, 2) + 0.0 for pos, v in replacement_levels(pool, build.punt).items()},
             "proposals": proposals,
             "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked),
         }
