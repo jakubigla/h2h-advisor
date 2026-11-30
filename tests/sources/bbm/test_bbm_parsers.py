@@ -653,3 +653,8 @@ def test_a_badge_without_an_analyst_is_a_parse_error():
     cell = LexborHTMLParser('<table><tr><td><span class="badge">&nbsp;</span></td></tr></table>').css_first("td")
     with pytest.raises(ParseError, match="analyst"):
         parsers._tags(cell)
+
+
+def test_a_blank_percentage_cell_is_zero():
+    assert parsers._fraction("", "fg%") == 0.0
+    assert parsers._fraction("51.3", "fg%") == pytest.approx(0.513)

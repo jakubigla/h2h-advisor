@@ -19,14 +19,13 @@ from typing import Literal
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from h2h_advisor.identity import player_key, team_code
-from h2h_advisor.models import Category, Projection, StatLine
+from h2h_advisor.models import AnalystTag, Category, Projection, StatLine
 from h2h_advisor.sources.bbm import urls
 from h2h_advisor.sources.errors import ParseError
 
 __all__ = [
     "BbmPage",
     "BbmRow",
-    "BbmTag",
     "OwnStatus",
     "ParseError",
     "league_name",
@@ -90,18 +89,6 @@ _NO_GAMES = re.compile(r"\bno games\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
-class BbmTag:
-    """An analyst's badge from the ``Analysts`` column: ``Josh`` / ``Buy Low`` and the
-    tooltip note that explains it, which ends with its age (``(23.6h)``, ``(2.1d)``)."""
-
-    analyst: str
-    # Must Add, Maybe Add, Droppable, Watch, Stream, Buy Low, Sell High, Hold, some with a
-    # league size ("Droppable 12 teams"); None for a badge that is only a note.
-    tag: str | None
-    note: str | None = None
-
-
-@dataclass(frozen=True)
 class BbmRow:
     projection: Projection
     # None: the player belongs to another team, or availability cannot be told.
@@ -117,7 +104,7 @@ class BbmRow:
     # BBM's ``Rank`` column (the page's own ranking); None where the page has none.
     rank: int | None = None
     # The ``Analysts`` column's tags; empty where there are none or no such column.
-    tags: tuple[BbmTag, ...] = ()
+    tags: tuple[AnalystTag, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -283,17 +270,17 @@ def _status(cell: LexborNode) -> str | None:
     return label or None
 
 
-def _tags(cell: LexborNode) -> tuple[BbmTag, ...]:
+def _tags(cell: LexborNode) -> tuple[AnalystTag, ...]:
     """Each ``span.badge`` in the Analysts cell reads ``<analyst> [<tag>]``; its
     tooltip (``title``) is the analyst's note."""
-    tags: list[BbmTag] = []
+    tags: list[AnalystTag] = []
     for badge in cell.css("span.badge"):
         analyst, _, tag = _norm(badge.text()).partition(" ")
         if not analyst:
             raise ParseError(PAGE, "Analysts: a badge without an analyst's name")
         tip = badge.css_first("[title]")
         note = _norm(tip.attributes.get("title")) if tip is not None else ""
-        tags.append(BbmTag(analyst, tag or None, note or None))
+        tags.append(AnalystTag(analyst, tag or None, note or None))
     return tuple(tags)
 
 

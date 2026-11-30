@@ -318,8 +318,16 @@ def test_parse_taken_players_reads_each_players_fantasy_team():
     assert len({r.team_id for r in rostered}) > 5
 
 
-def test_parse_taken_players_needs_one_fantasy_team_link_per_row():
-    html = load("players_taken_57243.html").replace('<a href="/nba/57243/6">Team 6</a>', "Team 6", 1)
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "Team 6",  # no link
+        '<a href="/nba/57243/6">Team 6</a><a href="/nba/57243/4">Team 7</a>',  # two teams
+        '<a href="/nba/57243/6"> </a>',  # no name
+    ],
+)
+def test_parse_taken_players_needs_one_named_fantasy_team_link_per_row(cell):
+    html = load("players_taken_57243.html").replace('<a href="/nba/57243/6">Team 6</a>', cell, 1)
     with pytest.raises(ParseError, match="fantasy team link"):
         parsers.parse_taken_players(html)
 

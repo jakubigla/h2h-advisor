@@ -58,7 +58,7 @@ from h2h_advisor.analysis.streamers import long_term_upgrades as long_term_upgra
 from h2h_advisor.analysis.streamers import plan_adds as plan_adds_ctx
 from h2h_advisor.analysis.streamers import rank_streamers as rank_streamers_ctx
 from h2h_advisor.analysis.trades import MIN_GAIN as MIN_TRADE_GAIN
-from h2h_advisor.analysis.trades import Candidate, Tag
+from h2h_advisor.analysis.trades import Candidate, send_block
 from h2h_advisor.analysis.trades import find_trades as find_trades_ctx
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import (
@@ -803,7 +803,7 @@ class Advisor:
 
     def _ros(self, call: _Call, refresh: bool) -> BbmPage | None:
         return self._get(
-            # ":tags": pages cached before Rank and the analysts' tags were parsed lack them.
+            # The key names the cached shape: rows with BBM's Rank and the analysts' tags.
             call, "bbm:ros:tags", "bbm_ros", "bbm", "bbm:ros",
             lambda: self._bbm(call).ros(), _as(BbmPage), refresh,
         )  # fmt: skip
@@ -877,7 +877,7 @@ class Advisor:
         return bbm_id
 
     def _taken(self, call: _Call, lid: str, refresh: bool) -> list[RosteredPlayer] | None:
-        # "rostered:": entries cached before the team was kept are plain players.
+        # The key names the cached shape: a list of RosteredPlayer (player and team).
         return self._get(
             call, f"rostered:{lid}", "free_agents", "yahoo", f"yahoo:taken:{lid}",
             lambda: self._yahoo(call).taken(lid), _as(list[RosteredPlayer]), refresh,
@@ -1379,10 +1379,8 @@ class Advisor:
         ros = self._ros(call, refresh)
         if settings is None or matchup is None or mine is None or rostered is None or ros is None:
             return None
-        to_yahoo = _bbm_to_yahoo_keys(
-            [r.player.key for r in rostered] + [e.player.key for e in mine],
-            {r.projection.player_key for r in ros.rows},
-        )
+        # The taken list holds every rostered player, mine included.
+        to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
         rows = _rows_by_key(ros.rows, to_yahoo)
         build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo))
         players, unmatched = _trade_candidates(rostered, rows)
@@ -1390,25 +1388,27 @@ class Advisor:
             shown = ", ".join(unmatched[:5]) + (f" and {len(unmatched) - 5} more" if len(unmatched) > 5 else "")
             call.notice(f"{settings.name}: no BBM projection for {len(unmatched)} rostered players, left out: {shown}")
         my_players = [p for p in players if p.team_id == ref.team_id]
-        protected = self._protected(lid)
-        give_key = None if give is None else _pick_player(give, my_players).player.key
+        names = self._protected(lid)
+        protected = frozenset(p.player.key for p in my_players if normalize_name(p.player.name) in names)
+        sent = None if give is None else _pick_player(give, my_players)
         team_id = None if team is None else _pick_team(team, [p for p in players if p.team_id != ref.team_id])
         proposals = find_trades_ctx(
             players,
             ref.team_id,
             build.punt,
-            frozenset(p.player.key for p in my_players if normalize_name(p.player.name) in protected),
-            give=give_key,
+            protected,
+            give=None if sent is None else sent.player.key,
             team=team_id,
             max_results=max_results,
             waiver_rank=len(rostered),
         )
+        blocked = None if sent is None else send_block(sent, protected, len(rostered))
         return {
             "name": settings.name,
             "my_team": ref.team_name,
             "build": {"punt": sorted(c.value for c in build.punt), "source": build.source},
             "proposals": proposals,
-            "reason": None if proposals else _no_trades_reason(give_key, team_id),
+            "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked),
         }
 
     def _upgrades(
@@ -1652,7 +1652,7 @@ def _trade_candidates(rostered: list[RosteredPlayer], rows: dict[str, BbmRow]) -
                 cats=dict(row.projection.cat_values),
                 games=row.games,
                 status=r.player.status or row.status,
-                tags=tuple(Tag(t.analyst, t.tag, t.note) for t in row.tags if t.tag),
+                tags=row.tags,
             )
         )
     return players, unmatched
@@ -1683,12 +1683,16 @@ def _pick_team(wanted: str, players: list[Candidate]) -> str:
     raise ValueError(f"{wanted!r} {problem}; teams: {listing}")
 
 
-def _no_trades_reason(give: str | None, team: str | None) -> str:
+def _no_trades_reason(give: bool, team: bool, blocked: str | None) -> str:
+    """Why ``find_trades`` has nothing: the named player's own block, else every rule."""
+    if blocked is not None:
+        return f"none qualify: {blocked}"
     scope = " for that player" if give else ""
     scope += " with that team" if team else ""
     return (
-        f"none qualify{scope}: no 1-for-1 swap is in the same BBM band, gains your build at least "
-        f"{MIN_TRADE_GAIN} per game, and avoids selling a Buy Low or buying a Sell High player"
+        f"none qualify{scope}: no 1-for-1 swap passes every rule: the same BBM band (rank, value and "
+        f"games left), a gain for your build of at least {MIN_TRADE_GAIN} per game, neither player at "
+        "waiver level, no Buy Low or Must Add player of yours sent, no Sell High or Droppable player received"
     )
 
 

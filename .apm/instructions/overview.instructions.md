@@ -13,7 +13,8 @@ instructions are for changing it.
 A **read-only** fantasy basketball advisor shipped as a Claude Code plugin:
 
 - An MCP server (`src/h2h_advisor/server.py`) over a stdio transport, started by `.mcp.json`.
-- Two plugin skills: `skills/streaming-advisor/` (answers) and `skills/setup/` (login and config).
+- Three plugin skills: `skills/streaming-advisor/` (answers), `skills/trade-advisor/` (trade ideas)
+  and `skills/setup/` (login and config).
 - Data comes from Yahoo Fantasy NBA and Basketball Monster, loaded in a guarded headless Chrome
   (Playwright), plus ESPN's public game-log API for recent minutes.
 
@@ -29,7 +30,7 @@ any change that could weaken that promise as a security change.
 |---|---|
 | `server.py` | MCP tool definitions. Thin: validates args, calls `service.py`. |
 | `service.py` | The `Advisor`: orchestrates sources, cache, notes and analysis per tool call. |
-| `analysis/` | Pure maths: `projection` (rest-of-week), `categories` (win odds), `streamers` (rankings, beam-search `plan_adds`), `outlook`, `build` (punt/strong categories). |
+| `analysis/` | Pure maths: `projection` (rest-of-week), `categories` (win odds), `streamers` (rankings, beam-search `plan_adds`), `outlook`, `build` (punt/strong categories), `trades` (1-for-1 trade proposals). |
 | `sources/yahoo`, `sources/bbm` | `urls.py` builds URLs, `parsers.py` turns HTML into models (no I/O), `source.py` fetches through the browser. |
 | `sources/espn.py`, `sources/schedule.py` | ESPN minutes check; the week's game schedule. |
 | `browser/guard.py` + `guard_rules.toml` | **The read-only guard.** A pure `decide()` for every outgoing request. Deny by default. |

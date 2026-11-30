@@ -1,7 +1,9 @@
 # Answer template
 
 Use a markdown table. Category names as the tools give them: `FG_PCT`, `FT_PCT`, `TPM`, `PTS`,
-`REB`, `AST`, `STL`, `BLK`, `TO` (lower TO wins). End every answer with the data-age line.
+`REB`, `AST`, `STL`, `BLK`, `TO`. The per-category deltas are BBM values, signed so that a
+positive number helps that side, TO included (fewer turnovers is positive). End every answer
+with the data-age line.
 
 ```markdown
 ### <League name> - trade ideas

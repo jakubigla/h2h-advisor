@@ -21,6 +21,7 @@ from h2h_advisor.config import Config, LeagueConfig
 from h2h_advisor.identity import player_key
 from h2h_advisor.models import (
     NINE_CAT,
+    AnalystTag,
     Category,
     FreeAgent,
     LeagueSettings,
@@ -32,7 +33,7 @@ from h2h_advisor.models import (
     StatLine,
 )
 from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, match_bbm_leagues
-from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, BbmTag, parse_page
+from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, RecentMinutes
 from h2h_advisor.sources.yahoo import urls as yahoo_urls
@@ -310,7 +311,7 @@ class FakeBbm:
         projection = replace(
             row.projection,
             value=edit.get("value", row.projection.value),
-            cat_values={c: cats.get(c, 0.0) for c in NINE_CAT},
+            cat_values=dict(cats),
         )
         return replace(row, projection=projection, rank=edit.get("rank"), tags=edit.get("tags", ()))
 
@@ -1414,7 +1415,7 @@ TRADE_EDIT = {
         "rank": 5,
         "value": 0.3,
         "cats": {Category.STL: 2.7},
-        "tags": (BbmTag("Josh", "Buy Low", "Shooting will come back (1.0d)"),),
+        "tags": (AnalystTag("Josh", "Buy Low", "Shooting will come back (1.0d)"),),
     },
 }
 PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})})
@@ -1485,3 +1486,62 @@ def test_find_trades_without_the_league_list_is_no_data(make):
     env = make(World(errors={("leagues", ""): ParseError("home", "no table")})).advisor.find_trades(A)
     assert env.data is None
     assert f"my team in league {A} is unknown: the league list is unavailable" in env.notices
+
+
+def test_find_trades_reads_note_only_badges_bbm_injuries_and_skips_rows_without_categories(make):
+    note_only = AnalystTag("Josh", None, "Big game, not chasing it (2.1d)")
+    edit = {
+        **TRADE_EDIT,
+        MID.name: {**TRADE_EDIT[MID.name], "tags": (note_only,)},
+        OPP[3].name: {"rank": 7, "value": 2.0, "cats": {}},  # a value but no category values
+    }
+    world = World(ros_edit=edit, bbm_status={OPP[2].name: "INJ"})
+    env = make(world, config=PUNT_PTS).advisor.find_trades(A)
+    (p,) = env.data["proposals"]
+    assert p.give.tags == (note_only,)  # carried through, and no crash on its missing tag
+    assert p.get.status == "INJ"  # Yahoo shows none: BBM's Inj column is the fallback
+    assert p.flags == ("Opp Three: injury status INJ",)
+    assert "no BBM projection for 1 rostered players, left out: Opp Four" in " ".join(env.notices)
+
+
+def test_find_trades_cuts_at_the_leagues_rostered_count(make):
+    # Nine players are rostered: #10 for #11 is waiver level on both sides.
+    edit = {MID.name: {**TRADE_EDIT[MID.name], "rank": 10}, OPP[2].name: {**TRADE_EDIT[OPP[2].name], "rank": 11}}
+    data = make(World(ros_edit=edit), config=PUNT_PTS).advisor.find_trades(A, give="alexander").data
+    assert data["proposals"] == []
+    assert data["reason"] == (
+        f"none qualify: {MID.name} is ranked #10, waiver level in a league with 9 rostered players: "
+        "nobody trades for him, stream instead"
+    )
+
+
+def test_find_trades_names_why_the_given_player_is_never_offered(make):
+    rig = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS)
+    rig.advisor.add_note("keep", MID.name, A)
+    assert rig.advisor.find_trades(A, give="alexander").data["reason"] == (
+        f"none qualify: {MID.name} is protected (never_drop in config or a keep note)"
+    )
+
+
+def test_find_trades_names_a_bbm_tag_that_keeps_the_given_player(make):
+    rising = {**TRADE_EDIT, MID.name: {**TRADE_EDIT[MID.name], "tags": (AnalystTag("Josh", "Must Add"),)}}
+    assert (
+        make(World(ros_edit=rising), config=PUNT_PTS).advisor.find_trades(A, give="alexander").data["reason"]
+        == f"none qualify: Basketball Monster tags {MID.name} Must Add: hold him rather than sell"
+    )
+
+
+def test_find_trades_with_never_drop_in_config(make):
+    config = Config(never_drop=[MID.name], leagues=PUNT_PTS.leagues)
+    assert make(World(ros_edit=TRADE_EDIT), config=config).advisor.find_trades(A).data["proposals"] == []
+
+
+def test_find_trades_never_decodes_entries_cached_in_the_old_shapes(make):
+    """Before the trade advisor, the taken list was cached as plain players and the ROS
+    page without ranks or tags; both keys moved, so neither is read as the new shape."""
+    rig = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS)
+    rig.cache.put(f"taken:{A}", [MID.player()], now=rig.clock())
+    rig.cache.put("bbm:ros", BbmPage([], None, "All", None, {}), now=rig.clock())
+    (p,) = rig.advisor.find_trades(A).data["proposals"]
+    assert p.get.tags  # the fresh ROS page, not the cached empty one
+    assert rig.advisor.free_agents(A).data is not None  # the taken list decodes too

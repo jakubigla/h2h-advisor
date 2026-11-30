@@ -8,14 +8,13 @@ from h2h_advisor.analysis.trades import (
     BUY_LOW,
     SELL_HIGH,
     Candidate,
-    Tag,
     build_value,
     find_trades,
     infer_punts,
     same_band,
     team_profiles,
 )
-from h2h_advisor.models import NINE_CAT, Category, Player
+from h2h_advisor.models import NINE_CAT, AnalystTag, Category, Player
 
 C = Category
 ME = "1"
@@ -42,7 +41,7 @@ def cand(
         cats=full,
         games=games,
         status=status,
-        tags=tuple(Tag("Josh", t, f"{t} note (1.0d)") for t in tags),
+        tags=tuple(AnalystTag("Josh", t, f"{t} note (1.0d)") for t in tags),
     )
 
 
@@ -158,10 +157,14 @@ def test_works_for_both_ranks_above_an_equal_gain_works_for_me():
         ("Guard Three", "works_for_both"),
         ("Guard Two", "works_for_me"),
     ]
-    assert found[0].their_punt == frozenset({C.AST, C.STL})
-    # Theirs without AST and STL, over seven: big 4.5 / 7, guard (1.0 + 0.8 + 0.2) / 7.
-    assert found[0].their_gain == pytest.approx(round(2.5 / 7, 3))
-    assert found[1].their_gain == 0.0
+    # Team 3: AST and STL far below the mean, and tied last in BLK and REB (mean 0.4, from
+    # my big): the three furthest below are AST, STL, then BLK (tied with REB, by name).
+    assert found[0].their_punt == frozenset({C.AST, C.STL, C.BLK})
+    # Theirs over the six left: big (2.0 REB + 0.5 FG) / 6, guard (1.0 + 0.8 + 0.2) / 6.
+    assert found[0].their_gain == pytest.approx(round(0.5 / 6, 3))
+    # Team 2: last in BLK, REB and FG_PCT, so my big is worth nothing to it: -4.5 / 6.
+    assert found[1].their_punt == frozenset({C.BLK, C.REB, C.FG_PCT})
+    assert found[1].their_gain == pytest.approx(round(-4.5 / 6, 3))
     assert found[0].my_gain == found[1].my_gain
 
 
@@ -192,11 +195,13 @@ def test_punts_need_enough_teams_and_a_clear_gap():
     assert infer_punts(two) == {"1": frozenset(), "2": frozenset()}
     flat = team_profiles([cand(str(t), str(t), t, {C.PTS: 1.0}) for t in range(1, 6)])
     assert all(p == frozenset() for p in infer_punts(flat).values())
-    # Team 1 is below on four categories (z -2.2, -1.9, -1.5, -1.2 against teams spread
-    # -1.5 .. 1.5 in each): only the worst three count.
+    # Team 1 is last in four categories (against teams spread -1.5 .. 1.5 in each): only
+    # the three furthest below the mean count. Teams above the mean punt nothing.
     skewed = [cand("A", "1", 1, {C.AST: -4.0, C.STL: -3.0, C.TPM: -2.0, C.PTS: -1.5})]
     skewed += [cand(str(t), str(t), t, dict.fromkeys(NINE_CAT, (t - 5) * 0.5)) for t in range(2, 9)]
-    assert infer_punts(team_profiles(skewed))["1"] == frozenset({C.AST, C.STL, C.TPM})
+    punts = infer_punts(team_profiles(skewed))
+    assert punts["1"] == frozenset({C.AST, C.STL, C.TPM})
+    assert all(punts[str(t)] == frozenset() for t in range(5, 9))
 
 
 # -- tuned on the live check: what a manager would laugh off -------------------------
@@ -244,3 +249,38 @@ def test_one_player_received_fills_at_most_two_places():
     bigs = [cand(f"Big {i}", ME, 40 + i, BIG) for i in range(3)]
     found = find_trades(league(guard, *bigs), ME, PUNT_BIG)
     assert [p.get.player.name for p in found] == ["Guard", "Guard"]
+
+
+def test_a_tight_league_still_names_its_bottom_quarter():
+    # Twelve teams 0.1 apart in AST: the last three (a quarter) punt it, below the mean.
+    tight = team_profiles([cand(str(t), str(t), t, {C.AST: t * 0.1}) for t in range(1, 13)])
+    assert {t for t, p in infer_punts(tight).items() if C.AST in p} == {"1", "2", "3"}
+
+
+def test_my_waiver_level_player_is_never_sent():
+    big, guard = cand("Big", ME, 45, BIG), cand("Guard", "2", 42, GUARD)
+    assert find_trades(league(big, guard), ME, PUNT_BIG, waiver_rank=44) == []
+    assert len(find_trades(league(big, guard), ME, PUNT_BIG, waiver_rank=45)) == 1
+
+
+def test_a_player_with_no_games_left_is_never_received_even_where_the_band_cannot_tell():
+    big = cand("Big", ME, 40, BIG, games=None)  # unknown games: the band's games share passes
+    assert same_band(big, cand("Gone", "2", 42, GUARD, games=0))
+    assert find_trades(league(big, cand("Gone", "2", 42, GUARD, games=0)), ME, PUNT_BIG) == []
+
+
+def test_every_works_for_both_offer_comes_before_any_works_for_me_one():
+    """Spec #30: an offer that loses them something is listed below those that help them,
+    however much it helps me, and survives a short list only after them."""
+    big = cand("Big", ME, 40, BIG)
+    small = cand("Small Help", "2", 42, {C.AST: 0.6, C.FG_PCT: 0.5, C.BLK: 1.7, C.REB: 1.7})
+    large = cand("Large Gain", "3", 42, GUARD)
+    players = [big, small, large, *(p for t in ("1", "4", "5", "6") for p in filler(t, 2))]
+    players += filler("2", 2, AST=-3.0, STL=-3.0) + filler("3", 2, BLK=-3.0, REB=-3.0)
+    found = find_trades(players, ME, PUNT_BIG)
+    assert [(p.get.player.name, p.fit) for p in found] == [
+        ("Small Help", "works_for_both"),
+        ("Large Gain", "works_for_me"),
+    ]
+    assert found[1].score > found[0].score
+    assert [p.get.player.name for p in find_trades(players, ME, PUNT_BIG, max_results=1)] == ["Small Help"]

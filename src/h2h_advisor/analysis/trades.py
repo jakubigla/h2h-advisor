@@ -14,7 +14,7 @@ import statistics
 from dataclasses import dataclass, field
 from typing import Literal
 
-from h2h_advisor.models import NINE_CAT, Category, Player
+from h2h_advisor.models import NINE_CAT, AnalystTag, Category, Player
 
 # Same band: ranks within max(RANK_FLOOR, RANK_SHARE * the better rank) of each other,
 # BBM values within VALUE_BAND, and the one with fewer games left has at least
@@ -26,15 +26,16 @@ VALUE_BAND = 0.15
 GAMES_SHARE = 0.75
 # My build-weighted gain a proposal needs (the per-game category-value scale).
 MIN_GAIN = 0.03
-# Ranking: each tag on my side's terms (my Sell High sent, their Buy Low received)
-# adds TAG_BONUS; the other side's gain or loss in its build adds THEIR_WEIGHT of it,
-# so an offer that clearly hurts them sinks however much it helps me.
+# Ranking: every works_for_both offer before every works_for_me one; within each, each
+# tag on my side's terms (my Sell High sent, their Buy Low received) adds TAG_BONUS and
+# the other side's gain or loss in its build adds THEIR_WEIGHT of it, so an offer that
+# clearly hurts them sinks however much it helps me.
 TAG_BONUS = 0.1
 THEIR_WEIGHT = 0.5
-# A team's inferred punts: categories where its roster total sits at least PUNT_Z
-# standard deviations below the league mean, at most MAX_PUNTS of them, worst first.
+# A team's inferred punts: categories where its roster total ranks in the league's
+# bottom quarter (fewer than a quarter of the teams, rounded up, are strictly below it)
+# and is below the league mean, at most MAX_PUNTS of them, furthest below first.
 # Fewer than MIN_TEAMS teams with data: no punts inferred.
-PUNT_Z = 1.0
 MAX_PUNTS = 3
 MIN_TEAMS = 4
 # Proposals per player sent and per player received, so one player does not fill the list.
@@ -54,13 +55,6 @@ Fit = Literal["works_for_both", "works_for_me"]
 
 
 @dataclass(frozen=True)
-class Tag:
-    analyst: str
-    tag: str
-    note: str | None = None
-
-
-@dataclass(frozen=True)
 class Candidate:
     """A rostered player with his BBM rest-of-season numbers."""
 
@@ -72,11 +66,11 @@ class Candidate:
     cats: dict[Category, float]
     games: float | None = None  # ROS games remaining; None is unknown
     status: str | None = None  # injury status
-    tags: tuple[Tag, ...] = ()
+    tags: tuple[AnalystTag, ...] = ()
 
     def has_tag(self, name: str) -> bool:
         """A tag of that name, with or without BBM's league-size suffix ("Buy Low 12 teams")."""
-        return any(t.tag == name or t.tag.startswith(f"{name} ") for t in self.tags)
+        return any(t.tag is not None and (t.tag == name or t.tag.startswith(f"{name} ")) for t in self.tags)
 
 
 @dataclass(frozen=True)
@@ -123,20 +117,19 @@ def team_profiles(players: list[Candidate]) -> dict[str, dict[Category, float]]:
 
 
 def infer_punts(profiles: dict[str, dict[Category, float]]) -> dict[str, frozenset[Category]]:
-    """Per team, the categories its roster is clearly built to lose (see PUNT_Z)."""
+    """Per team, the categories it ranks in the league's bottom quarter in (see MAX_PUNTS)."""
     if len(profiles) < MIN_TEAMS:
         return {team: frozenset() for team in profiles}
-    z: dict[str, dict[Category, float]] = {team: {} for team in profiles}
+    quarter = math.ceil(len(profiles) / 4)
+    gap: dict[str, dict[Category, float]] = {team: {} for team in profiles}
     for c in NINE_CAT:
         column = [p[c] for p in profiles.values()]
-        mean, spread = statistics.fmean(column), statistics.pstdev(column)
+        mean = statistics.fmean(column)
         for team, p in profiles.items():
-            z[team][c] = (p[c] - mean) / spread if spread > 0 else 0.0
-    out: dict[str, frozenset[Category]] = {}
-    for team, scores in z.items():
-        low = sorted((c for c in NINE_CAT if scores[c] <= -PUNT_Z), key=lambda c: (scores[c], c.value))
-        out[team] = frozenset(low[:MAX_PUNTS])
-    return out
+            below = sum(1 for other in column if other < p[c])
+            if below < quarter and p[c] < mean:
+                gap[team][c] = p[c] - mean
+    return {team: frozenset(sorted(low, key=lambda c: (low[c], c.value))[:MAX_PUNTS]) for team, low in gap.items()}
 
 
 def _flags(p: Candidate) -> list[str]:
@@ -144,6 +137,21 @@ def _flags(p: Candidate) -> list[str]:
     if p.status:
         flags.append(f"{p.player.name}: injury status {p.status}")
     return flags
+
+
+def send_block(p: Candidate, protected: frozenset[str], waiver_rank: int | None) -> str | None:
+    """Why my player ``p`` is never offered, or None when he may be."""
+    if p.player.key in protected:
+        return f"{p.player.name} is protected (never_drop in config or a keep note)"
+    if waiver_rank is not None and p.rank > waiver_rank:
+        return (
+            f"{p.player.name} is ranked #{p.rank}, waiver level in a league with {waiver_rank} "
+            "rostered players: nobody trades for him, stream instead"
+        )
+    for tag in KEEP_TAGS:
+        if p.has_tag(tag):
+            return f"Basketball Monster tags {p.player.name} {tag}: hold him rather than sell"
+    return None
 
 
 def find_trades(
@@ -176,7 +184,7 @@ def find_trades(
     theirs = [p for p in players if p.team_id != my_team_id]
     proposals: list[Proposal] = []
     for out in mine:
-        if out.player.key in protected or out.rank > waiver_level or any(out.has_tag(t) for t in KEEP_TAGS):
+        if send_block(out, protected, waiver_rank) is not None:
             continue
         if give is not None and out.player.key != give:
             continue
@@ -215,7 +223,7 @@ def find_trades(
                     score=round(score, 4),
                 )
             )
-    proposals.sort(key=lambda p: (-p.score, p.give.rank, p.get.rank, p.get.player.key))
+    proposals.sort(key=lambda p: (p.fit != "works_for_both", -p.score, p.give.rank, p.get.rank, p.get.player.key))
     picked: list[Proposal] = []
     per_give: dict[str, int] = {}
     per_get: dict[str, int] = {}
