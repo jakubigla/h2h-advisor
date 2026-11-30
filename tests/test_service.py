@@ -1449,6 +1449,25 @@ def test_find_trades_leaves_free_agents_without_category_values_out_of_replaceme
     assert data["replacement"]["C"] == 0.22
 
 
+def test_find_trades_leaves_free_agents_out_for_the_season_out_of_replacement(make):
+    gone = P("Gone Center", "POR", ("C",), 9.0, 20)  # 1.0 a category, but no games left
+    world = World(ros_edit=TRADE_EDIT, bbm_extra_fas=[gone], ros_games={gone.name: 0})
+    data = make(world, config=PUNT_PTS).advisor.find_trades(A).data
+    # Counted, he would make the 3rd best overall Hot Pickup (2/9) instead of Meh Center.
+    assert data["replacement"]["any"] == -0.22
+    (p,) = data["proposals"]
+    assert p.my_gain == pytest.approx(round(2.7 / 8 + 4 / 9, 3))
+
+
+def test_find_trades_replacement_map_is_in_my_build(make):
+    # Waiver Guy, the only free PG, is all points: worth 0.4 to anyone, -0.001 to a punt-PTS
+    # build (shown 0.0, never -0.0).
+    edit = {**TRADE_EDIT, WAIVER.name: {"value": 0.4, "cats": {Category.PTS: 3.608, Category.STL: -0.008}}}
+    data = make(World(ros_edit=edit), config=PUNT_PTS).advisor.find_trades(A).data
+    assert data["replacement"]["PG"] == 0.0
+    assert str(data["replacement"]["PG"]) == "0.0"  # never -0.0
+
+
 def test_find_trades_without_free_agents_gives_raw_gains_and_says_so(make):
     world = World(ros_edit=TRADE_EDIT, yahoo_taken=[HOT, WAIVER, MEH])  # everyone rostered
     env = make(world, config=PUNT_PTS).advisor.find_trades(A, team="rivals")

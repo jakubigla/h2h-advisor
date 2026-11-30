@@ -1393,11 +1393,12 @@ class Advisor:
         sent = None if give is None else _pick_player(give, my_players)
         team_id = None if team is None else _pick_team(team, [p for p in players if p.team_id != ref.team_id])
         # The free-agent pool sets each position's replacement level: a center the waiver
-        # wire is full of is worth less in a trade than a guard nobody free can match.
+        # wire is full of is worth less in a trade than a guard nobody free can match. A
+        # free agent with no games left (out for the season) replaces nobody.
         pool = [
             Available(positions=r.positions, cats=dict(r.projection.cat_values))
             for r in self._not_taken(ros.rows, [r.player for r in rostered])
-            if r.projection.cat_values
+            if r.projection.cat_values and r.games != 0
         ]
         if not pool:
             call.notice(
@@ -1420,7 +1421,8 @@ class Advisor:
             "name": settings.name,
             "my_team": ref.team_name,
             "build": {"punt": sorted(c.value for c in build.punt), "source": build.source},
-            "replacement": {pos: round(v, 2) for pos, v in replacement_levels(pool, build.punt).items()},
+            # + 0.0 turns round's -0.0 into 0.0
+            "replacement": {pos: round(v, 2) + 0.0 for pos, v in replacement_levels(pool, build.punt).items()},
             "proposals": proposals,
             "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked),
         }
