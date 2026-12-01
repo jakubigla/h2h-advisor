@@ -375,8 +375,8 @@ def add_note(
 
 @_note_tool(
     "List notes",
-    "The user's notes that still count today, for one league (with the all-leagues "
-    "ones) or, without league, every league.",
+    "The user's notes and week builds that still count today, for one league (with the "
+    "all-leagues notes) or, without league, every league.",
     idempotent=True,
 )
 def list_notes(league: str | None = None) -> dict[str, Any]:
@@ -385,7 +385,8 @@ def list_notes(league: str | None = None) -> dict[str, Any]:
 
 @_note_tool(
     "Remove note",
-    "Forget one note by its id (from add_note or list_notes), when the user's guidance no longer holds.",
+    "Forget one note or week build by its id (from add_note, set_week_build or list_notes), "
+    "when the user's guidance no longer holds.",
     idempotent=True,
 )
 def remove_note(note_id: int) -> dict[str, Any]:
@@ -400,8 +401,10 @@ def remove_note(note_id: int) -> dict[str, Any]:
     "names (FG_PCT, FT_PCT, TPM, PTS, REB, AST, STL, BLK, TO); a list given replaces the "
     "season's, and a category named leaves the other list. until (YYYY-MM-DD) is the "
     "last day it counts; default the matchup's last day. A new one replaces the "
-    "league's older one; list_notes lists it and remove_note removes it by id.",
-    idempotent=True,
+    "league's older one; list_notes lists it and remove_note removes it by id. It "
+    "shapes this matchup only: rest-of-season values, upgrades and trades keep the "
+    "season build.",
+    idempotent=False,
 )
 def set_week_build(
     league: str,

@@ -199,11 +199,11 @@ def test_week_build_takes_what_it_names_out_of_the_other_season_list():
     week = with_week_build(SEASON, frozenset({Category.TO}), frozenset())
     assert week.punt == {Category.TO}
     assert week.strong == {Category.BLK, Category.FG_PCT, Category.REB}
-    # only strong given: the season's punts stay, without PTS; weak loses it too
+    # only strong given: the season's punts stay, without PTS; weak stays the season's
     week = with_week_build(SEASON, frozenset(), frozenset({Category.PTS, Category.TPM}))
     assert week.punt == {Category.AST, Category.FT_PCT}
     assert week.strong == {Category.PTS, Category.TPM}
-    assert week.weak == frozenset()
+    assert week.weak == {Category.TPM}
 
 
 def test_a_week_punt_gives_no_credit_and_a_week_strong_one_is_chased():

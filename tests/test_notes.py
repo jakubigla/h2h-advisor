@@ -116,9 +116,19 @@ def test_week_build_round_trips_and_counts_through_its_last_day(home):
     wb = notes.set_week_build(path, "57243", ["TO"], ["AST", "PTS"], "odd opponent", TODAY, WEEK_END)
     assert wb.punt == ("TO",) and wb.strong == ("AST", "PTS") and wb.until == WEEK_END
     assert notes.load_week_builds(path) == [wb]
-    assert notes.active_week_build(path, WEEK_END, "57243") == wb
-    assert notes.active_week_build(path, WEEK_END + timedelta(days=1), "57243") is None
-    assert notes.active_week_build(path, TODAY, "51347") is None
+    assert notes.active_week_builds(path, WEEK_END, "57243") == [wb]
+    assert notes.active_week_builds(path, WEEK_END + timedelta(days=1), "57243") == []
+    assert notes.active_week_builds(path, TODAY, "51347") == []
+
+
+def test_expired_week_builds_are_pruned_on_every_write(home):
+    path = paths.notes_file()
+    old = notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
+    current = notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
+    assert notes.load_week_builds(path) == [current]
+    notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
+    notes.add(path, "keep", "A", "1", "", TODAY)
+    assert notes.load_week_builds(path) == [current] and old.id < current.id
 
 
 def test_a_new_week_build_replaces_the_leagues_old_one_and_keeps_player_notes(home):

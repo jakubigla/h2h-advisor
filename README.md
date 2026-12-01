@@ -307,7 +307,9 @@ The same goes for categories in one matchup. An opponent with an odd build can t
 plan around ("this week we lose TO but can win AST, and we need points"): Claude stores a **week
 build** with `set_week_build`. Its punt and strong categories replace the season's (a category it
 names leaves the other list) until the matchup's last day, two-week matchups included, then the
-season build is back on its own. It sits in the same notes file and shows with the notes.
+season build is back on its own. It shapes this matchup only: rest-of-season values (drop ranking,
+long-term upgrades, trades) keep the season build. It sits in the same notes file and shows with
+the notes. An older install sharing the file drops week builds on its next note write: update both.
 
 Drop candidates are ranked by rest-of-season value **for the league's build**: the mean of
 Basketball Monster's category values over the categories not punted. A shot-blocker who scores

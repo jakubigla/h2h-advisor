@@ -131,11 +131,6 @@ def active_week_builds(path: Path, today: date, league_id: str | None = None) ->
     return [b for b in load_week_builds(path) if b.counts_on(today) and league_id in (None, b.league)]
 
 
-def active_week_build(path: Path, today: date, league_id: str) -> WeekBuild | None:
-    """The league's week build that still counts today, if any."""
-    return next(iter(active_week_builds(path, today, league_id)), None)
-
-
 def add(
     path: Path,
     kind: str,

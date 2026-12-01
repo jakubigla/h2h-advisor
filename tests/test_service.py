@@ -1467,6 +1467,28 @@ def test_week_build_refuses_a_category_the_league_does_not_score(make):
     rig = make()
     with pytest.raises(ValueError, match=r"FG%.*FG_PCT"):
         rig.advisor.set_week_build(A, punt=["FG%"], strong=[])
+    # an eight-category league without TO: TO is a real category, but not this league's
+    world = World()
+    eight = tuple(c for c in NINE_CAT if c is not Category.TO)
+    world.settings[B] = settings(B, "Big Men League", faab=True, categories=eight)
+    with pytest.raises(ValueError, match="unknown categories TO"):
+        make(world).advisor.set_week_build(B, punt=["TO"], strong=[])
+
+
+def test_week_build_leaves_season_long_values_to_the_season_build(make):
+    # drop ranking, long-term upgrades and trades outlast the matchup
+    config = Config(leagues={A: LeagueConfig(build={"punt": ["PTS", "AST"]})})
+    rig = make(config=config)
+    with rig.advisor._calling() as call:
+        before = rig.advisor._week(call, A, "rest_of_week", False).ctx.ros_values
+    upgrades = rig.advisor.long_term_upgrades(A).data
+    rig.advisor.set_week_build(A, punt=["TO"], strong=["PTS", "AST"])
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+        assert week.ctx.ros_values == before
+        assert rig.advisor._build_for(call, A, week, season_only=True).source == "pinned"
+    assert rig.advisor.long_term_upgrades(A).data == upgrades
+    assert rig.advisor.analyze_week(A).data["build"].source == "week"
 
 
 def test_unreadable_notes_leave_the_season_build_with_a_notice(make):
@@ -1517,6 +1539,15 @@ TRADE_EDIT = {
     },
 }
 PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})})
+
+
+def test_find_trades_follows_the_season_build_under_a_week_build(make):
+    rig = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS)
+    before = rig.advisor.find_trades("hoops").data
+    rig.advisor.set_week_build(A, punt=["TO"], strong=["PTS"])
+    after = rig.advisor.find_trades("hoops").data
+    assert after["build"] == {"punt": ["PTS"], "source": "pinned"}
+    assert after["proposals"] == before["proposals"]
 
 
 def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):

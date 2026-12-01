@@ -74,13 +74,14 @@ def with_week_build(season: Build, punt: frozenset[Category], strong: frozenset[
     """The season build with one matchup's punts and strong categories over it.
 
     A list the week gives replaces the season's; a category the week names leaves
-    every other list ("punt TO" takes TO out of a strong list that keeps the rest).
+    the other one ("punt TO" takes TO out of a strong list that keeps the rest).
+    `weak` stays the season's.
     """
     named = punt | strong
     return Build(
         strong=strong or season.strong - named,
         punt=punt or season.punt - named,
-        weak=season.weak - named,
+        weak=season.weak,
         source="week",
     )
 

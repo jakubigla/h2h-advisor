@@ -547,7 +547,7 @@ class Advisor:
             fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
-            build = self._build_for(call, lid, week)
+            build = self._build_for(call, lid, week, season_only=True)  # season-long: no week build
             return self._envelope(call, self._upgrades(lid, week, fas, build, max_results))
 
     def find_trades(
@@ -1218,7 +1218,7 @@ class Advisor:
         # Who is a throwaway depends on the build: BBM's overall value counts punted
         # categories, so a shot-blocker without points looks cheaper than he is and a
         # scorer on a punt-PTS team looks dearer. Drops are ranked on build value.
-        punt = self._build(call, lid, settings, matchup, mine, ros_cats).punt
+        punt = self._build(call, lid, settings, matchup, mine, ros_cats, season_only=True).punt
         ctx = replace(ctx, ros_values=_build_ros(values, ros_cats, punt))
         # An IL-slot player with a game left (BBM's day pages, for a ruled-out one) is
         # coming back: count him (and the drop).
@@ -1339,13 +1339,20 @@ class Advisor:
         matchup: Matchup,
         mine: list[RosterEntry],
         ros_cats: dict[str, dict[Category, float]],
+        *,
+        season_only: bool = False,
     ) -> Build:
+        """The build this matchup is played for: the season's, under an active week build.
+
+        `season_only` leaves the week build out: rest-of-season values (drop ranking,
+        long-term upgrades, trades) outlast the matchup, so they follow the season build.
+        """
         history = self._history(call, lid, matchup.week)
         roster_cats = {c: sum(ros_cats.get(e.player.key, {}).get(c, 0.0) for e in mine) for c in NINE_CAT}
         inferred = infer_build(roster_cats, [matchup_result(m, settings.categories) for m in history])
         league_cfg = self._config.leagues.get(lid)
         season = resolve_build(build_from_config(league_cfg.build if league_cfg else None), inferred)
-        week = next(iter(self._week_builds(lid)), None)
+        week = None if season_only else next(iter(self._week_builds(lid)), None)
         if week is None:
             return season
         return with_week_build(
@@ -1354,8 +1361,10 @@ class Advisor:
             frozenset(Category(c) for c in week.strong),
         )
 
-    def _build_for(self, call: _Call, lid: str, week: _Week) -> Build:
-        return self._build(call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats)
+    def _build_for(self, call: _Call, lid: str, week: _Week, *, season_only: bool = False) -> Build:
+        return self._build(
+            call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats, season_only=season_only
+        )
 
     def _pool(self, lid: str, week: _Week, fas: list[FreeAgent]) -> list[RosterEntry]:
         league_cfg = self._config.leagues.get(lid)
@@ -1453,7 +1462,7 @@ class Advisor:
         # The taken list holds every rostered player, mine included.
         to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
         rows = _rows_by_key(ros.rows, to_yahoo)
-        build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo))
+        build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo), season_only=True)
         players, unmatched = _trade_candidates(rostered, rows)
         if unmatched:
             shown = ", ".join(unmatched[:5]) + (f" and {len(unmatched) - 5} more" if len(unmatched) > 5 else "")
@@ -1536,7 +1545,7 @@ class Advisor:
         fas = self._free_agents(call, lid, week.settings, refresh)
         if fas is not None:
             options, reason = self._streamers(lid, week, fas, horizon, build, BRIEF_STREAMERS)
-            upgrades = self._upgrades(lid, week, fas, build, 5)
+            upgrades = self._upgrades(lid, week, fas, self._build_for(call, lid, week, season_only=True), 5)
             brief["potential"] = plan_adds_ctx(
                 week.ctx,
                 fas,
