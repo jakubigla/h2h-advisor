@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -177,3 +178,13 @@ def test_a_notes_file_that_is_not_an_object_names_the_path(home):
     path.write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match=str(path)):
         notes.load_week_builds(path)
+
+
+@pytest.mark.parametrize("key", ["notes", "week_builds"])
+def test_an_entry_missing_its_fields_names_the_path(home, key):
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({key: [{"id": 1}]}), encoding="utf-8")
+    loader = notes.load if key == "notes" else notes.load_week_builds
+    with pytest.raises(ValueError, match=str(path)):
+        loader(path)
