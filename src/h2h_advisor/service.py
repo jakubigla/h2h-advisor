@@ -1508,7 +1508,9 @@ class Advisor:
         fetched_at: list[datetime] = []
         todo: list[Player] = []
         for player in weakest:
-            item = self._cache.get(f"espn_min:{player.key}")
+            # The key names the cached shape: recent minutes with the season mean, which
+            # Yahoo mode measures them against (an entry without it would keep everyone).
+            item = self._cache.get(f"espn_min_season:{player.key}")
             if item is not None and (
                 (Cache.is_fresh(item, ttl, now) and not refresh) or Cache.is_fresh(item, REFRESH_FLOOR_S, now)
             ):
@@ -1523,12 +1525,12 @@ class Advisor:
             for player, outcome in zip(todo, outcomes, strict=True):
                 if isinstance(outcome, EspnError):
                     failed.append(player.name)
-                    old = self._cache.get(f"espn_min:{player.key}")
+                    old = self._cache.get(f"espn_min_season:{player.key}")
                     if old is not None:  # stale beats nothing
                         found[player.key] = _decode(RecentMinutes, old.value)
                         fetched_at.append(old.fetched_at)
                     continue
-                self._cache.put(f"espn_min:{player.key}", outcome, now=now)
+                self._cache.put(f"espn_min_season:{player.key}", outcome, now=now)
                 found[player.key] = outcome
                 fetched_at.append(now)
         if failed:

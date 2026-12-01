@@ -2412,10 +2412,21 @@ def test_yahoo_mode_drop_pool_stands_when_the_weakest_play_steady_minutes(make):
     assert len(pools["jumped"]) < len(pools["steady"])  # a real role change keeps players off it
 
 
-def test_yahoo_mode_minutes_cached_without_the_season_mean_decide_alone(make):
+def test_yahoo_mode_minutes_without_a_season_mean_decide_alone(make):
     rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0))  # season unknown
     week, _ = _yahoo_week(rig)
     assert week.rotation  # the cautious way: kept on recent minutes alone
+
+
+def test_minutes_cached_before_the_season_mean_are_never_reused(make):
+    # an entry of the old shape (no season mean) would keep every steady player
+    espn = FakeScoreboard(mpg=28.0, season=27.0)
+    rig = yahoo_rig(make, espn=espn)
+    for p in MINE:
+        rig.cache.put(f"espn_min:{p.key}", RecentMinutes(5, 28.0, [28.0] * 5, date(2026, 11, 24)), now=NOW)
+    week, _ = _yahoo_week(rig)
+    assert week.rotation == {}  # loaded again, with the season mean: no role change
+    assert espn.calls > 0
 
 
 def test_bbm_mode_rotation_ignores_the_season_minutes(make):
