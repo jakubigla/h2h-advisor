@@ -166,6 +166,19 @@ def test_bad_week_builds_are_refused(home, punt, strong, until, message):
         notes.set_week_build(paths.notes_file(), "57243", punt, strong, "", TODAY, until)
 
 
+def test_a_write_keeps_keys_another_version_wrote(home):
+    # an older or newer server shares the file: a write never erases what it does not own
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"notes": [], "week_builds": [], "future": [1]}), encoding="utf-8")
+    note = notes.add(path, "keep", "A", "1", "", TODAY)
+    wb = notes.set_week_build(path, "1", ["TO"], [], "", TODAY, WEEK_END)
+    notes.remove(path, note.id)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert raw["future"] == [1]
+    assert notes.load(path) == [] and notes.load_week_builds(path) == [wb]
+
+
 def test_a_notes_file_without_week_builds_still_loads(home):
     path = paths.notes_file()
     notes.add(path, "keep", "A", "1", "", TODAY)
