@@ -164,6 +164,15 @@ def test_all_star_games_are_no_nba_teams_game():
     assert espn.parse_scoreboard({"events": all_star["events"] + regular}) == {"BOS", "NYK"}
 
 
+@pytest.mark.parametrize("status", ["STATUS_POSTPONED", "STATUS_CANCELED"])
+def test_a_postponed_or_cancelled_game_is_no_game_that_day(status):
+    # ESPN keeps the 2025-01-09 CHA @ LAL postponement on its day, state "post"
+    day = scoreboard(("CHA", "LAL"), ("BOS", "NY"))
+    day["events"][0]["status"] = {"type": {"name": status, "state": "post"}}
+    day["events"][1]["status"] = {"type": {"name": "STATUS_FINAL", "state": "post"}}
+    assert espn.parse_scoreboard(day) == {"BOS", "NYK"}
+
+
 @pytest.mark.parametrize(
     "broken",
     [
