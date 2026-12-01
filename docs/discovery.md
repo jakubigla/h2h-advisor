@@ -182,7 +182,7 @@ Current rank) is the same in every stat view. The source reads every players pag
   `data-ys-playerid`, team-position span, injury status span).
   This page's stat cells are per game averages and the makes/attempts columns hold
   decimals (`3.0/5.0`).
-- Projection views (`stat1=S_PSR` Remaining Games, `S_PS7` / `S_PS14` Next 7 / 14 Days;
+- Projection views (`stat1=S_PSR` Remaining Games, `S_PS7` Next 7 Days;
   fixtures `yahoo/projections_{ros,ros_taken,next7}_52201.html`): the same columns, but the
   cells are projected totals over the view (`1663`, `615/1,139`, thousands separated), `GP*`
   is the projected games (fractional, `58.4`) and `MPG` is `-`. The selected view is the

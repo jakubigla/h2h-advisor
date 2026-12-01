@@ -11,8 +11,8 @@ PAGE_SIZE = 25
 # only, and every player on a fantasy team's roster (taken).
 STATUSES = frozenset({"A", "FA", "W", "T"})
 # Stat views (`stat1=`) the players page is read in: Yahoo's projected totals over the
-# remaining games, the next 7 days and the next 14 days. No param is Yahoo's default view.
-STAT_VIEWS = frozenset({"S_PSR", "S_PS7", "S_PS14"})
+# remaining games and over the next 7 days. No param is Yahoo's default view.
+STAT_VIEWS = frozenset({"S_PSR", "S_PS7"})
 
 
 def _positive_int(value: int, what: str) -> int:
