@@ -1472,12 +1472,14 @@ class Advisor:
         proj_minutes: dict[str, float],
         refresh: bool,
     ) -> dict[str, RecentMinutes]:
-        """Players among my weakest by ROS value playing well above their projected minutes.
+        """Players among my weakest by ROS value playing well above their baseline minutes.
 
-        Basketball Monster's projection lags a role change: a player it rates a throwaway
-        can be playing 25 minutes a night. A player counts as a rotation player when his
-        last games average at least `rotation_mpg` and exceed BBM's projected minutes by
-        `rotation_gain_mpg` (projection unknown: minutes alone decide, the cautious way).
+        A rest-of-season projection lags a role change: a player it rates a throwaway can
+        be playing 25 minutes a night. A player counts as a rotation player when his last
+        games average at least `rotation_mpg` and exceed his baseline by
+        `rotation_gain_mpg`. The baseline is BBM's projected minutes (``proj_minutes``),
+        or in Yahoo mode, which projects no minutes, his season minutes per game from
+        the same ESPN game log. Baseline unknown: minutes alone decide, the cautious way.
         Only the few players that could be offered as a drop are looked up; results are
         cached per player. Fail-soft: an unreachable ESPN leaves the check out with a
         notice and never stops the brief.
@@ -1528,12 +1530,17 @@ class Advisor:
         if fetched_at:
             call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed))
         floor, gain = self._config.rotation_mpg, self._config.rotation_gain_mpg
+        baseline = (
+            {key: m.season_mpg for key, m in found.items() if m.season_mpg is not None}
+            if self._yahoo_mode()
+            else proj_minutes
+        )
         return {
             key: m
             for key, m in found.items()
             if m.games >= ROTATION_MIN_GAMES
             and m.mpg >= floor
-            and (key not in proj_minutes or m.mpg - proj_minutes[key] >= gain)
+            and (key not in baseline or m.mpg - baseline[key] >= gain)
         }
 
     def _minutes_of(self, player: Player) -> RecentMinutes | EspnError:
@@ -1827,6 +1834,7 @@ class Advisor:
                     + ", ".join(f"{p.name} ({', '.join(d.strftime('%a') for d in days)})" for p, days in sitting)
                 )
         if week.rotation:
+            yahoo = self._yahoo_mode()
             by_key = {e.player.key: e.player for e in ctx.my_roster}
             games = [d for d in analysis.days_left if d >= start]
             parts = []
@@ -1838,13 +1846,13 @@ class Advisor:
                     if player.nba_team in ctx.schedule.get(d, frozenset())
                     and d in (ctx.active_days or {}).get(key, set(games))
                 ]
-                projected = week.proj_minutes.get(key)
-                against = f" vs {projected:.0f} projected" if projected is not None else ""
+                baseline, label = (m.season_mpg, "this season") if yahoo else (week.proj_minutes.get(key), "projected")
+                against = f" vs {baseline:.0f} {label}" if baseline is not None else ""
                 plays = f", plays {', '.join(days)}" if days else ", no game left this week"
                 parts.append(f"{player.name} {m.mpg:.0f} mpg{against}{plays}")
             why = (
-                "playing rotation minutes, which Yahoo does not project"
-                if self._yahoo_mode()
+                "playing more minutes in their last games than over the season"
+                if yahoo
                 else "playing more than Basketball Monster projects"
             )
             facts.append(f"Kept off the drop list, {why} (ESPN, last games): " + "; ".join(parts))

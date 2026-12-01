@@ -1504,8 +1504,9 @@ def test_stale_cached_matchup_from_last_week_is_corrected_in_one_call(make):
 
 
 class FakeEspn:
-    def __init__(self, mpg=None, fail=False):
+    def __init__(self, mpg=None, fail=False, season=None):
         self.mpg, self.fail, self.calls = mpg, fail, 0
+        self.season = season  # season minutes per game (None: unknown)
 
     def athlete_id(self, name, team):
         self.calls += 1
@@ -1518,7 +1519,7 @@ class FakeEspn:
         if self.fail:
             raise EspnError("boom")
         mpg = self.mpg(athlete_id) if callable(self.mpg) else self.mpg
-        return RecentMinutes(5, mpg, [mpg] * 5, date(2026, 11, 24))
+        return RecentMinutes(5, mpg, [mpg] * 5, date(2026, 11, 24), self.season)
 
 
 def test_rotation_players_are_kept_off_the_drop_list(make):
@@ -2055,10 +2056,11 @@ def test_find_trades_counts_a_player_traded_to_me_since_on_my_team_alone(make, m
 class FakeScoreboard(FakeEspn):
     """ESPN with the scoreboard: SCHEDULE's teams per day; no athlete found unless mpg."""
 
-    def __init__(self, mpg=None, fail_days=()):
-        super().__init__(mpg)
+    def __init__(self, mpg=None, fail_days=(), season=None, schedule=None):
+        super().__init__(mpg, season=season)
         self.days: list[date] = []
         self.fail_days = set(fail_days)
+        self.schedule = SCHEDULE if schedule is None else schedule
 
     def athlete_id(self, name, team):
         return None if self.mpg is None else super().athlete_id(name, team)
@@ -2067,7 +2069,7 @@ class FakeScoreboard(FakeEspn):
         self.days.append(day)
         if day in self.fail_days:
             raise EspnError("scoreboard down")
-        return SCHEDULE.get(day, frozenset())
+        return self.schedule.get(day, frozenset())
 
 
 def no_bbm(calls: list):
@@ -2371,12 +2373,56 @@ def test_yahoo_mode_trade_texts_name_yahoo(make):
     assert "Hoops League: no free agents with Yahoo numbers" in " ".join(trades.notices)
 
 
-def test_yahoo_mode_rotation_fact_says_yahoo_projects_no_minutes(make):
-    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0))
+def test_yahoo_mode_rotation_fact_compares_recent_with_season_minutes(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0, season=18.0))
     league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     kept = next(f for f in league["facts"] if f.startswith("Kept off the drop list"))
-    assert kept.startswith("Kept off the drop list, playing rotation minutes, which Yahoo does not project (ESPN")
-    assert " vs " not in kept  # no projected minutes to compare with
+    assert kept.startswith(
+        "Kept off the drop list, playing more minutes in their last games than over the season (ESPN, last games): "
+    )
+    assert "28 mpg vs 18 this season" in kept
+
+
+def _yahoo_week(rig, lid=A):
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, lid, "rest_of_week", False)
+        fas = rig.advisor._week_free_agents(call, lid, week, False)
+        return week, fas
+
+
+@pytest.mark.parametrize(("recent", "season", "kept"), [(26.0, 25.0, False), (26.0, 18.0, True)])
+def test_yahoo_mode_rotation_player_is_one_playing_well_above_his_season_minutes(make, recent, season, kept):
+    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=recent, season=season))
+    week, _ = _yahoo_week(rig)
+    weakest = {e.player.key for e in week.ctx.my_roster if e.slot not in ("IL", "IL+")}
+    assert (set(week.rotation) == weakest) is kept
+    assert bool(week.rotation) is kept
+
+
+def test_yahoo_mode_drop_pool_stands_when_the_weakest_play_steady_minutes(make):
+    # every weakest player plays 28 mpg, as he has all season: no role change
+    steady = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0, season=27.0))
+    without = yahoo_rig(make, espn=FakeScoreboard())  # no minutes known: nobody kept
+    jumped = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0, season=18.0))
+    pools = {}
+    for name, rig in (("steady", steady), ("without", without), ("jumped", jumped)):
+        week, fas = _yahoo_week(rig)
+        pools[name] = {e.player.key for e in rig.advisor._pool(A, week, fas, positional=False)}
+    assert pools["steady"] == pools["without"] and len(pools["steady"]) > 1
+    assert len(pools["jumped"]) < len(pools["steady"])  # a real role change keeps players off it
+
+
+def test_yahoo_mode_minutes_cached_without_the_season_mean_decide_alone(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0))  # season unknown
+    week, _ = _yahoo_week(rig)
+    assert week.rotation  # the cautious way: kept on recent minutes alone
+
+
+def test_bbm_mode_rotation_ignores_the_season_minutes(make):
+    rig = make(espn=FakeEspn(mpg=28.0, season=27.0))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert week.rotation  # no BBM projected minutes: recent minutes alone, as before
 
 
 def test_yahoo_mode_values_are_scored_in_the_leagues_categories_only(make):
