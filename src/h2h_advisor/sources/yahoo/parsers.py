@@ -20,6 +20,7 @@ from h2h_advisor.models import (
     LeagueSettings,
     Matchup,
     Player,
+    ProjectedRow,
     RosteredPlayer,
     RosterEntry,
     StatLine,
@@ -654,7 +655,7 @@ def _rostered(row: LexborNode, page: str) -> RosteredPlayer:
 _PROJECTED_COLUMNS = ("GP", *_TOTAL_COLUMNS)
 
 
-def parse_projections(html: str, view: str) -> list[tuple[Player, YahooProjection | None]]:
+def parse_projections(html: str, view: str) -> list[ProjectedRow]:
     """Every row of a players page in a projection stat view (``view``, one of
     ``urls.STAT_VIEWS``), in page order: the player and his projection, or None when
     ``GP*`` is 0 or ``-``. The cells are totals over ``GP*`` games; the per-game line
@@ -687,16 +688,16 @@ def parse_projections(html: str, view: str) -> list[tuple[Player, YahooProjectio
     return rows
 
 
-def _projected_row(row: LexborNode, columns: dict[str, int], page: str) -> tuple[Player, YahooProjection | None]:
+def _projected_row(row: LexborNode, columns: dict[str, int], page: str) -> ProjectedRow:
     player = _parse_player(_need(row.css_first("td.player"), page, "player cell"), page)
     cells = [_norm(td.text()).replace(",", "") for td in row.css("td")]
     if len(cells) <= max(columns.values()):
         raise ParseError(page, f"{player.name}: row has fewer cells than the header")
     games = _total(cells[columns["GP"]], page, "GP*")
     if games <= 0:
-        return player, None
+        return ProjectedRow(player, None)
     totals = _team_row_totals(cells, columns, page)
-    return player, YahooProjection(games=games, per_game=totals.scale(1 / games))
+    return ProjectedRow(player, YahooProjection(games=games, per_game=totals.scale(1 / games)))
 
 
 def has_next_page(html: str) -> bool:

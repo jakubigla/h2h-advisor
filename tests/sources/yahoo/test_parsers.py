@@ -450,7 +450,7 @@ _FIRST_GP = "<div>58.4</div>"
 
 def test_projected_per_game_line_is_each_total_over_the_projected_games():
     rows = parsers.parse_projections(load("projections_ros_taken_52201.html"), "S_PSR")
-    player, projection = rows[0]
+    player, projection = rows[0].player, rows[0].projection
     assert player.key == "victor wembanyama|SAS"
     # By hand from the fixture's row: GP* 58.4, 615/1,139 FGM/A, 318/407 FTM/A,
     # 113 3PTM, 1663 PTS, 694 REB, 186 AST, 71 ST, 215 BLK, 127 TO.
@@ -472,9 +472,9 @@ def test_projected_per_game_line_is_each_total_over_the_projected_games():
 def test_parse_projections_reads_every_row_of_each_view(name, view, games, pts):
     html = load(name)
     rows = parsers.parse_projections(html, view)
-    assert [p for p, _ in rows] == [fa.player for fa in parsers.parse_free_agents(html, TODAY)]
-    assert all(projection is not None for _, projection in rows)
-    first = rows[0][1]
+    assert [r.player for r in rows] == [fa.player for fa in parsers.parse_free_agents(html, TODAY)]
+    assert all(r.projection is not None for r in rows)
+    first = rows[0].projection
     assert first is not None
     assert first.games == games
     assert first.per_game.pts == pytest.approx(pts / games)
@@ -502,9 +502,9 @@ def test_parse_projections_takes_only_a_projection_view():
 def test_a_row_with_no_projected_games_has_no_projection(gp):
     html = load("projections_ros_taken_52201.html").replace(_FIRST_GP, f"<div>{gp}</div>", 1)
     rows = parsers.parse_projections(html, "S_PSR")
-    assert rows[0][0].key == "victor wembanyama|SAS"
-    assert rows[0][1] is None
-    assert rows[1][1] is not None
+    assert rows[0].player.key == "victor wembanyama|SAS"
+    assert rows[0].projection is None
+    assert rows[1].projection is not None
 
 
 def test_parse_projections_needs_the_selected_view_the_games_column_full_rows_and_a_row():

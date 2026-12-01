@@ -86,6 +86,23 @@ class YahooProjection:
 
 
 @dataclass(frozen=True)
+class ProjectedRow:
+    """A row of a players page in a projection view: the player and his projection,
+    None when Yahoo projects him no games."""
+
+    player: Player
+    projection: YahooProjection | None
+
+
+@dataclass(frozen=True)
+class PlayerValue:
+    """A player's value over a pool of projections and his category values (z-scores)."""
+
+    value: float
+    cat_values: dict[Category, float]
+
+
+@dataclass(frozen=True)
 class RosteredPlayer:
     """A player on a fantasy team's roster, with the team that holds him."""
 

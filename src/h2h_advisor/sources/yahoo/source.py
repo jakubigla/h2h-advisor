@@ -31,7 +31,7 @@ STAT_VIEW = "S_PSR"
 
 def _projections(html: str) -> dict[str | None, YahooProjection | None]:
     """Each row's projection by Yahoo player id."""
-    return {player.yahoo_id: projection for player, projection in parsers.parse_projections(html, STAT_VIEW)}
+    return {row.player.yahoo_id: row.projection for row in parsers.parse_projections(html, STAT_VIEW)}
 
 
 class YahooSource:

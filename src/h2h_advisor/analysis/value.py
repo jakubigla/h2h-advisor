@@ -6,16 +6,14 @@ import statistics
 from collections.abc import Mapping, Sequence
 
 from h2h_advisor.analysis.categories import category_value
-from h2h_advisor.models import Category, StatLine
+from h2h_advisor.models import Category, PlayerValue, StatLine
 
 # Percentage categories: the made and attempted fields they come from.
 _SHOTS = {Category.FG_PCT: ("fgm", "fga"), Category.FT_PCT: ("ftm", "fta")}
 
 
-def z_values(
-    pool: Mapping[str, StatLine], categories: Sequence[Category]
-) -> dict[str, tuple[float, dict[Category, float]]]:
-    """Each player's value and category values (player key -> (value, {category: z})).
+def z_values(pool: Mapping[str, StatLine], categories: Sequence[Category]) -> dict[str, PlayerValue]:
+    """Each player's value and category values, by player key.
 
     A category value is the player's z-score in that category over ``pool`` (population
     standard deviation; 0 for everyone when the pool does not vary). FG% and FT% score
@@ -27,7 +25,9 @@ def z_values(
     for category in categories:
         for key, z in _z_scores(_raw(pool, category)).items():
             cat_values[key][category] = z
-    return {key: (statistics.fmean(cats.values()) if cats else 0.0, cats) for key, cats in cat_values.items()}
+    return {
+        key: PlayerValue(statistics.fmean(cats.values()) if cats else 0.0, cats) for key, cats in cat_values.items()
+    }
 
 
 def _raw(pool: Mapping[str, StatLine], category: Category) -> dict[str, float]:

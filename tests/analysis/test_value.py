@@ -3,7 +3,7 @@ import math
 import pytest
 
 from h2h_advisor.analysis.value import z_values
-from h2h_advisor.models import Category, StatLine
+from h2h_advisor.models import Category, PlayerValue, StatLine
 
 
 def test_three_player_two_category_pool_matches_a_hand_calculation():
@@ -24,15 +24,18 @@ def test_three_player_two_category_pool_matches_a_hand_calculation():
 
     assert fg["a"] == pytest.approx(0.46291, abs=1e-5)  # c's 10/20 beats a's 5/10 on volume
     for key in pool:
-        value, cats = values[key]
-        assert cats == {Category.FG_PCT: pytest.approx(fg[key]), Category.TO: pytest.approx(to[key])}
+        assert values[key].cat_values == {
+            Category.FG_PCT: pytest.approx(fg[key]),
+            Category.TO: pytest.approx(to[key]),
+        }
         # The value is the mean over the two categories (BBM's Value scale).
-        assert value == pytest.approx((fg[key] + to[key]) / 2)
-    assert values["a"][0] == pytest.approx((0.46291 + 1.22474) / 2, abs=1e-5)
+        assert values[key].value == pytest.approx((fg[key] + to[key]) / 2)
+    assert values["a"].value == pytest.approx((0.46291 + 1.22474) / 2, abs=1e-5)
 
 
 def test_no_categories_score_a_value_of_zero():
-    assert z_values({"a": StatLine(pts=10), "b": StatLine(pts=20)}, ()) == {"a": (0.0, {}), "b": (0.0, {})}
+    pool = {"a": StatLine(pts=10), "b": StatLine(pts=20)}
+    assert z_values(pool, ()) == {"a": PlayerValue(0.0, {}), "b": PlayerValue(0.0, {})}
 
 
 @pytest.mark.parametrize(
@@ -49,26 +52,27 @@ def test_no_categories_score_a_value_of_zero():
 def test_each_counting_category_scores_its_own_stat_higher_is_better(category, field):
     pool = {"high": StatLine(**{field: 3.0}), "low": StatLine(**{field: 1.0})}
     values = z_values(pool, (category,))
-    assert values["high"] == (pytest.approx(1.0), {category: pytest.approx(1.0)})
-    assert values["low"] == (pytest.approx(-1.0), {category: pytest.approx(-1.0)})
+    assert values["high"] == PlayerValue(pytest.approx(1.0), {category: pytest.approx(1.0)})
+    assert values["low"] == PlayerValue(pytest.approx(-1.0), {category: pytest.approx(-1.0)})
 
 
 def test_free_throw_percentage_comes_from_free_throws_made_over_attempted():
     pool = {"good": StatLine(ftm=9, fta=10, fgm=1, fga=10), "bad": StatLine(ftm=5, fta=10, fgm=9, fga=10)}
     values = z_values(pool, (Category.FT_PCT,))
-    assert values["good"][1] == {Category.FT_PCT: pytest.approx(1.0)}
-    assert values["bad"][1] == {Category.FT_PCT: pytest.approx(-1.0)}
+    assert values["good"].cat_values == {Category.FT_PCT: pytest.approx(1.0)}
+    assert values["bad"].cat_values == {Category.FT_PCT: pytest.approx(-1.0)}
 
 
 def test_only_the_leagues_categories_are_scored():
     pool = {"a": StatLine(pts=10, reb=1), "b": StatLine(pts=20, reb=9)}
-    assert set(z_values(pool, (Category.PTS,))["a"][1]) == {Category.PTS}
+    assert set(z_values(pool, (Category.PTS,))["a"].cat_values) == {Category.PTS}
 
 
 def test_a_pool_that_does_not_vary_scores_zero_even_with_no_attempts():
     pool = {"a": StatLine(pts=10), "b": StatLine(pts=10)}
     values = z_values(pool, (Category.PTS, Category.FG_PCT, Category.FT_PCT))
-    assert values == {key: (0.0, {Category.PTS: 0.0, Category.FG_PCT: 0.0, Category.FT_PCT: 0.0}) for key in ("a", "b")}
+    zero = PlayerValue(0.0, {Category.PTS: 0.0, Category.FG_PCT: 0.0, Category.FT_PCT: 0.0})
+    assert values == {"a": zero, "b": zero}
 
 
 def test_an_empty_pool_has_no_values():
