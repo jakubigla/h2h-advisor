@@ -154,6 +154,7 @@ class World:
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
     yahoo_status: dict[str, str] = field(default_factory=dict)  # name -> Yahoo injury status (O, Q)
     my_slots: list[str] = field(default_factory=lambda: list(MY_SLOTS))  # slot of each of MINE
+    stale_taken: tuple[str, ...] = ()  # names Yahoo's cached taken list still misses (added since)
     week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
     raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
     attempts: list[str] = field(default_factory=list)  # every fetch, even failed ones
@@ -255,7 +256,12 @@ class FakeYahoo:
     def taken(self, league):
         self._load("taken", league, f"y/players/{league}?status=T")
         teams = [("9", "My Team", MINE), ("4", "Rivals", OPP), ("5", "Third Team", self.w.yahoo_taken)]
-        return [RosteredPlayer(self.w.yahoo_player(p), tid, name) for tid, name, ps in teams for p in ps]
+        return [
+            RosteredPlayer(self.w.yahoo_player(p), tid, name)
+            for tid, name, ps in teams
+            for p in ps
+            if p.name not in self.w.stale_taken
+        ]
 
 
 class FakeBbm:
@@ -1944,3 +1950,75 @@ def test_find_trades_never_decodes_entries_cached_in_the_old_shapes(make):
     (p,) = rig.advisor.find_trades(A).data["proposals"]
     assert p.get.tags  # the fresh ROS page, not the cached empty one
     assert rig.advisor.free_agents(A).data is not None  # the taken list decodes too
+
+
+def test_a_player_on_a_roster_is_never_a_free_agent_however_stale_the_taken_list(make):
+    # Yahoo's cached list of rostered players predates an add (mine) and a pickup (theirs):
+    # the fresher roster pages win, so neither is offered as an add, and a notice says why
+    stale = (SPARE.name, OPP[1].name)
+    env = make(World(stale_taken=stale)).advisor.rank_streamers(A, "rest_of_week", max_results=50)
+    adds = {o.add.name for o in env.data["options"]}
+    assert adds and not adds & set(stale)
+    (notice,) = [n for n in env.notices if "cached free agent(s) now on a roster" in n]
+    assert f"2 cached free agent(s) now on a roster left out ({OPP[1].name}, {SPARE.name})" in notice
+    plan = make(World(stale_taken=stale)).advisor.plan_adds(A).data["plan"]
+    assert not {m.add.name for m in plan.moves} & set(stale)
+    brief = make(World(stale_taken=stale)).advisor.daily_brief([A])
+    assert any("cached free agent(s) now on a roster" in n for n in brief.notices)
+    ups = make(World(stale_taken=stale)).advisor.long_term_upgrades(A).data
+    assert not {u.add.name for u in ups} & set(stale)
+    # an up-to-date list: no notice
+    fresh = make().advisor.rank_streamers(A, "rest_of_week")
+    assert not [n for n in fresh.notices if "now on a roster" in n]
+    # no list at all (Yahoo and BBM both fail): nothing to leave out, no streamers
+    lost = {
+        ("league_view", "1002"): ParseError("league", "no table"),
+        ("free_agents", B): ParseError("players", "no table"),
+    }
+    none = make(World(errors=lost | no_taken(B)))
+    assert none.advisor.rank_streamers(B, "rest_of_week").data is None
+
+
+def test_a_stale_free_agent_is_matched_to_the_roster_by_a_short_yahoo_name_too(make):
+    # Yahoo shortens my player's name; the free agent from BBM carries BBM's key
+    world = World(stale_taken=(MID.name,), yahoo_names={MID.name: "N. Alexander-Walker"})
+    env = make(world).advisor.rank_streamers(A, "rest_of_week", max_results=50)
+    assert MID.name not in {o.add.name for o in env.data["options"]}
+    assert any(f"now on a roster left out ({MID.name})" in n for n in env.notices)
+
+
+def test_the_player_the_il_plan_drops_is_still_on_the_roster_not_a_free_agent(make):
+    # BIG returns from IL and the IL plan drops my weakest (WING), whom the stale list misses
+    world = World(my_slots=["G", "F", "IL", "Util", "BN"], stale_taken=(WING.name,))
+    env = make(world).advisor.rank_streamers(A, "rest_of_week", max_results=50)
+    assert WING.name not in {o.add.name for o in env.data["options"]}
+    assert any(f"now on a roster left out ({WING.name})" in n for n in env.notices)
+    assert WING.name not in {m.add.name for m in make(world).advisor.plan_adds(A).data["plan"].moves}
+    assert WING.name not in {u.add.name for u in make(world).advisor.long_term_upgrades(A).data}
+
+
+def test_find_trades_takes_my_team_from_my_roster_page_not_the_stale_list(make):
+    # an add made since the cached list: mine to trade, not a free agent setting replacement
+    fresh = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS).advisor.find_trades(A).data
+    rig = make(World(ros_edit=TRADE_EDIT, stale_taken=(MID.name,)), config=PUNT_PTS)
+    stale = rig.advisor.find_trades(A).data
+    assert stale["replacement"] == fresh["replacement"]
+    assert stale["proposals"] == fresh["proposals"]
+    assert len(rig.advisor.find_trades(A, give="alexander").data["proposals"]) == 1
+
+
+def test_find_trades_counts_a_player_traded_to_me_since_on_my_team_alone(make, monkeypatch):
+    # the cached list still has him on his old team; my roster page has him
+    from h2h_advisor import service as service_module
+
+    seen: list[tuple[str, str]] = []
+    real = service_module.find_trades_ctx
+
+    def spy(players, *args, **kwargs):
+        seen.extend((p.player.name, p.team_id) for p in players)
+        return real(players, *args, **kwargs)
+
+    monkeypatch.setattr(service_module, "find_trades_ctx", spy)
+    make(World(ros_edit=TRADE_EDIT, yahoo_taken=[MID]), config=PUNT_PTS).advisor.find_trades(A)
+    mine = {t for name, t in seen if name == STAR.name}
+    assert [t for name, t in seen if name == MID.name] == list(mine)

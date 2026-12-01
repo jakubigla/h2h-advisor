@@ -259,6 +259,7 @@ class _Week:
     proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game
     parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
     il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
+    on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
 
 
 class Advisor:
@@ -500,7 +501,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, horizon, refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
@@ -512,7 +513,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             plan = plan_adds_ctx(
@@ -551,7 +552,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week, season_only=True)  # season-long: no week build
@@ -974,6 +975,25 @@ class Advisor:
             merged.setdefault(w.player.key, w)
         return list(merged.values())
 
+    def _week_free_agents(self, call: _Call, lid: str, week: _Week, refresh: bool) -> list[FreeAgent] | None:
+        """The free agents, less anyone on my or the opponent's roster page: the pages are
+        fresher than the cached list of who is taken (an add made since is no free agent,
+        nor a stream to add again)."""
+        fas = self._free_agents(call, lid, week.settings, refresh)
+        if fas is None:
+            return None
+        # the pages as loaded, not week.ctx: the IL plan has taken out who it drops, and
+        # he is still on the roster. BBM-keyed free agents match short Yahoo names too.
+        keys = {p.key for p in week.on_rosters}
+        rostered = keys | set(reconcile_keys(keys, (f.player.key for f in fas)).values())
+        stale = [f.player.name for f in fas if f.player.key in rostered]
+        if stale:
+            call.notice(
+                f"{week.settings.name}: {len(stale)} cached free agent(s) now on a roster left out "
+                f"({', '.join(sorted(stale))}); refresh=true reloads the list"
+            )
+        return [f for f in fas if f.player.key not in rostered]
+
     def _not_taken(self, rows: list[BbmRow], taken: list[Player]) -> list[BbmRow]:
         """BBM rows of players on no Yahoo roster.
 
@@ -1274,6 +1294,7 @@ class Advisor:
             proj_minutes,
             parks,
             il_open,
+            tuple(e.player for e in (*mine, *opp)),
         )
 
     def _rotation(
@@ -1498,7 +1519,13 @@ class Advisor:
         ros = self._ros(call, refresh)
         if settings is None or matchup is None or mine is None or rostered is None or ros is None:
             return None
-        # The taken list holds every rostered player, mine included.
+        # The taken list holds every rostered player; my team comes from my roster page,
+        # which is fresher (an add made since is mine, not a free agent; a player traded
+        # to me since is mine alone, not his old team's too).
+        on_mine = {e.player.key for e in mine}
+        rostered = [r for r in rostered if r.team_id != ref.team_id and r.player.key not in on_mine] + [
+            RosteredPlayer(e.player, ref.team_id, ref.team_name) for e in mine
+        ]
         to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
         rows = _rows_by_key(ros.rows, to_yahoo)
         build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo), season_only=True)
@@ -1581,7 +1608,7 @@ class Advisor:
             "analysis": _analysis_data(analysis, build),
             "facts": self._facts(call, lid, week, analysis),
         }
-        fas = self._free_agents(call, lid, week.settings, refresh)
+        fas = self._week_free_agents(call, lid, week, refresh)
         if fas is not None:
             options, reason = self._streamers(lid, week, fas, horizon, build, BRIEF_STREAMERS)
             upgrades = self._upgrades(lid, week, fas, self._build_for(call, lid, week, season_only=True), 5)
