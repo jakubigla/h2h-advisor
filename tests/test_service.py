@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
+from h2h_advisor.analysis.streamers import IlMove
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import BrowserBusy, FetchFailed, NeedsLogin, PageResult
 from h2h_advisor.cache import Cache
@@ -150,6 +152,7 @@ class World:
     proj_minutes: dict[str, float] = field(default_factory=dict)  # name -> BBM projected m/g
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
     yahoo_status: dict[str, str] = field(default_factory=dict)  # name -> Yahoo injury status (O, Q)
+    my_slots: list[str] = field(default_factory=lambda: list(MY_SLOTS))  # slot of each of MINE
     week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
     raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
     attempts: list[str] = field(default_factory=list)  # every fetch, even failed ones
@@ -233,7 +236,7 @@ class FakeYahoo:
     def roster(self, league, team_id):
         self._load("roster", league, f"y/team/{league}/{team_id}")
         if str(team_id) == "9":
-            return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(MINE, MY_SLOTS, strict=True)]
+            return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(MINE, self.w.my_slots, strict=True)]
         return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, ["G", "F", "C", "Util"], strict=True)]
 
     def free_agents(self, league, limit=50, position=None):
@@ -1225,6 +1228,111 @@ def test_yahoo_out_player_never_counts_the_locked_day_before_the_effective_start
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
     assert week.ctx.active_days[BIG.key] == {date(2026, 11, 26), date(2026, 11, 28)}
+
+
+def _il_facts(rig):
+    facts = rig.advisor.daily_brief([A]).data["leagues"][A]["facts"]
+    return [f for f in facts if "IL" in f]
+
+
+def _spare_out() -> World:
+    """Big Center in IL; Spare Guard out today, and BBM has him out all week."""
+    days = (date(2026, 11, 25), date(2026, 11, 27), date(2026, 11, 29))
+    return World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={SPARE.name: "O"},
+        day_games={(SPARE.name, d): 0.0 for d in days},
+    )
+
+
+def test_il_return_parks_a_teammate_out_today_instead_of_a_drop(make):
+    # Big Center comes back from IL; Spare Guard is out: he takes the IL slot
+    rig = make(_spare_out())
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.activated.name, m.released.name, m.parked) for m in week.il_moves] == [(BIG.name, SPARE.name, True)]
+    assert WING.key in {e.player.key for e in week.ctx.my_roster}  # nobody dropped
+    assert week.parks == [] and week.parks_left == 0  # the freed slot holds Spare Guard
+    (fact,) = _il_facts(make(_spare_out()))
+    assert f"Assumes {BIG.name} (healthy) is moved out of IL and {SPARE.name} (O) moved to IL" in fact
+    assert "no drop" in fact
+
+
+def test_il_return_drops_when_a_park_costs_more_or_nobody_is_il_eligible(make):
+    # nobody IL-eligible: a drop
+    rig = make(World(my_slots=["G", "F", "IL", "Util", "BN"]))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.released.name, m.parked) for m in week.il_moves] == [(WING.name, False)]
+    (fact,) = _il_facts(make(World(my_slots=["G", "F", "IL", "Util", "BN"])))
+    assert "dropped (weakest ROS)" in fact
+    # Spare Guard is O, but BBM has him playing: parking him costs games, the bench drop none
+    rig = make(World(my_slots=["G", "F", "IL", "Util", "BN"], yahoo_status={SPARE.name: "O"}))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.released.name, m.parked) for m in week.il_moves] == [(WING.name, False)]
+
+
+def test_a_player_back_from_il_is_never_offered_a_park(make):
+    # Big Center (O) returns on BBM's days and Bench Wing is dropped: the freed IL slot is
+    # open for Spare Guard (O), never for Big Center himself
+    world = World(my_slots=["G", "F", "IL", "Util", "BN"], yahoo_status={BIG.name: "O", SPARE.name: "O"})
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.activated.name, m.parked) for m in week.il_moves] == [(BIG.name, False)]
+    assert [e.player.name for e in week.parks] == [SPARE.name] and week.parks_left == 1
+    facts = _il_facts(make(World(my_slots=world.my_slots, yahoo_status=world.yahoo_status)))
+    assert f"Open IL slot: {SPARE.name} (O) IL-eligible today - move him there" in facts[-1]
+
+
+def test_two_players_il_eligible_read_one_of_them(make):
+    world = World(yahoo_status={SPARE.name: "O", WING.name: "O"})
+    facts = _il_facts(make(world))
+    assert f"Open IL slot: {WING.name} (O), {SPARE.name} (O) IL-eligible today - move one of them there" in facts[-1]
+
+
+def test_an_open_il_slot_offers_a_park_to_the_plan_and_the_brief(make):
+    # nobody in IL (one IL slot): Spare Guard, out today, can be moved there for an add
+    rig = make(World(yahoo_status={SPARE.name: "O"}))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [e.player.name for e in week.parks] == [SPARE.name] and week.parks_left == 1
+    (fact,) = _il_facts(make(World(yahoo_status={SPARE.name: "O"})))
+    assert fact.startswith(f"Open IL slot: {SPARE.name} (O) IL-eligible today")
+    plan = make(World(yahoo_status={SPARE.name: "O"})).advisor.plan_adds(A).data["plan"]
+    assert [m.drop.name for m in plan.moves if m.park] == [SPARE.name]
+    # a league that does not take O in IL: no park
+    world = World(yahoo_status={SPARE.name: "O"})
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("INJ",))
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        assert rig.advisor._week(call, A, "rest_of_week", False).parks == []
+
+
+def test_a_skipped_il_return_names_the_park_or_the_drop_it_would_take(make):
+    rig = make(_spare_out())
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+        skipped = [
+            IlMove(BIG.player(), replace(SPARE.player(), status="O"), parked=True),
+            IlMove(BIG.player(), WING.player()),
+        ]
+        week = replace(week, il_moves=[], il_skipped=skipped)
+        facts = rig.advisor._facts(call, A, week, analyze_week_ctx(week.ctx))
+    kept = [f for f in facts if "could leave IL" in f]
+    tail = "costs more this week than he adds: kept in IL, not counted"
+    assert kept == [
+        f"{BIG.name} (healthy) could leave IL, but moving {SPARE.name} (O) to IL {tail}",
+        f"{BIG.name} (healthy) could leave IL, but dropping {WING.name} {tail}",
+    ]
+
+
+def test_unknown_il_statuses_are_a_notice(make):
+    world = World()
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("O",), il_unknown=("Tired",))
+    env = make(world).advisor.analyze_week(A)
+    assert any("IL-eligible statuses not understood: Tired" in n for n in env.notices)
 
 
 def test_player_idle_on_every_loaded_day_keeps_the_locked_days_before_effective_start(

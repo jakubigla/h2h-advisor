@@ -49,6 +49,11 @@
   throwaway just because BBM's overall value is low.
 - `ros_cost_flag: true`: the drop is above replacement level - the stream costs long-term value.
   On a player the user noted `drop_first` it is still set: say the cost once, it is their call.
+- `park: true` (streamers and `plan_adds(` moves): nobody is dropped. `drop` is IL-eligible
+  today (the league's IL-eligible statuses) and an IL slot is open, so the move is "move
+  <drop> to IL, add <add>"; his games from then on count for nothing, and it costs no
+  long-term value (`ros_cost_flag` stays false). The brief's facts say "Open IL slot: ..."
+  when one applies, and an IL return shows "<player> (O) moved to IL in his place: no drop".
 - `follow_up`: a second stream later in the week with one more add; part of the same option.
 - `reason` instead of options: "no adds left this week", "drop pool is empty" (everyone droppable is
   protected or too valuable: a `drop_first` note opens it), "no eligible free agent", "no move

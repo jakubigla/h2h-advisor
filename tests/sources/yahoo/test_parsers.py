@@ -90,6 +90,33 @@ def test_parse_settings_details():
     assert "FAB" not in snake.waiver_type
 
 
+@pytest.mark.parametrize(
+    ("league_id", "statuses", "direct"),
+    [
+        ("51347", ("INJ", "O", "OFS"), True),
+        ("211727", ("INJ", "O", "OFS"), True),
+        ("259619", ("INJ", "O", "OFS"), True),
+        ("57243", ("INJ", "O", "OFS", "Q", "D"), False),
+        ("59422", ("INJ", "O", "OFS", "Q", "D"), False),
+    ],
+)
+def test_parse_settings_reads_the_il_rules(league_id, statuses, direct):
+    s = parsers.parse_settings(load(f"settings_{league_id}.html"), league_id, WEEK6)
+    assert (s.il_statuses, s.il_unknown, s.il_direct_add) == (statuses, (), direct)
+
+
+def test_parse_settings_il_rules_missing_or_unknown():
+    original = load("settings_57243.html")
+    unknown = parsers.parse_settings(original.replace("Doubtful", "Tired"), "57243", WEEK6)
+    assert unknown.il_statuses == ("INJ", "O", "OFS", "Q")
+    assert unknown.il_unknown == ("Tired",)
+    without = original.replace("IL-eligible statuses:", "Something else:").replace(
+        "Allow injured players from waivers", "Something more"
+    )
+    s = parsers.parse_settings(without, "57243", WEEK6)
+    assert (s.il_statuses, s.il_unknown, s.il_direct_add) == (None, (), None)
+
+
 def test_parse_settings_rejects_other_scoring_type():
     html = load("settings_51347.html").replace("Head-to-Head - One Win", "Season Points")
     with pytest.raises(ParseError, match="Scoring Type"):
