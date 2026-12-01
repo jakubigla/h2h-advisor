@@ -230,12 +230,13 @@ def activate_il(
     never_drop: set[str] = frozenset(),
     keep: frozenset[str] = frozenset(),
 ) -> tuple[WeekContext, list[tuple[Player, Player]]]:
-    """Plan for every IL-slot player who is not ruled out (Q, P, no status): he comes back.
+    """Plan for every IL-slot player with a game left this week: he comes back.
 
-    A player who is merely questionable sits in the IL slot only until he is moved
-    out, so counting him as absent understates the roster. The move happens on his
-    first day with a game this week (BBM's day projections hold the injury
-    timeline); a player with no such day stays in IL. The weakest droppable player
+    A player sits in the IL slot only until he is moved out, so counting him as
+    absent understates the roster. The move happens on his first day with a game
+    this week (BBM's day projections hold the injury timeline); a player with no
+    such day stays in IL. A ruled-out player (O, INJ) comes back only on days BBM's
+    day projections give him; without them his status keeps him in IL. The weakest droppable player
     (lowest ROS value, fewest games lost on a tie; `never_drop` names are
     protected) is released from that day on and plays until then. Returns the new
     context and the (activated, dropped) pairs, so the assumption can be shown.
@@ -254,7 +255,9 @@ def activate_il(
     plan: list[tuple[Player, Player]] = []
     for entry in list(roster):
         player = entry.player
-        if entry.slot not in INACTIVE_SLOTS or player.status in OUT_STATUSES or player.key not in ctx.per_game:
+        if entry.slot not in INACTIVE_SLOTS or player.key not in ctx.per_game:
+            continue
+        if player.status in OUT_STATUSES and player.key not in active_days:
             continue
         back = [d for d in days if d >= start and plays(player.key, player.nba_team, d)]
         if not back:
@@ -274,13 +277,15 @@ def activate_il(
             continue
 
         # Of the weakest few by ROS, the one the lineup misses least: a player who
-        # would not start anyway costs nothing this week.
+        # would not start anyway costs nothing this week. The opponent drops the one
+        # best for them, which is the worst for me.
         trials = []
         for candidate in candidates:
             new_roster, new_days = _after_return(roster, active_days, days, entry, candidate, release)
             trial = replace(current, **{roster_field: new_roster, "active_days": new_days})
             trials.append((analyze_week(trial).matchup_win_prob, candidate, new_roster, new_days))
-        _, drop, roster, active_days = max(trials, key=lambda t: t[0])  # the weakest wins a tie
+        best = max if side == "mine" else min
+        _, drop, roster, active_days = best(trials, key=lambda t: t[0])  # the weakest wins a tie
         current = replace(current, **{roster_field: roster, "active_days": active_days})
         plan.append((player, drop.player))
     return current, plan

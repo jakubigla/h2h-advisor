@@ -149,6 +149,7 @@ class World:
     ros_games: dict[str, float] = field(default_factory=dict)  # name -> ROS g
     proj_minutes: dict[str, float] = field(default_factory=dict)  # name -> BBM projected m/g
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
+    yahoo_status: dict[str, str] = field(default_factory=dict)  # name -> Yahoo injury status (O, Q)
     week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
     raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
     attempts: list[str] = field(default_factory=list)  # every fetch, even failed ones
@@ -179,7 +180,7 @@ class World:
 
     def yahoo_player(self, p: P) -> Player:
         name = self.yahoo_names.get(p.name, p.name)
-        return Player(player_key(name, p.team), name, p.team, p.positions)
+        return Player(player_key(name, p.team), name, p.team, p.positions, self.yahoo_status.get(p.name))
 
 
 class FakeSession:
@@ -1192,6 +1193,28 @@ def test_today_horizon_keeps_schedule_days_for_a_player_resting_today(make):
     with full.advisor._calling() as call:
         whole = full.advisor._week(call, A, "rest_of_week", False)
     assert whole.ctx.active_days[BIG.key] == {date(2026, 11, 26), date(2026, 11, 28)}
+
+
+def test_yahoo_out_player_plays_the_days_bbm_projects_him_back(make):
+    # Yahoo's O covers his next game; BBM's day pages have him back on the 26th and 28th
+    world = World(yahoo_status={BIG.name: "O"}, day_games={(BIG.name, date(2026, 11, 25)): 0.0})
+    out = make(world).advisor.analyze_week(A).data["analysis"]
+    healthy = make().advisor.analyze_week(A).data["analysis"]
+    assert healthy.my_proj.pts - out.my_proj.pts == pytest.approx(BIG.pts)
+
+
+def test_yahoo_out_player_counts_only_loaded_days_bbm_lists_him_playing(make):
+    # horizon "today": only today's rows are loaded. Not playing today, nothing says he
+    # is back on the later days the schedule alone would give a healthy player.
+    world = World(yahoo_status={BIG.name: "O"}, day_games={(BIG.name, date(2026, 11, 25)): 0.0})
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "today", False)
+    assert week.ctx.active_days[BIG.key] == set()
+    rig = make(World(yahoo_status={BIG.name: "O"}))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "today", False)
+    assert week.ctx.active_days[BIG.key] == {date(2026, 11, 25)}
 
 
 def test_player_idle_on_every_loaded_day_keeps_the_locked_days_before_effective_start(

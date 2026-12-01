@@ -913,6 +913,28 @@ def test_out_il_player_stays_out():
     assert plan == [] and {e.player.key: e.slot for e in ctx.my_roster}["B"] == "IL"
 
 
+def test_out_il_player_comes_back_on_the_days_bbm_projects_him():
+    ctx = replace(_il_ctx("O"), active_days={"B": {day(2), day(3), day(4)}})
+    out, plan = activate_il(ctx, "mine")
+    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert {e.player.key: e.slot for e in out.my_roster}["B"] == "BN"
+
+
+def test_opponent_il_player_returns_with_the_drop_that_costs_them_least():
+    # the same roster as the opponent's: they drop D (who would not start), not the
+    # starter whose loss would help me most
+    mine = _il_ctx("O")
+    ctx = replace(
+        mine,
+        my_roster=mine.opp_roster,
+        opp_roster=mine.my_roster,
+        active_days={"B": {day(2), day(3), day(4)}},
+    )
+    out, plan = activate_il(ctx, "opponent")
+    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert {e.player.key: e.slot for e in out.opp_roster}["B"] == "BN"
+
+
 def test_never_drop_protects_the_weakest():
     _, plan = activate_il(_il_ctx("Q"), "mine", {"D"})
     assert [(a.key, d.key) for a, d in plan] == [("B", "M1")]

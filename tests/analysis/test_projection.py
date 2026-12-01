@@ -71,6 +71,21 @@ def test_il_and_out_players_contribute_zero():
     assert out == StatLine(pts=5)
 
 
+def test_out_player_plays_only_the_days_bbm_projects_him():
+    roster = [entry("b", ["C"], "C", status="O")]
+    out = project_week(
+        StatLine(),
+        roster,
+        {"b": StatLine(pts=20)},
+        {"b": 1.0},
+        schedule_for(D1, D2, D3),
+        [D1, D2, D3],
+        {"C": 1},
+        active_days={"b": {D2, D3}},
+    )
+    assert out.pts == 40
+
+
 def test_guard_fills_g_slot():
     roster = [entry("a", ["PG"]), entry("b", ["PG"])]
     per_game = {"a": StatLine(pts=10), "b": StatLine(pts=10)}

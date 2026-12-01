@@ -63,11 +63,15 @@ def _day_players(
     players = []
     for entry in roster:
         player = entry.player
-        if entry.slot in INACTIVE_SLOTS or player.status in OUT_STATUSES:
+        known = active_days is not None and player.key in active_days
+        if entry.slot in INACTIVE_SLOTS:
+            continue
+        # a ruled-out player plays only the days BBM's day projections give him
+        if player.status in OUT_STATUSES and not known:
             continue
         if player.nba_team not in games_today or player.key not in per_game:
             continue
-        if active_days is not None and player.key in active_days and day not in active_days[player.key]:
+        if known and day not in active_days[player.key]:
             continue
         players.append(DayPlayer(player.key, player.positions, per_game[player.key], values.get(player.key, 0.0)))
     return players

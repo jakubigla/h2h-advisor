@@ -1146,6 +1146,14 @@ class Advisor:
             if ros_row is not None and ros_row.projection.value is not None:
                 values[key] = ros_row.projection.value
 
+        # Yahoo's O (or INJ) is his next game, not the matchup: a ruled-out player plays
+        # the days a loaded BBM day page lists him with a game, and no other day, since
+        # on a day without a page only the schedule would speak for him.
+        for entry in [*mine, *opp]:
+            key = entry.player.key
+            if entry.player.status in OUT_STATUSES and key in active:
+                active[key] = {d for d in active[key] if d in rows_by_day}
+
         # A drop-first note says the player is useless: the user will not start him,
         # so from the effective start his games count for nothing, as is or when an
         # add takes his place (only locked days before the start keep theirs).
