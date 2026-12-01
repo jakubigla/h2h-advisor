@@ -2429,6 +2429,20 @@ def test_minutes_cached_before_the_season_mean_are_never_reused(make):
     assert espn.calls > 0
 
 
+def test_minutes_past_their_ttl_stand_in_when_espn_fails(make):
+    espn = FakeScoreboard(mpg=28.0, season=18.0)
+    rig = yahoo_rig(make, espn=espn)
+    first, _ = _yahoo_week(rig)
+    assert first.rotation
+    rig.clock.advance(hours=7)  # past the 6 h espn_minutes TTL
+    espn.fail = True
+    env = rig.advisor.analyze_week(A)
+    week, _ = _yahoo_week(rig)
+    assert set(week.rotation) == set(first.rotation)  # stale beats nothing
+    assert ages(env)["espn:minutes"] == service_module.SourceAge("espn:minutes", NOW, True)
+    assert any(n.startswith("ESPN game logs unavailable for ") for n in env.notices)
+
+
 def test_bbm_mode_rotation_ignores_the_season_minutes(make):
     rig = make(espn=FakeEspn(mpg=28.0, season=27.0))
     with rig.advisor._calling() as call:
