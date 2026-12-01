@@ -153,9 +153,26 @@ def test_an_unknown_team_code_raises_rather_than_dropping_the_game():
         espn.parse_scoreboard(scoreboard(("LEB", "BOS")))
 
 
+def test_all_star_games_are_no_nba_teams_game():
+    # ESPN's All-Star Sunday (dates=20260215): regular-season type, non-NBA team codes
+    all_star = scoreboard(("WORLD", "STARS"), ("STARS", "STRIPES"))
+    for event in all_star["events"]:
+        event["competitions"][0]["type"] = {"abbreviation": "ALLSTAR"}
+    regular = scoreboard(("BOS", "NY"))["events"]
+    regular[0]["competitions"][0]["type"] = {"abbreviation": "STD"}
+    assert espn.parse_scoreboard(all_star) == frozenset()
+    assert espn.parse_scoreboard({"events": all_star["events"] + regular}) == {"BOS", "NYK"}
+
+
 @pytest.mark.parametrize(
     "broken",
-    [{}, "html", {"events": [{}]}, {"events": [{"competitions": [{"competitors": [{"team": {}}]}]}]}],
+    [
+        {},
+        "html",
+        {"events": [{}]},
+        {"events": [{"competitions": [{"competitors": [{"team": {}}]}]}]},
+        {"events": [{"competitions": ["html"]}]},
+    ],
 )
 def test_unexpected_scoreboard_shape_is_an_error(broken):
     with pytest.raises(EspnError, match="unexpected scoreboard shape"):

@@ -25,6 +25,7 @@ HOST = "site.web.api.espn.com"
 SEARCH_URL = f"https://{HOST}/apis/search/v2"
 GAMELOG_URL = f"https://{HOST}/apis/common/v3/sports/basketball/nba/athletes/{{id}}/gamelog"
 SCOREBOARD_URL = f"https://{HOST}/apis/site/v2/sports/basketball/nba/scoreboard"
+ALL_STAR = "ALLSTAR"  # the competition type of All-Star weekend's games
 TIMEOUT_S = 8.0
 USER_AGENT = "h2h-advisor"  # a generic client name, nothing about the user
 RECENT_GAMES = 5
@@ -157,16 +158,18 @@ def parse_scoreboard(data: Any) -> frozenset[str]:
     """Canonical tricodes of the teams in a scoreboard response; empty on a day with no games.
 
     A team code that maps to no NBA team is an `EspnError`, never dropped: a missing
-    team would read as a team with no game that day.
+    team would read as a team with no game that day. All-Star games (competition type
+    `ALLSTAR`, teams such as `STARS` and `WORLD`) are no NBA team's game and are skipped.
     """
     try:
         codes = [
             str(competitor["team"]["abbreviation"])
             for event in data["events"]
             for competition in event["competitions"]
+            if (competition.get("type") or {}).get("abbreviation") != ALL_STAR
             for competitor in competition["competitors"]
         ]
-    except (KeyError, TypeError) as exc:
+    except (KeyError, TypeError, AttributeError) as exc:
         raise EspnError(f"unexpected scoreboard shape: {exc!r}") from exc
     teams = frozenset(team_code(code) for code in codes)
     unknown = sorted(teams - NBA_TEAMS)
