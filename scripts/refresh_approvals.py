@@ -14,11 +14,13 @@ passes, this reruns the head's latest Approvals run. A run still in progress may
 the proofs before the approval, so it is waited for first and rerun if it still says no.
 With ``--wait`` it waits for the run and reads the status again. Without ``--wait`` it
 exits 3 and says to land again once the run finishes. When the status is success, or the
-local proofs do not hold yet, it does nothing, and ``land`` reports the real reason.
+local proofs do not hold yet, it does nothing, and ``land`` reports the real reason. With
+no run to rerun (a draft, whose Approvals job skips), it says so and lets ``land`` go on:
+``land`` marks a draft ready, and that event runs the workflow.
 
 Exit codes:
 - 0: ``land`` may go ahead.
-- 1: the status is still not success after a rerun, or there is no run to rerun.
+- 1: the status is still not success after a rerun.
 - 3: a run was started or is in progress, and ``--wait`` was not given.
 
 ``approvals.py`` itself is vendored from the engineering pack and pinned by hash, so it
@@ -107,8 +109,9 @@ def main(argv: list[str], sleep: Callable[[float], None] = time.sleep) -> int:
         return 0
     run = latest_run(head)
     if run is None:
+        # a draft's job skips: land marks it ready, and that event computes the status
         say(pr, f"{APPROVALS} is {state} though every proof holds, and {head[:7]} has no Approvals run to rerun")
-        return 1
+        return 0
     if run["status"] != "completed":
         if not wait:
             say(

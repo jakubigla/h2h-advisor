@@ -108,9 +108,12 @@ def test_nothing_is_rerun_when_the_status_is_green_or_a_proof_is_missing(world, 
     assert gh.did("run") == []
 
 
-def test_no_run_to_rerun_is_said_plainly(world, capsys):
-    world(["failure"], [run(3, conclusion="skipped")])
-    assert refresh.main(["7", "--wait"]) == 1
+@pytest.mark.parametrize("runs", [[run(3, conclusion="skipped")], []])
+def test_a_draft_with_no_run_to_rerun_goes_on_to_land(world, capsys, runs):
+    # a draft's Approvals job skips; land marks it ready, and that event computes the status
+    gh = world(["failure"], runs)
+    assert refresh.main(["7", "--wait"]) == 0
+    assert gh.did("run", "rerun") == [] and gh.did("run", "watch") == []
     assert "has no Approvals run to rerun" in capsys.readouterr().err
 
 
