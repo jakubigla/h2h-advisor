@@ -65,6 +65,17 @@ def test_plugin_manifest_valid_json_and_name():
     assert manifest["author"] == {"name": "Jakub Igla"}  # name only, no email
 
 
+def test_readme_badge_and_uv_lock_carry_the_version():
+    """The README badge (alt text and URL) and uv.lock's own entry change with every release too."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    badges = re.findall(r'<img alt="version ([^"]+)" src="https://img\.shields\.io/badge/version-([^-"]+)-', readme)
+    assert badges == [(version, version)]
+    assert readme.count("img.shields.io/badge/version-") == 1  # no second badge, in Markdown form either
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    assert [p["version"] for p in lock["package"] if p["name"] == "h2h-advisor"] == [version]
+
+
 def test_plugin_contacts_only_yahoo_and_basketball_monster():
     hosts = load_json(".claude-plugin/plugin.json")["network"]["hosts"]
     assert hosts == ["basketball.fantasysports.yahoo.com", "basketballmonster.com"]
