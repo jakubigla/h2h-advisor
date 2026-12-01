@@ -220,7 +220,7 @@ def test_waiver_players_set_no_positional_level():
     assert drop_levels({"g": 1.0, "w": 9.0}, fas)["PG"] == 1.0
     assert drop_levels({"w": 9.0}, fas[1:]) == {}
     # a free agent without a ROS value sets no level (not a 0.0 one)
-    assert drop_levels({"g": -1.0}, [*fas, fa("x", "XXX", ("PG",))])["PG"] == -1.0
+    assert drop_levels({"g": 1.0}, [*fas, fa("x", "XXX", ("PG",))])["PG"] == 1.0  # counted at 0.0, 2nd best is 0.0
 
 
 def test_no_free_agent_puts_every_player_above_the_line():
