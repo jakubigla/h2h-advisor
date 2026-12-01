@@ -2435,3 +2435,28 @@ def test_yahoo_mode_no_trades_reason_names_yahoo(make):
     trades = yahoo_rig(make).advisor.find_trades(A, team="Rivals", give="Spare")
     assert trades.data["proposals"] == []
     assert "Yahoo" in trades.data["reason"]
+
+
+def test_yahoo_mode_build_reads_the_leagues_yahoo_rows(make):
+    config = replace(YAHOO, leagues={A: LeagueConfig(build={"punt": ["TO"]})})
+    rig = yahoo_rig(make, config=config)
+    env = rig.advisor.build(A)
+    assert env.data.source == "pinned" and env.data.punt == frozenset({Category.TO})
+    assert f"yahoo:taken:{A}" in ages(env)
+    assert rig.bbm_calls == []
+
+
+def test_a_day_espn_cannot_give_is_asked_for_once_per_call(make):
+    espn = FakeScoreboard(fail_days={date(2026, 11, 27)})
+    rig = yahoo_rig(make, espn=espn)
+    rig.advisor.daily_brief([A, B], horizon="rest_of_week")
+    assert espn.days.count(date(2026, 11, 27)) == 1  # not again for the second league
+
+
+def test_yahoo_mode_free_agents_without_the_taken_list_are_yahoos_never_bbms(make):
+    rig = yahoo_rig(make, World(errors=no_taken(A)))
+    env = rig.advisor.free_agents(A)
+    assert {f.player.name for f in env.data["free_agents"]} == {HOT.name, MEH.name, WAIVER.name}
+    assert all(f.projection_read for f in env.data["free_agents"])
+    assert not any("bbm" in n.casefold() or "basketball monster" in n.casefold() for n in env.notices)
+    assert rig.bbm_calls == []
