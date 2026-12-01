@@ -138,9 +138,14 @@ def _nth_best(values: list[float]) -> float:
 def replacement_levels(free_agents: list[Available], punt: frozenset[Category]) -> dict[str, float]:
     """Per primary position (and ANY_POSITION), what this build gets from the free-agent
     pool there (see REPLACEMENT_DEPTH). Empty without free agents."""
-    if not free_agents:
+    return levels_by_position([(f.positions, build_value(f.cats, punt)) for f in free_agents])
+
+
+def levels_by_position(worth: list[tuple[tuple[str, ...], float]]) -> dict[str, float]:
+    """Replacement level per primary position (and ANY_POSITION) from free agents'
+    (positions, value) pairs, by the rule above. Empty without free agents."""
+    if not worth:
         return {}
-    worth = [(f.positions, build_value(f.cats, punt)) for f in free_agents]
     floor = min(v for _, v in worth)
     levels = {}
     for pos in POSITIONS:

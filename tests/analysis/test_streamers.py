@@ -21,6 +21,8 @@ from h2h_advisor.analysis.streamers import (
     _swap,
     _take_slot,
     activate_il,
+    drop_levels,
+    drop_line,
     drop_pool,
     effective_start,
     il_slots,
@@ -167,9 +169,67 @@ def test_pool_size_adapts():
     deep_ros = {f"p{i}": 20.0 + i for i in range(8)} | ros_fa
     assert [e.player.key for e in drop_pool(deep, deep_ros, fas, set(), 0.5, None)] == ["p0"]
 
-    churn_ros = {f"p{i}": 2.0 + 0.1 * i for i in range(5)} | {f"p{i}": 20.0 for i in range(5, 8)} | ros_fa
+    # replacement is the REPLACEMENT_DEPTH-th best free agent (here the 2nd of two, 1.0): line 1.5
+    churn_ros = {f"p{i}": 1.0 + 0.1 * i for i in range(5)} | {f"p{i}": 20.0 for i in range(5, 8)} | ros_fa
     pool = drop_pool(deep, churn_ros, fas, set(), 0.5, None)
     assert [e.player.key for e in pool] == ["p0", "p1", "p2"]  # capped at MAX_POOL
+
+    # position-blind (long-term upgrades): the best free agent not on waivers (2.0) + margin
+    blind = {f"p{i}": 20.0 + i for i in range(8)} | {"p0": 1.0, "p1": 2.2} | ros_fa
+    pool = drop_pool(deep, blind, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in pool] == ["p0", "p1"]  # 2.2 is inside the margin; 20.0 is not
+
+
+def _thin_guards_deep_centres():
+    """Free centres are good (3.0 at depth), free guards poor (0.5): the any-position best is a centre."""
+    fas = [fa(f"c{i}", "CCC", ("C",)) for i in range(3)] + [fa(f"g{i}", "GGG", ("PG", "SG")) for i in range(3)]
+    ros = {f"c{i}": 3.0 + i for i in range(3)} | {f"g{i}": 0.5 for i in range(3)}
+    return fas, ros
+
+
+def test_a_guard_is_measured_against_free_guards_not_the_best_free_centre():
+    fas, ros = _thin_guards_deep_centres()
+    guard = entry("guard", "AAA", ("PG", "SG"))
+    big = entry("big", "BBB", ("C",))
+    roster = [guard, big]
+    # both at 2.0: under the centres' line (3.0 + 0.5) but well above the guards' (0.5 + 0.5)
+    pool = drop_pool(roster, ros | {"guard": 2.0, "big": 2.0}, fas, set(), 0.5, None)
+    assert [e.player.key for e in pool] == ["big"]
+    # a dual-position player is measured at his scarcest position (the lower level)
+    combo = entry("combo", "DDD", ("SG", "C"))
+    pool = drop_pool([combo], ros | {"combo": 2.0}, fas, set(), 0.5, None)
+    assert [e.player.key for e in pool] == ["combo"]  # nobody under his line: the weakest one
+    assert drop_line(combo.player, drop_levels(ros, fas), 0.5) == 1.0
+
+
+def test_the_pool_is_ordered_by_value_above_positional_replacement():
+    # an equal raw value: the centre (deep free pool) goes before the guard (thin free pool)
+    fas, ros = _thin_guards_deep_centres()
+    roster = [entry("guard", "AAA", ("PG",)), entry("big", "BBB", ("C",))]
+    # the guard is weaker by raw value (0.7 against 1.0) but 0.2 above the free guards, while the
+    # centre is 2.0 below the free centres: the centre goes first
+    pool = drop_pool(roster, ros | {"guard": 0.7, "big": 1.0}, fas, set(), 0.5, None)
+    assert [e.player.key for e in pool] == ["big", "guard"]
+    # long-term upgrades keep the old pool: the best free agent's line, raw order
+    old = drop_pool(roster, ros | {"guard": 0.7, "big": 1.0}, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in old] == ["guard", "big"]
+    high = drop_pool(roster, ros | {"guard": 4.0, "big": 4.0}, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in high] == ["big", "guard"]  # both under 5.0 + 0.5: guards no safer
+    # stream_slots stays the bottom N by raw value, as the user chose
+    slots = drop_pool(roster, ros | {"guard": 0.6, "big": 0.7}, fas, set(), 0.5, stream_slots=1)
+    assert [e.player.key for e in slots] == ["guard"]
+
+
+def test_waiver_players_set_no_positional_level():
+    fas = [fa("g", "GGG", ("PG",)), fa("w", "WWW", ("PG",), on_waivers=True)]
+    assert drop_levels({"g": 1.0, "w": 9.0}, fas)["PG"] == 1.0
+    assert drop_levels({"w": 9.0}, fas[1:]) == {}
+    # a free agent without a ROS value sets no level (not a 0.0 one)
+    assert drop_levels({"g": 1.0}, [*fas, fa("x", "XXX", ("PG",))])["PG"] == 1.0  # counted at 0.0, 2nd best is 0.0
+
+
+def test_no_free_agent_puts_every_player_above_the_line():
+    assert drop_line(entry("a", "AAA").player, {}, 0.5) == float("-inf")
 
 
 def test_missing_ros_value_is_droppable():
@@ -435,6 +495,30 @@ def test_follow_ups_explored_for_distinct_adds():
     options, _ = rank_streamers(ctx, fas, drops, "rest_of_week", NO_BUILD, max_results=50)
     b_best = next(o for o in options if o.add.key == "b")
     assert b_best.follow_up is not None and b_best.follow_up.add.key == "late"
+
+
+def _drop_at(position):
+    """D (3.0) at `position`; free agents: a guard (a, 1.0, plays day 0) and a centre (c, 5.0)."""
+    ctx, _, pool = streaming_ctx({"a": [day(0)], "c": []}, ros_values={"a": 1.0, "c": 5.0, "D": 3.0})
+    d = RosterEntry(replace(pool[0].player, positions=(position,)), "BN")
+    ctx = replace(ctx, my_roster=[ctx.my_roster[0], d])
+    return ctx, [fa("a", "A", ("PG",)), fa("c", "C", ("C",))], [d]
+
+
+def test_ros_cost_flag_and_the_plan_follow_the_drops_own_position():
+    # a guard at 3.0 is far above the free guards (1.0): a season cost, and the plan keeps him;
+    # a centre at 3.0 is below the free centres (5.0): no cost, and the plan streams him
+    ctx, fas, pool = _drop_at("PG")
+    (option,) = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)[0]
+    assert option.ros_cost_flag and option.drop_ros_value == 3.0
+    assert plan_adds(ctx, fas, pool).moves == []
+    # chosen by the user (drop_first), the guard is dropped, and the move still shows his season cost
+    (move,) = plan_adds(ctx, fas, pool, drop_first=frozenset({"D"})).moves
+    assert move.drop.key == "D" and move.ros_cost_flag
+    ctx, fas, pool = _drop_at("C")
+    (option,) = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)[0]
+    assert not option.ros_cost_flag
+    assert [(m.drop.key, m.ros_cost_flag) for m in plan_adds(ctx, fas, pool).moves] == [("D", False)]
 
 
 def test_ros_cost_flag_marks_solid_drop():

@@ -23,6 +23,7 @@ from h2h_advisor.analysis.projection import (
     OUT_STATUSES,
     lineup_by_day,
 )
+from h2h_advisor.analysis.trades import levels_by_position, replacement
 from h2h_advisor.identity import normalize_name
 from h2h_advisor.models import (
     NINE_CAT,
@@ -80,7 +81,7 @@ class StreamerOption:
     delta_objective: float  # what is ranked on: delta_expected_cats, or the win-probability delta
     drop_ros_value: float | None = None
     add_ros_value: float | None = None
-    ros_cost_flag: bool = False  # drop is above replacement level (outside best FA ROS + margin)
+    ros_cost_flag: bool = False  # drop is above his position's drop line (`drop_line`)
     follow_up: StreamerOption | None = None
     park: bool = False  # `drop` is moved to an open IL slot, not dropped: no add costs a player
 
@@ -215,8 +216,13 @@ def drop_pool(
     stream_slots: int | None,
     keep: frozenset[str] = frozenset(),
     drop_first: frozenset[str] = frozenset(),
+    positional: bool = True,
 ) -> list[RosterEntry]:
-    """Healthy roster players close to replacement level (or the bottom `stream_slots`), weakest first.
+    """Healthy roster players close to replacement level at their positions (or the bottom
+    `stream_slots` by value), weakest above that level first.
+
+    `positional=False`: the line is the best free agent at any position + `margin` and the
+    order raw value (long-term upgrades' pool, which #49 left as it was).
 
     Never more than MAX_POOL by default: a streaming move should cost a throwaway, not a
     useful player. An injured player (O, INJ, ...) is never offered, whatever his games
@@ -241,19 +247,44 @@ def drop_pool(
     )
     if stream_slots is not None:
         return [*chosen, *eligible][: max(stream_slots, len(chosen))]
-    threshold = _best_fa_ros(ros_values, free_agents) + margin
-    pool = [e for e in eligible if _ros(ros_values, e.player.key) <= threshold]
+    # A guard is measured against the free guards, not the best free centre: a scarce
+    # position's player is no throwaway because a deep one has a good free agent.
+    if positional:
+        levels = drop_levels(ros_values, free_agents)
+        eligible.sort(key=lambda e: (_above_replacement(e.player, ros_values, levels), e.player.key))
+        pool = [e for e in eligible if _ros(ros_values, e.player.key) <= drop_line(e.player, levels, margin)]
+    else:
+        best = max(
+            (ros_values[f.player.key] for f in free_agents if not f.on_waivers and f.player.key in ros_values),
+            default=_NEG_INF,
+        )
+        pool = [e for e in eligible if _ros(ros_values, e.player.key) <= best + margin]
     if not chosen:
         pool = pool or eligible[:1]
     return [*chosen, *pool][: max(MAX_POOL, len(chosen))]
 
 
-def _best_fa_ros(ros_values: dict[str, float], free_agents: list[FreeAgent]) -> float:
-    """Highest ROS value among free agents not on waivers (replacement level)."""
-    return max(
-        (ros_values[f.player.key] for f in free_agents if not f.on_waivers and f.player.key in ros_values),
-        default=_NEG_INF,
+def drop_levels(ros_values: dict[str, float], free_agents: list[FreeAgent]) -> dict[str, float]:
+    """Replacement level per position: what free agents not on waivers give there, by the
+    rule trades use (`levels_by_position`). Empty without such free agents."""
+    return levels_by_position(
+        [
+            (f.player.positions, ros_values[f.player.key])
+            for f in free_agents
+            if not f.on_waivers and f.player.key in ros_values
+        ]
     )
+
+
+def drop_line(player: Player, levels: dict[str, float], margin: float) -> float:
+    """The ROS value above which `player` is no stream's price: replacement at his scarcest
+    position plus `margin`. No free agent to compare with: every player is above it."""
+    return replacement(player.positions, levels) + margin if levels else _NEG_INF
+
+
+def _above_replacement(player: Player, ros_values: dict[str, float], levels: dict[str, float]) -> float:
+    """How far `player`'s ROS value is above the replacement level at his positions."""
+    return _ros(ros_values, player.key) - replacement(player.positions, levels)
 
 
 def effective_start(settings: LeagueSettings, today: date) -> date:
@@ -474,7 +505,8 @@ class _Scoring:
     frozen: dict[Category, float]  # punted categories' win probability at the original base
     light_day_max_games: int
     ros_values: dict[str, float]
-    ros_threshold: float  # best non-waiver FA ROS + margin
+    drop_levels: dict[str, float]  # replacement level per position (`drop_levels`)
+    margin: float  # drop_margin: above a drop's level by more, the drop costs the season
     parks: frozenset[str] = frozenset()  # keys an open IL slot takes instead of a drop
 
 
@@ -523,7 +555,9 @@ def _evaluate(
         delta_objective=delta_objective,
         drop_ros_value=drop_ros,
         add_ros_value=scoring.ros_values.get(add.key),
-        ros_cost_flag=not park and drop_ros is not None and drop_ros > scoring.ros_threshold,
+        ros_cost_flag=not park
+        and drop_ros is not None
+        and drop_ros > drop_line(drop.player, scoring.drop_levels, scoring.margin),
         park=park,
     )
     return _Swap(option, swapped, new)
@@ -585,7 +619,8 @@ def rank_streamers(
         frozen={o.category: o.win_prob for o in base.categories if o.category in build.punt},
         light_day_max_games=light_day_max_games,
         ros_values=ctx.ros_values,
-        ros_threshold=_best_fa_ros(ctx.ros_values, free_agents) + margin,
+        drop_levels=drop_levels(ctx.ros_values, free_agents),
+        margin=margin,
         parks=frozenset(e.player.key for e in parks),
     )
     adds_left_after = base.adds_left - 1
@@ -714,7 +749,7 @@ def plan_adds(
     if not pool and not parks:
         return plan([], base, "drop pool is empty")
     days = _horizon_days(ctx, "rest_of_week")
-    threshold = _best_fa_ros(ctx.ros_values, free_agents) + margin
+    levels = drop_levels(ctx.ros_values, free_agents)
     eligible = sorted(
         (f for f in free_agents if f.player.status not in OUT_STATUSES and (not f.on_waivers or f.waiver_clear)),
         key=lambda f: (-ctx.my_lineup_values.get(f.player.key, _NEG_INF), f.player.key),
@@ -764,7 +799,7 @@ def plan_adds(
                         continue  # no IL slot is free by that day, and he is no drop
                     if (
                         not park
-                        and _ros(ctx.ros_values, drop.player.key) > threshold
+                        and _ros(ctx.ros_values, drop.player.key) > drop_line(drop.player, levels, margin)
                         and drop.player.key not in drop_first
                     ):
                         continue  # above replacement level: never a stream's price, unless the user chose him
@@ -801,7 +836,7 @@ def plan_adds(
                 drop_days_given_up=[d for d in window if drop.player.key in starting[d]],
                 gain=score(new) - score(state.analysis),
                 adds_left_after=0,
-                ros_cost_flag=not park and drop_ros is not None and drop_ros > threshold,
+                ros_cost_flag=not park and drop_ros is not None and drop_ros > drop_line(drop.player, levels, margin),
                 claim=f.on_waivers,
                 park=park,
             )

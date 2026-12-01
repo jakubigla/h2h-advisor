@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
 from h2h_advisor.analysis.streamers import IlMove
 from h2h_advisor.browser.ratelimit import DailyCapReached
@@ -1394,6 +1395,23 @@ def test_a_parked_player_who_plays_before_the_return_is_never_offered_again(make
     assert [(m.released.name, m.parked) for m in week.il_moves] == [(SPARE.name, True)]
     assert SPARE.key in {e.player.key for e in week.ctx.my_roster}
     assert len(week.il_open) == 1 and SPARE.name not in [e.player.name for e in week.parks]
+
+
+def test_long_term_upgrades_keep_the_position_blind_pool(make, monkeypatch):
+    # #49 judged streaming drops by position; upgrades kept their pool as it was
+    seen = []
+    real = service_module.drop_pool
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("positional", True))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service_module, "drop_pool", spy)
+    make().advisor.long_term_upgrades(A)
+    assert seen == [False]
+    seen.clear()
+    make().advisor.rank_streamers(A, "rest_of_week")
+    assert seen == [True]
 
 
 def test_a_skipped_il_return_names_the_park_or_the_drop_it_would_take(make):
