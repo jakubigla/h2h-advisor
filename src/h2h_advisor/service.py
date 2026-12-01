@@ -114,6 +114,8 @@ MAX_SCHEDULE_DAYS = 14  # a schedule query loads one BBM day page (or one ESPN s
 # How notices name the projection source of each mode.
 SOURCE_NAME = {"bbm": "BBM", "yahoo": "Yahoo"}
 SHOWN_UNREAD = 5  # players named in the "could not read Yahoo's projections" notice
+# Yahoo mode: a ruled-out player misses the effective start and the 6 days after it.
+OUT_WEEK = timedelta(days=6)
 BRIEF_STREAMERS = 3
 ROTATION_CHECKED = 8  # weakest players looked up for recent minutes
 ROTATION_MIN_GAMES = 3  # games a minutes sample needs to count
@@ -1295,7 +1297,8 @@ class Advisor:
         Yahoo mode has no day pages: ESPN's scoreboard gives the schedule, per-game
         stats are his Yahoo ROS line, and his active days are his team's game days,
         but for one Yahoo projects no games left (only the locked days before the
-        effective start) and a ruled-out one (no day at all, as above).
+        effective start) and a ruled-out one (no day through the effective start's
+        week; a later day of a longer matchup stays to the schedule).
 
         The week info and the matchup are cached separately: if their weeks differ
         (a Sunday boundary), both are re-fetched once whatever their age (the matchup
@@ -1390,10 +1393,13 @@ class Advisor:
         # ruled-out player plays the days a loaded BBM day page lists him with a game,
         # and no other day, since on a day without a page only the schedule would speak
         # for him, and a locked day before the effective start is the game he is out of.
+        # Yahoo mode has no day pages: he is out through the effective start's week
+        # (OUT_WEEK), and a later day of a longer matchup stays to the schedule.
+        back = start + OUT_WEEK
         for entry in [*mine, *opp]:
             key = entry.player.key
             if entry.player.status in OUT_STATUSES and key in active:
-                active[key] = {d for d in active[key] if d in rows_by_day}
+                active[key] = {d for d in active[key] if (d > back if yahoo else d in rows_by_day)}
 
         # A drop-first note says the player is useless: the user will not start him,
         # so from the effective start his games count for nothing, as is or when an

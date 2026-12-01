@@ -2425,6 +2425,21 @@ def test_bbm_mode_rotation_ignores_the_season_minutes(make):
     assert week.rotation  # no BBM projected minutes: recent minutes alone, as before
 
 
+def test_a_ruled_out_player_keeps_his_games_after_the_first_week_of_a_two_week_matchup(make):
+    days = [date(2026, 11, 25) + timedelta(days=i) for i in range(14)]  # Wed 25 Nov - Tue 8 Dec
+    schedule = {d: frozenset({"DEN", "LAL"}) if i % 2 == 0 else frozenset({"BOS", "MIA"}) for i, d in enumerate(days)}
+    world = World(yahoo_status={BIG.name: "O"})
+    for lid, name in ((A, "Hoops League"), (B, "Big Men League")):
+        world.settings[lid] = settings(lid, name, week_start=days[0], week_end=days[-1])
+    rig = yahoo_rig(make, world, espn=FakeScoreboard(schedule=schedule))
+    week, _ = _yahoo_week(rig)
+    second = set(days[7:])  # Wed 2 Dec on: past the effective start's week
+    assert week.ctx.active_days[BIG.key] == second
+    assert week.ctx.active_days[STAR.key] == set(days)
+    plays = {d for d in week.ctx.active_days[BIG.key] if "DEN" in schedule[d]}
+    assert plays == {days[8], days[10], days[12]}
+
+
 def test_yahoo_mode_values_are_scored_in_the_leagues_categories_only(make):
     world = World()
     cats = (Category.PTS, Category.REB, Category.TO)
