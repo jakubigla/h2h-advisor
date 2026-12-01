@@ -1952,3 +1952,10 @@ def test_a_player_on_a_roster_is_never_a_free_agent_however_stale_the_taken_list
     # an up-to-date list: no notice
     fresh = make().advisor.rank_streamers(A, "rest_of_week")
     assert not [n for n in fresh.notices if "now on a roster" in n]
+    # no list at all (Yahoo and BBM both fail): nothing to leave out, no streamers
+    lost = {
+        ("league_view", "1002"): ParseError("league", "no table"),
+        ("free_agents", B): ParseError("players", "no table"),
+    }
+    none = make(World(errors=lost | no_taken(B)))
+    assert none.advisor.rank_streamers(B, "rest_of_week").data is None
