@@ -81,7 +81,7 @@ class StreamerOption:
     delta_objective: float  # what is ranked on: delta_expected_cats, or the win-probability delta
     drop_ros_value: float | None = None
     add_ros_value: float | None = None
-    ros_cost_flag: bool = False  # drop is above replacement level (outside best FA ROS + margin)
+    ros_cost_flag: bool = False  # drop is above his position's drop line (`drop_line`)
     follow_up: StreamerOption | None = None
     park: bool = False  # `drop` is moved to an open IL slot, not dropped: no add costs a player
 
@@ -216,9 +216,13 @@ def drop_pool(
     stream_slots: int | None,
     keep: frozenset[str] = frozenset(),
     drop_first: frozenset[str] = frozenset(),
+    positional: bool = True,
 ) -> list[RosterEntry]:
     """Healthy roster players close to replacement level at their positions (or the bottom
     `stream_slots` by value), weakest above that level first.
+
+    `positional=False`: the line is the best free agent at any position + `margin` and the
+    order raw value (long-term upgrades' pool, which #49 left as it was).
 
     Never more than MAX_POOL by default: a streaming move should cost a throwaway, not a
     useful player. An injured player (O, INJ, ...) is never offered, whatever his games
@@ -245,9 +249,16 @@ def drop_pool(
         return [*chosen, *eligible][: max(stream_slots, len(chosen))]
     # A guard is measured against the free guards, not the best free centre: a scarce
     # position's player is no throwaway because a deep one has a good free agent.
-    levels = drop_levels(ros_values, free_agents)
-    eligible.sort(key=lambda e: (_above_replacement(e.player, ros_values, levels), e.player.key))
-    pool = [e for e in eligible if _ros(ros_values, e.player.key) <= drop_line(e.player, levels, margin)]
+    if positional:
+        levels = drop_levels(ros_values, free_agents)
+        eligible.sort(key=lambda e: (_above_replacement(e.player, ros_values, levels), e.player.key))
+        pool = [e for e in eligible if _ros(ros_values, e.player.key) <= drop_line(e.player, levels, margin)]
+    else:
+        best = max(
+            (ros_values[f.player.key] for f in free_agents if not f.on_waivers and f.player.key in ros_values),
+            default=_NEG_INF,
+        )
+        pool = [e for e in eligible if _ros(ros_values, e.player.key) <= best + margin]
     if not chosen:
         pool = pool or eligible[:1]
     return [*chosen, *pool][: max(MAX_POOL, len(chosen))]

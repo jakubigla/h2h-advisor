@@ -201,8 +201,15 @@ def test_the_pool_is_ordered_by_value_above_positional_replacement():
     # an equal raw value: the centre (deep free pool) goes before the guard (thin free pool)
     fas, ros = _thin_guards_deep_centres()
     roster = [entry("guard", "AAA", ("PG",)), entry("big", "BBB", ("C",))]
-    pool = drop_pool(roster, ros | {"guard": 0.6, "big": 0.6}, fas, set(), 0.5, None)
+    # the guard is weaker by raw value (0.7 against 1.0) but 0.2 above the free guards, while the
+    # centre is 2.0 below the free centres: the centre goes first
+    pool = drop_pool(roster, ros | {"guard": 0.7, "big": 1.0}, fas, set(), 0.5, None)
     assert [e.player.key for e in pool] == ["big", "guard"]
+    # long-term upgrades keep the old pool: the best free agent's line, raw order
+    old = drop_pool(roster, ros | {"guard": 0.7, "big": 1.0}, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in old] == ["guard", "big"]
+    high = drop_pool(roster, ros | {"guard": 4.0, "big": 4.0}, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in high] == ["big", "guard"]  # both under 5.0 + 0.5: guards no safer
     # stream_slots stays the bottom N by raw value, as the user chose
     slots = drop_pool(roster, ros | {"guard": 0.6, "big": 0.7}, fas, set(), 0.5, stream_slots=1)
     assert [e.player.key for e in slots] == ["guard"]
@@ -212,6 +219,12 @@ def test_waiver_players_set_no_positional_level():
     fas = [fa("g", "GGG", ("PG",)), fa("w", "WWW", ("PG",), on_waivers=True)]
     assert drop_levels({"g": 1.0, "w": 9.0}, fas)["PG"] == 1.0
     assert drop_levels({"w": 9.0}, fas[1:]) == {}
+    # a free agent without a ROS value sets no level (not a 0.0 one)
+    assert drop_levels({"g": -1.0}, [*fas, fa("x", "XXX", ("PG",))])["PG"] == -1.0
+
+
+def test_no_free_agent_puts_every_player_above_the_line():
+    assert drop_line(entry("a", "AAA").player, {}, 0.5) == float("-inf")
 
 
 def test_missing_ros_value_is_droppable():
@@ -494,6 +507,9 @@ def test_ros_cost_flag_and_the_plan_follow_the_drops_own_position():
     (option,) = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)[0]
     assert option.ros_cost_flag and option.drop_ros_value == 3.0
     assert plan_adds(ctx, fas, pool).moves == []
+    # chosen by the user (drop_first), the guard is dropped, and the move still shows his season cost
+    (move,) = plan_adds(ctx, fas, pool, drop_first=frozenset({"D"})).moves
+    assert move.drop.key == "D" and move.ros_cost_flag
     ctx, fas, pool = _drop_at("C")
     (option,) = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)[0]
     assert not option.ros_cost_flag

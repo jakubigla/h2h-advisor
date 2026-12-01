@@ -1400,7 +1400,7 @@ class Advisor:
             call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats, season_only=season_only
         )
 
-    def _pool(self, lid: str, week: _Week, fas: list[FreeAgent]) -> list[RosterEntry]:
+    def _pool(self, lid: str, week: _Week, fas: list[FreeAgent], positional: bool = True) -> list[RosterEntry]:
         league_cfg = self._config.leagues.get(lid)
         # a player an IL return already moves out (dropped, or parked) is no stream's price
         released = {m.released.key for m in week.il_moves}
@@ -1413,6 +1413,7 @@ class Advisor:
             stream_slots=league_cfg.stream_slots if league_cfg else None,
             keep=frozenset(week.rotation),
             drop_first=self._drop_first(lid, week.ctx.my_roster),
+            positional=positional,
         )
 
     # -- notes: the user's short-lived guidance ---------------------------------------
@@ -1556,7 +1557,7 @@ class Advisor:
         return long_term_upgrades_ctx(
             week.ctx,
             fas,
-            self._pool(lid, week, fas),
+            self._pool(lid, week, fas, positional=False),  # #49 left upgrades' pool as it was
             week.ros_cats,
             build,
             margin=self._config.drop_margin,
