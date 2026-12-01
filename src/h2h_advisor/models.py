@@ -110,7 +110,7 @@ class RosteredPlayer:
     team_id: str
     team_name: str
     # Yahoo's rest-of-season projection from the same players page; None when Yahoo
-    # projects him no games.
+    # projects him no games or the page's projection columns could not be read.
     projection: YahooProjection | None = None
 
 
@@ -166,7 +166,8 @@ class FreeAgent:
     on_waivers: bool
     waiver_clear: date | None = None
     # Yahoo's rest-of-season projection from the players page he was listed on; None
-    # when Yahoo projects him no games or the list came from elsewhere.
+    # when Yahoo projects him no games, the page's projection columns could not be
+    # read, or the list came from elsewhere.
     projection: YahooProjection | None = None
 
 

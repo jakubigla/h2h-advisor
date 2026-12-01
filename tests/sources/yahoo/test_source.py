@@ -291,10 +291,32 @@ def test_free_agents_and_waivers_carry_their_rest_of_season_projection():
         assert listed[0].projection.per_game.pts == pytest.approx(434 / 61.4)
 
 
-def test_free_agents_page_in_another_stat_view_is_an_error_not_wrong_numbers():
+def test_free_agents_page_in_another_stat_view_lists_players_with_no_projection_not_wrong_numbers():
     _, source = make({urls.free_agents(52201, 0, stat="S_PSR"): load("players_52201.html")})
-    with pytest.raises(ParseError, match="stat view is 'S_AS_2026'"):
-        source.free_agents("52201", limit=25)
+    listed = source.free_agents("52201", limit=25)
+    assert len(listed) == 25
+    assert all(fa.projection is None for fa in listed)
+
+
+def _no_projection_columns(name: str) -> str:
+    """A last players page whose GP* header (which the projection parser needs) is renamed."""
+    page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load(name))
+    return page.replace("GP*", "Games")
+
+
+def test_a_page_whose_projection_columns_cannot_be_read_still_lists_its_players():
+    _, source = make(
+        {
+            urls.free_agents(52201, 0, status="T", stat="S_PSR"): _no_projection_columns(
+                "projections_ros_taken_52201.html"
+            ),
+            urls.free_agents(52201, 0, stat="S_PSR"): _no_projection_columns("projections_ros_52201.html"),
+            urls.free_agents(52201, 0, status="W", stat="S_PSR"): _no_projection_columns("projections_ros_52201.html"),
+        }
+    )
+    for listed in (source.taken(52201), source.free_agents("52201", limit=25), source.waivers("52201")):
+        assert len(listed) == 25
+        assert all(p.projection is None for p in listed)
 
 
 def test_players_url_sends_a_known_stat_view_as_stat1_and_none_by_default():

@@ -30,8 +30,13 @@ STAT_VIEW = "S_PSR"
 
 
 def _projections(html: str) -> dict[str | None, YahooProjection | None]:
-    """Each row's projection by Yahoo player id."""
-    return {row.player.yahoo_id: row.projection for row in parsers.parse_projections(html, STAT_VIEW)}
+    """Each row's projection by Yahoo player id; none when the page's projection
+    columns cannot be read, since the list of players stands without them."""
+    try:
+        rows = parsers.parse_projections(html, STAT_VIEW)
+    except ParseError:
+        return {}
+    return {row.player.yahoo_id: row.projection for row in rows}
 
 
 class YahooSource:
@@ -134,7 +139,7 @@ class YahooSource:
             html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, status="T", stat=STAT_VIEW))
             projected = _projections(html)
             found.extend(
-                replace(r, player=self._rekey(r.player), projection=projected[r.player.yahoo_id])
+                replace(r, player=self._rekey(r.player), projection=projected.get(r.player.yahoo_id))
                 for r in parsers.parse_taken_players(html)
             )
             if not parsers.has_next_page(html):
@@ -149,9 +154,10 @@ class YahooSource:
             url = urls.free_agents(league, page * urls.PAGE_SIZE, position=position, status=status, stat=STAT_VIEW)
             html = self._get(url)
             listed = parsers.parse_free_agents(html, self._today(), allow_empty=status == "W")
-            projected = _projections(html) if listed else {}
+            projected = _projections(html)
             found.extend(
-                replace(fa, player=self._rekey(fa.player), projection=projected[fa.player.yahoo_id]) for fa in listed
+                replace(fa, player=self._rekey(fa.player), projection=projected.get(fa.player.yahoo_id))
+                for fa in listed
             )
             if not listed or len(found) >= limit or not parsers.has_next_page(html):
                 break
