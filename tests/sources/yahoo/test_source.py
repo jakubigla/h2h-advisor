@@ -8,7 +8,7 @@ from h2h_advisor.browser.session import PageResult
 from h2h_advisor.identity import PlayerIndex
 from h2h_advisor.models import Category
 from h2h_advisor.sources.yahoo import urls
-from h2h_advisor.sources.yahoo.parsers import ParseError
+from h2h_advisor.sources.yahoo.parsers import ParseError, parse_projections
 from h2h_advisor.sources.yahoo.source import YahooSource
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "yahoo"
@@ -165,18 +165,18 @@ def test_roster_rekeys_players_through_the_index():
 def test_free_agents_page_cap():
     session, source = make(
         {
-            urls.free_agents(52201, 0): load("players_52201.html"),
-            urls.free_agents(52201, 25): load("players_52201.html"),
-            urls.free_agents(52201, 50): load("players_52201.html"),
+            urls.free_agents(52201, 0, stat="S_PSR"): load("projections_ros_52201.html"),
+            urls.free_agents(52201, 25, stat="S_PSR"): load("projections_ros_52201.html"),
+            urls.free_agents(52201, 50, stat="S_PSR"): load("projections_ros_52201.html"),
         }
     )
     fas = source.free_agents("52201", limit=50)
     assert len(fas) == 50
-    assert session.urls == [urls.free_agents(52201, 0), urls.free_agents(52201, 25)]
+    assert session.urls == [urls.free_agents(52201, 0, stat="S_PSR"), urls.free_agents(52201, 25, stat="S_PSR")]
 
 
 def test_free_agents_trims_to_limit_and_fetches_only_needed_pages():
-    session, source = make({urls.free_agents(52201, 0): load("players_52201.html")})
+    session, source = make({urls.free_agents(52201, 0, stat="S_PSR"): load("projections_ros_52201.html")})
     assert len(source.free_agents("52201", limit=10)) == 10
     assert len(session.calls) == 1
 
@@ -184,8 +184,8 @@ def test_free_agents_trims_to_limit_and_fetches_only_needed_pages():
 def test_free_agents_uneven_limit_uses_ceil_pages():
     session, source = make(
         {
-            urls.free_agents(52201, 0): load("players_52201.html"),
-            urls.free_agents(52201, 25): load("players_52201.html"),
+            urls.free_agents(52201, 0, stat="S_PSR"): load("projections_ros_52201.html"),
+            urls.free_agents(52201, 25, stat="S_PSR"): load("projections_ros_52201.html"),
         }
     )
     assert len(source.free_agents("52201", limit=30)) == 30
@@ -193,18 +193,20 @@ def test_free_agents_uneven_limit_uses_ceil_pages():
 
 
 def test_free_agents_stops_when_there_is_no_next_page():
-    page = load("players_52201.html")
+    page = load("projections_ros_52201.html")
     last = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", page)
     assert last != page
-    session, source = make({urls.free_agents(52201, 0): last})
+    session, source = make({urls.free_agents(52201, 0, stat="S_PSR"): last})
     assert len(source.free_agents("52201", limit=100)) == 25
     assert len(session.calls) == 1
 
 
 def test_free_agents_position_filter_is_passed_to_the_url():
-    session, source = make({urls.free_agents(52201, 0, position="PG"): load("players_52201.html")})
+    session, source = make(
+        {urls.free_agents(52201, 0, position="PG", stat="S_PSR"): load("projections_ros_52201.html")}
+    )
     source.free_agents("52201", limit=25, position="PG")
-    assert session.urls == [urls.free_agents(52201, 0, position="PG")]
+    assert session.urls == [urls.free_agents(52201, 0, position="PG", stat="S_PSR")]
 
 
 def test_free_agents_rejects_non_positive_limit():
@@ -220,52 +222,121 @@ def test_week_reads_the_current_matchup_page():
 
 
 def test_waivers_use_the_waiver_filter_and_at_most_two_pages():
-    page = load("players_52201.html")
+    page = load("projections_ros_52201.html")
     session, source = make(
         {
-            urls.free_agents(52201, 0, status="W"): page,
-            urls.free_agents(52201, 25, status="W"): page,
+            urls.free_agents(52201, 0, status="W", stat="S_PSR"): page,
+            urls.free_agents(52201, 25, status="W", stat="S_PSR"): page,
         }
     )
     assert len(source.waivers("52201")) == 50
     assert session.urls == [
-        urls.free_agents(52201, 0, status="W"),
-        urls.free_agents(52201, 25, status="W"),
+        urls.free_agents(52201, 0, status="W", stat="S_PSR"),
+        urls.free_agents(52201, 25, status="W", stat="S_PSR"),
     ]
 
 
 def test_empty_waivers_page_gives_no_waivers_and_one_load():
-    page = load("players_52201.html")
+    page = load("projections_ros_52201.html")
     head, sep, rest = page.partition("<table")
     table, end, tail = rest.partition("</table>")
     table = re.sub(r"<tbody>.*</tbody>", "<tbody></tbody>", table, flags=re.DOTALL)
-    session, source = make({urls.free_agents(52201, 0, status="W"): head + sep + table + end + tail})
+    session, source = make({urls.free_agents(52201, 0, status="W", stat="S_PSR"): head + sep + table + end + tail})
     assert source.waivers("52201") == []
     assert len(session.calls) == 1
 
 
 def test_taken_reads_every_page_until_there_is_no_next():
-    page = load("players_taken_55501.html")
+    page = load("projections_ros_taken_52201.html")
     last = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", page)
     session, source = make(
         {
-            urls.free_agents(55501, 0, status="T"): page,
-            urls.free_agents(55501, 25, status="T"): last,
+            urls.free_agents(52201, 0, status="T", stat="S_PSR"): page,
+            urls.free_agents(52201, 25, status="T", stat="S_PSR"): last,
         }
     )
-    taken = source.taken(55501)
+    taken = source.taken(52201)
     assert len(taken) == 50
     assert taken[0].player.key == "victor wembanyama|SAS"
-    assert taken[0].team_id == "6"
+    assert taken[0].team_id == "8"  # his Roster Status links /nba/52201/8
     assert session.urls == [
-        urls.free_agents(55501, 0, status="T"),
-        urls.free_agents(55501, 25, status="T"),
+        urls.free_agents(52201, 0, status="T", stat="S_PSR"),
+        urls.free_agents(52201, 25, status="T", stat="S_PSR"),
     ]
+
+
+def test_taken_players_carry_their_rest_of_season_projection_from_the_same_page():
+    page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load("projections_ros_taken_52201.html"))
+    session, source = make({urls.free_agents(52201, 0, status="T", stat="S_PSR"): page})
+    taken = source.taken(52201)
+    first = taken[0]
+    # Wembanyama's row: GP* 58.4, 1663 PTS, 615/1,139 FGM/A.
+    assert first.projection is not None
+    assert first.projection.games == 58.4
+    assert first.projection.per_game.pts == pytest.approx(1663 / 58.4)
+    assert first.projection.per_game.fga == pytest.approx(1139 / 58.4)
+    # every row gets its own row's projection, never a neighbour's
+    rows = parse_projections(page, "S_PSR")
+    assert len({r.projection for r in rows}) == len(rows)
+    assert [r.projection for r in taken] == [r.projection for r in rows]
+    assert len(session.calls) == 1
+
+
+def test_free_agents_and_waivers_carry_their_rest_of_season_projection():
+    page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load("projections_ros_52201.html"))
+    _, source = make(
+        {
+            urls.free_agents(52201, 0, stat="S_PSR"): page,
+            urls.free_agents(52201, 0, status="W", stat="S_PSR"): page,
+        }
+    )
+    rows = parse_projections(page, "S_PSR")
+    assert len({r.projection for r in rows}) == len(rows)
+    for listed in (source.free_agents("52201", limit=25), source.waivers("52201")):
+        # Leaky Black's row: GP* 61.4, 434 PTS.
+        assert listed[0].projection is not None
+        assert listed[0].projection.per_game.pts == pytest.approx(434 / 61.4)
+        assert [fa.projection for fa in listed] == [r.projection for r in rows]
+
+
+def test_free_agents_page_in_another_stat_view_lists_players_with_no_projection_not_wrong_numbers():
+    _, source = make({urls.free_agents(52201, 0, stat="S_PSR"): load("players_52201.html")})
+    listed = source.free_agents("52201", limit=25)
+    assert len(listed) == 25
+    assert all(fa.projection is None for fa in listed)
+
+
+def _no_projection_columns(name: str) -> str:
+    """A last players page whose GP* header (which the projection parser needs) is renamed."""
+    page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load(name))
+    return page.replace("GP*", "Games")
+
+
+def test_a_page_whose_projection_columns_cannot_be_read_still_lists_its_players():
+    _, source = make(
+        {
+            urls.free_agents(52201, 0, status="T", stat="S_PSR"): _no_projection_columns(
+                "projections_ros_taken_52201.html"
+            ),
+            urls.free_agents(52201, 0, stat="S_PSR"): _no_projection_columns("projections_ros_52201.html"),
+            urls.free_agents(52201, 0, status="W", stat="S_PSR"): _no_projection_columns("projections_ros_52201.html"),
+        }
+    )
+    for listed in (source.taken(52201), source.free_agents("52201", limit=25), source.waivers("52201")):
+        assert len(listed) == 25
+        assert all(p.projection is None for p in listed)
+
+
+def test_players_url_sends_a_known_stat_view_as_stat1_and_none_by_default():
+    assert "stat1" not in urls.free_agents(52201)
+    assert urls.free_agents(52201, stat="S_PS7").endswith("?status=A&stat1=S_PS7")
+    with pytest.raises(ValueError, match="stat must be one of"):
+        urls.free_agents(52201, stat="S_AS_2026")
 
 
 def test_taken_list_that_never_ends_is_an_error_not_a_short_list(monkeypatch):
     monkeypatch.setattr("h2h_advisor.sources.yahoo.source.TAKEN_PAGES_MAX", 2)
-    page = load("players_taken_55501.html")
-    _, source = make({urls.free_agents(55501, n, status="T"): page for n in (0, 25, 50)})
+    page = load("projections_ros_taken_52201.html")
+    _, source = make({urls.free_agents(52201, n, status="T", stat="S_PSR"): page for n in (0, 25, 50)})
     with pytest.raises(ParseError, match="not read whole"):
-        source.taken(55501)
+        source.taken(52201)

@@ -9,13 +9,34 @@ from datetime import date
 
 from h2h_advisor.browser.session import BrowserSession
 from h2h_advisor.identity import PlayerIndex
-from h2h_advisor.models import FreeAgent, LeagueSettings, Matchup, Player, RosteredPlayer, RosterEntry
+from h2h_advisor.models import (
+    FreeAgent,
+    LeagueSettings,
+    Matchup,
+    Player,
+    RosteredPlayer,
+    RosterEntry,
+    YahooProjection,
+)
 from h2h_advisor.sources.yahoo import parsers, urls
 from h2h_advisor.sources.yahoo.parsers import LeagueRef, ParseError
 
 SITE = "yahoo"
 WAIVERS_LIMIT = 2 * urls.PAGE_SIZE  # players read from the waivers list
 TAKEN_PAGES_MAX = 24  # 600 rostered players: more than any league holds
+# The players pages are read in Yahoo's Remaining Games (proj) view, so the rows carry
+# each player's rest-of-season projection with no extra page load.
+STAT_VIEW = "S_PSR"
+
+
+def _projections(html: str) -> dict[str | None, YahooProjection | None]:
+    """Each row's projection by Yahoo player id; none when the page's projection
+    columns cannot be read, since the list of players stands without them."""
+    try:
+        rows = parsers.parse_projections(html, STAT_VIEW)
+    except ParseError:
+        return {}
+    return {row.player.yahoo_id: row.projection for row in rows}
 
 
 class YahooSource:
@@ -110,13 +131,17 @@ class YahooSource:
 
     def taken(self, league_id: str | int) -> list[RosteredPlayer]:
         """Every player on a fantasy team's roster in the league (IL included), with
-        his team, one page load per 25. The whole list or an error: a list cut short
-        would show rostered players as free."""
+        his team and projection, one page load per 25. The whole list or an error: a
+        list cut short would show rostered players as free."""
         league = int(league_id)
         found: list[RosteredPlayer] = []
         for page in range(TAKEN_PAGES_MAX):
-            html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, status="T"))
-            found.extend(replace(r, player=self._rekey(r.player)) for r in parsers.parse_taken_players(html))
+            html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, status="T", stat=STAT_VIEW))
+            projected = _projections(html)
+            found.extend(
+                replace(r, player=self._rekey(r.player), projection=projected.get(r.player.yahoo_id))
+                for r in parsers.parse_taken_players(html)
+            )
             if not parsers.has_next_page(html):
                 return found
         raise ParseError("players", f"taken list runs past {TAKEN_PAGES_MAX} pages; not read whole")
@@ -126,9 +151,14 @@ class YahooSource:
             raise ValueError(f"limit must be positive, got {limit!r}")
         found: list[FreeAgent] = []
         for page in range(math.ceil(limit / urls.PAGE_SIZE)):
-            html = self._get(urls.free_agents(league, page * urls.PAGE_SIZE, position=position, status=status))
+            url = urls.free_agents(league, page * urls.PAGE_SIZE, position=position, status=status, stat=STAT_VIEW)
+            html = self._get(url)
             listed = parsers.parse_free_agents(html, self._today(), allow_empty=status == "W")
-            found.extend(replace(fa, player=self._rekey(fa.player)) for fa in listed)
+            projected = _projections(html)
+            found.extend(
+                replace(fa, player=self._rekey(fa.player), projection=projected.get(fa.player.yahoo_id))
+                for fa in listed
+            )
             if not listed or len(found) >= limit or not parsers.has_next_page(html):
                 break
         return found[:limit]

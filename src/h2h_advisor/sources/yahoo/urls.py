@@ -10,6 +10,9 @@ PAGE_SIZE = 25
 # Availability filter on the players page: all available, free agents only, waivers
 # only, and every player on a fantasy team's roster (taken).
 STATUSES = frozenset({"A", "FA", "W", "T"})
+# Stat views (`stat1=`) the players page is read in: Yahoo's projected totals over the
+# remaining games and over the next 7 days. No param is Yahoo's default view.
+STAT_VIEWS = frozenset({"S_PSR", "S_PS7"})
 
 
 def _positive_int(value: int, what: str) -> int:
@@ -40,9 +43,17 @@ def team(league_id: int, team_id: int) -> str:
     return f"{BASE}/nba/{league}/{_positive_int(team_id, 'team_id')}"
 
 
-def free_agents(league_id: int, start: int = 0, position: str | None = None, status: str = "A") -> str:
+def free_agents(
+    league_id: int,
+    start: int = 0,
+    position: str | None = None,
+    status: str = "A",
+    stat: str | None = None,
+) -> str:
     """Players page filtered by availability: `A` (free agents and waivers, the
     default), `FA` (free agents only), `W` (waivers only) or `T` (taken: on a roster).
+
+    `stat` (one of STAT_VIEWS) selects the stat view, sent as `stat1`.
 
     `start` is a zero-based offset into the list, a multiple of PAGE_SIZE; it is
     sent as Yahoo's `count` param and omitted for the first page.
@@ -55,6 +66,10 @@ def free_agents(league_id: int, start: int = 0, position: str | None = None, sta
         if position not in POSITIONS:
             raise ValueError(f"position must be one of {sorted(POSITIONS)}, got {position!r}")
         params["pos"] = position
+    if stat is not None:
+        if stat not in STAT_VIEWS:
+            raise ValueError(f"stat must be one of {sorted(STAT_VIEWS)}, got {stat!r}")
+        params["stat1"] = stat
     if isinstance(start, bool) or not isinstance(start, int) or start < 0 or start % PAGE_SIZE:
         raise ValueError(f"start must be a non-negative multiple of {PAGE_SIZE}, got {start!r}")
     if start:

@@ -901,8 +901,9 @@ class Advisor:
         return _schedule_of(self._day_pages(call, days, refresh))
 
     def _waivers(self, call: _Call, lid: str, refresh: bool) -> list[FreeAgent] | None:
+        # The key names the cached shape: a list of FreeAgent with Yahoo's projection.
         return self._get(
-            call, f"waivers:{lid}", "free_agents", "yahoo", f"yahoo:waivers:{lid}",
+            call, f"waivers_proj:{lid}", "free_agents", "yahoo", f"yahoo:waivers:{lid}",
             lambda: self._yahoo(call).waivers(lid), _as(list[FreeAgent]), refresh,
         )  # fmt: skip
 
@@ -930,9 +931,10 @@ class Advisor:
         return bbm_id
 
     def _taken(self, call: _Call, lid: str, refresh: bool) -> list[RosteredPlayer] | None:
-        # The key names the cached shape: a list of RosteredPlayer (player and team).
+        # The key names the cached shape: a list of RosteredPlayer (player, team and
+        # Yahoo's projection).
         return self._get(
-            call, f"rostered:{lid}", "free_agents", "yahoo", f"yahoo:taken:{lid}",
+            call, f"rostered_proj:{lid}", "free_agents", "yahoo", f"yahoo:taken:{lid}",
             lambda: self._yahoo(call).taken(lid), _as(list[RosteredPlayer]), refresh,
         )  # fmt: skip
 
@@ -964,8 +966,8 @@ class Advisor:
             if page is not None:
                 rows = [r for r in page.rows if r.own in ("free_agent", "waivers")]
                 return self._merge_bbm_free_agents(call, lid, settings, rows, refresh)
-        fas = self._get(
-            call, f"free_agents:{lid}", "free_agents", "yahoo", f"yahoo:free_agents:{lid}",
+        fas = self._get(  # key: a list of FreeAgent with Yahoo's projection
+            call, f"free_agents_proj:{lid}", "free_agents", "yahoo", f"yahoo:free_agents:{lid}",
             lambda: self._yahoo(call).free_agents(lid, limit=50), _as(list[FreeAgent]), refresh,
         )  # fmt: skip
         if fas is None:

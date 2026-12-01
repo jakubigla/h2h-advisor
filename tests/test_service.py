@@ -1952,6 +1952,18 @@ def test_find_trades_never_decodes_entries_cached_in_the_old_shapes(make):
     assert rig.advisor.free_agents(A).data is not None  # the taken list decodes too
 
 
+def test_yahoo_player_lists_are_cached_under_keys_naming_their_projection_shape(make):
+    """The rostered, waivers and free-agent lists gained Yahoo's projection: a list cached
+    before has none, so the keys moved and an old entry is never read as the new shape."""
+    rig = make()
+    rig.world.raise_on["bbm"] = FetchFailed("bbm", 500)  # free agents fall back to Yahoo's list
+    for old in (f"rostered:{A}", f"waivers:{A}", f"free_agents:{A}"):
+        rig.cache.put(old, [], now=rig.clock())
+    assert {f.player.key for f in rig.advisor.free_agents(A).data["free_agents"]} >= {HOT.key, WAIVER.key}
+    for new in (f"rostered_proj:{A}", f"waivers_proj:{A}", f"free_agents_proj:{A}"):
+        assert rig.cache.get(new) is not None, new
+
+
 def test_a_player_on_a_roster_is_never_a_free_agent_however_stale_the_taken_list(make):
     # Yahoo's cached list of rostered players predates an add (mine) and a pickup (theirs):
     # the fresher roster pages win, so neither is offered as an add, and a notice says why

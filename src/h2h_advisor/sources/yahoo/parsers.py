@@ -20,11 +20,14 @@ from h2h_advisor.models import (
     LeagueSettings,
     Matchup,
     Player,
+    ProjectedRow,
     RosteredPlayer,
     RosterEntry,
     StatLine,
+    YahooProjection,
 )
 from h2h_advisor.sources.errors import ParseError
+from h2h_advisor.sources.yahoo import urls
 
 
 @dataclass(frozen=True)
@@ -646,6 +649,55 @@ def _rostered(row: LexborNode, page: str) -> RosteredPlayer:
         raise ParseError(page, f"{player.name}: no single fantasy team link in Roster Status")
     team_id, team_name = teams[0]
     return RosteredPlayer(player, team_id, team_name)
+
+
+# Per-player total columns of a projection view, as in the matchup table.
+_PROJECTED_COLUMNS = ("GP", *_TOTAL_COLUMNS)
+
+
+def parse_projections(html: str, view: str) -> list[ProjectedRow]:
+    """Every row of a players page in a projection stat view (``view``, one of
+    ``urls.STAT_VIEWS``), in page order: the player and his projection, or None when
+    ``GP*`` is 0 or ``-``. The cells are totals over ``GP*`` games; the per-game line
+    is each total ÷ ``GP*``. A page showing another view is a ParseError, never
+    numbers of the wrong kind.
+    """
+    if view not in urls.STAT_VIEWS:
+        raise ValueError(f"view must be one of {sorted(urls.STAT_VIEWS)}, got {view!r}")
+    page = "players"
+    tree = _tree(html)
+    selected = _need(tree.css_first('select[name="stat1"] option[selected]'), page, "selected stat view")
+    shown = selected.attributes.get("value")
+    if shown != view:
+        raise ParseError(page, f"stat view is {shown!r} ({_norm(selected.text())}), not {view!r}")
+    table = _players_table(tree)
+    header = next(
+        (
+            [_norm(th.text()) for th in row.css("th")]
+            for row in table.css("thead tr")
+            if any(_norm(th.text()) == "GP*" for th in row.css("th"))
+        ),
+        None,
+    )
+    if header is None:
+        raise ParseError(page, "missing 'GP*' column")
+    columns = {name: _column(header, name, page) for name in _PROJECTED_COLUMNS}
+    rows = [_projected_row(row, columns, page) for row in table.css("tbody tr")]
+    if not rows:
+        raise ParseError(page, "players table has no rows")
+    return rows
+
+
+def _projected_row(row: LexborNode, columns: dict[str, int], page: str) -> ProjectedRow:
+    player = _parse_player(_need(row.css_first("td.player"), page, "player cell"), page)
+    cells = [_norm(td.text()).replace(",", "") for td in row.css("td")]
+    if len(cells) <= max(columns.values()):
+        raise ParseError(page, f"{player.name}: row has fewer cells than the header")
+    games = _total(cells[columns["GP"]], page, "GP*")
+    if games <= 0:
+        return ProjectedRow(player, None)
+    totals = _team_row_totals(cells, columns, page)
+    return ProjectedRow(player, YahooProjection(games=games, per_game=totals.scale(1 / games)))
 
 
 def has_next_page(html: str) -> bool:

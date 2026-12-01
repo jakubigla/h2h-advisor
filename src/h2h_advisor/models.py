@@ -77,12 +77,41 @@ class AnalystTag:
 
 
 @dataclass(frozen=True)
+class YahooProjection:
+    """Yahoo's projection of a player in one projection view of the players page: the
+    games projected (``GP*``, fractional) and the per-game line (each total ÷ ``GP*``)."""
+
+    games: float
+    per_game: StatLine
+
+
+@dataclass(frozen=True)
+class ProjectedRow:
+    """A row of a players page in a projection view: the player and his projection,
+    None when Yahoo projects him no games."""
+
+    player: Player
+    projection: YahooProjection | None
+
+
+@dataclass(frozen=True)
+class PlayerValue:
+    """A player's value over a pool of projections and his category values (z-scores)."""
+
+    value: float
+    cat_values: dict[Category, float]
+
+
+@dataclass(frozen=True)
 class RosteredPlayer:
     """A player on a fantasy team's roster, with the team that holds him."""
 
     player: Player
     team_id: str
     team_name: str
+    # Yahoo's rest-of-season projection from the same players page; None when Yahoo
+    # projects him no games or the page's projection columns could not be read.
+    projection: YahooProjection | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +165,10 @@ class FreeAgent:
     player: Player
     on_waivers: bool
     waiver_clear: date | None = None
+    # Yahoo's rest-of-season projection from the players page he was listed on; None
+    # when Yahoo projects him no games, the page's projection columns could not be
+    # read, or the list came from elsewhere.
+    projection: YahooProjection | None = None
 
 
 @dataclass(frozen=True)
