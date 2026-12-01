@@ -228,3 +228,28 @@ def test_an_entry_missing_its_fields_names_the_path(home, key):
     loader = notes.load if key == "notes" else notes.load_week_builds
     with pytest.raises(ValueError, match=str(path)):
         loader(path)
+
+
+def test_each_write_uses_its_own_temp_file(home):
+    # two sessions writing at once must not share one temp file: a fixed name lets them
+    # interleave into invalid JSON, or one rename the other's file away from under it
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.with_suffix(".tmp").mkdir()  # the old fixed name, taken
+    note = notes.add(path, "keep", "A", "1", "", TODAY)
+    assert notes.load(path) == [note]
+    assert sorted(p.name for p in path.parent.iterdir()) == ["notes.json", "notes.tmp"]  # no temp file left
+
+
+def test_a_failed_write_leaves_the_file_and_no_temp_file(home, monkeypatch):
+    path = paths.notes_file()
+    note = notes.add(path, "keep", "A", "1", "", TODAY)
+
+    def refuse(self, target):
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(type(path), "replace", refuse)
+    with pytest.raises(PermissionError):
+        notes.add(path, "keep", "B", "1", "", TODAY)
+    assert notes.load(path) == [note]
+    assert [p.name for p in path.parent.iterdir()] == ["notes.json"]

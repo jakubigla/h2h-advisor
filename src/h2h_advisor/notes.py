@@ -13,6 +13,7 @@ counts at once. They only shape the advice: nothing here touches Yahoo.
 from __future__ import annotations
 
 import json
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -236,6 +237,15 @@ def _save(path: Path, notes: list[Note], builds: list[WeekBuild]) -> None:
         return [stored.get(item.id, {}) | _dated(item) for item in items]
 
     data = raw | {"notes": written("notes", notes), "week_builds": written("week_builds", builds)}
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)  # atomic: a crash never leaves half a file
+    # A temp file of its own, so two writes at once never share one; the rename is atomic,
+    # so a crash never leaves half a file (two writes at once still keep only the last).
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=f"{path.name}.", suffix=".tmp", delete=False
+    ) as f:
+        tmp = Path(f.name)
+        f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    try:
+        tmp.replace(path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
