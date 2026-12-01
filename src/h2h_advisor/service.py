@@ -259,6 +259,7 @@ class _Week:
     proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game
     parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
     il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
+    on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
 
 
 class Advisor:
@@ -975,13 +976,16 @@ class Advisor:
         return list(merged.values())
 
     def _week_free_agents(self, call: _Call, lid: str, week: _Week, refresh: bool) -> list[FreeAgent] | None:
-        """The free agents, less anyone on my or the opponent's roster: the roster pages
-        are fresher than the cached list of who is taken (an add made since is no free
-        agent, nor a stream to add again)."""
+        """The free agents, less anyone on my or the opponent's roster page: the pages are
+        fresher than the cached list of who is taken (an add made since is no free agent,
+        nor a stream to add again)."""
         fas = self._free_agents(call, lid, week.settings, refresh)
         if fas is None:
             return None
-        rostered = {e.player.key for e in (*week.ctx.my_roster, *week.ctx.opp_roster)}
+        # the pages as loaded, not week.ctx: the IL plan has taken out who it drops, and
+        # he is still on the roster. BBM-keyed free agents match short Yahoo names too.
+        keys = {p.key for p in week.on_rosters}
+        rostered = keys | set(reconcile_keys(keys, (f.player.key for f in fas)).values())
         stale = [f.player.name for f in fas if f.player.key in rostered]
         if stale:
             call.notice(
@@ -1290,6 +1294,7 @@ class Advisor:
             proj_minutes,
             parks,
             il_open,
+            tuple(e.player for e in (*mine, *opp)),
         )
 
     def _rotation(
@@ -1513,7 +1518,11 @@ class Advisor:
         ros = self._ros(call, refresh)
         if settings is None or matchup is None or mine is None or rostered is None or ros is None:
             return None
-        # The taken list holds every rostered player, mine included.
+        # The taken list holds every rostered player; my team comes from my roster page,
+        # which is fresher (an add made since is mine, not a free agent).
+        rostered = [r for r in rostered if r.team_id != ref.team_id] + [
+            RosteredPlayer(e.player, ref.team_id, ref.team_name) for e in mine
+        ]
         to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
         rows = _rows_by_key(ros.rows, to_yahoo)
         build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo), season_only=True)

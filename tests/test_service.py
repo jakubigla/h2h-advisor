@@ -1959,3 +1959,31 @@ def test_a_player_on_a_roster_is_never_a_free_agent_however_stale_the_taken_list
     }
     none = make(World(errors=lost | no_taken(B)))
     assert none.advisor.rank_streamers(B, "rest_of_week").data is None
+
+
+def test_a_stale_free_agent_is_matched_to_the_roster_by_a_short_yahoo_name_too(make):
+    # Yahoo shortens my player's name; the free agent from BBM carries BBM's key
+    world = World(stale_taken=(MID.name,), yahoo_names={MID.name: "N. Alexander-Walker"})
+    env = make(world).advisor.rank_streamers(A, "rest_of_week", max_results=50)
+    assert MID.name not in {o.add.name for o in env.data["options"]}
+    assert any(f"now on a roster left out ({MID.name})" in n for n in env.notices)
+
+
+def test_the_player_the_il_plan_drops_is_still_on_the_roster_not_a_free_agent(make):
+    # BIG returns from IL and the IL plan drops my weakest (WING), whom the stale list misses
+    world = World(my_slots=["G", "F", "IL", "Util", "BN"], stale_taken=(WING.name,))
+    env = make(world).advisor.rank_streamers(A, "rest_of_week", max_results=50)
+    assert WING.name not in {o.add.name for o in env.data["options"]}
+    assert any(f"now on a roster left out ({WING.name})" in n for n in env.notices)
+    assert WING.name not in {m.add.name for m in make(world).advisor.plan_adds(A).data["plan"].moves}
+    assert WING.name not in {u.add.name for u in make(world).advisor.long_term_upgrades(A).data}
+
+
+def test_find_trades_takes_my_team_from_my_roster_page_not_the_stale_list(make):
+    # an add made since the cached list: mine to trade, not a free agent setting replacement
+    fresh = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS).advisor.find_trades(A).data
+    rig = make(World(ros_edit=TRADE_EDIT, stale_taken=(MID.name,)), config=PUNT_PTS)
+    stale = rig.advisor.find_trades(A).data
+    assert stale["replacement"] == fresh["replacement"]
+    assert stale["proposals"] == fresh["proposals"]
+    assert len(rig.advisor.find_trades(A, give="alexander").data["proposals"]) == 1
