@@ -500,7 +500,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, horizon, refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
@@ -512,7 +512,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             plan = plan_adds_ctx(
@@ -551,7 +551,7 @@ class Advisor:
         with self._calling() as call:
             lid = self._resolve(call, league)
             week = self._week(call, lid, "rest_of_week", refresh)
-            fas = None if week is None else self._free_agents(call, lid, week.settings, refresh)
+            fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week, season_only=True)  # season-long: no week build
@@ -973,6 +973,22 @@ class Advisor:
         for w in self._waivers(call, lid, refresh) or []:
             merged.setdefault(w.player.key, w)
         return list(merged.values())
+
+    def _week_free_agents(self, call: _Call, lid: str, week: _Week, refresh: bool) -> list[FreeAgent] | None:
+        """The free agents, less anyone on my or the opponent's roster: the roster pages
+        are fresher than the cached list of who is taken (an add made since is no free
+        agent, nor a stream to add again)."""
+        fas = self._free_agents(call, lid, week.settings, refresh)
+        if fas is None:
+            return None
+        rostered = {e.player.key for e in (*week.ctx.my_roster, *week.ctx.opp_roster)}
+        stale = [f.player.name for f in fas if f.player.key in rostered]
+        if stale:
+            call.notice(
+                f"{week.settings.name}: {len(stale)} cached free agent(s) now on a roster left out "
+                f"({', '.join(sorted(stale))}); refresh=true reloads the list"
+            )
+        return [f for f in fas if f.player.key not in rostered]
 
     def _not_taken(self, rows: list[BbmRow], taken: list[Player]) -> list[BbmRow]:
         """BBM rows of players on no Yahoo roster.
@@ -1580,7 +1596,7 @@ class Advisor:
             "analysis": _analysis_data(analysis, build),
             "facts": self._facts(call, lid, week, analysis),
         }
-        fas = self._free_agents(call, lid, week.settings, refresh)
+        fas = self._week_free_agents(call, lid, week, refresh)
         if fas is not None:
             options, reason = self._streamers(lid, week, fas, horizon, build, BRIEF_STREAMERS)
             upgrades = self._upgrades(lid, week, fas, self._build_for(call, lid, week, season_only=True), 5)
