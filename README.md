@@ -274,7 +274,7 @@ defaults apply. `/h2h-advisor:setup` writes the file for you. To edit it by hand
 ```toml
 [global]
 never_drop = ["Victor Wembanyama"]   # never suggested as a drop, in any league
-drop_margin = 0.25                   # drop pool: rostered players whose ROS value is at most the best free agent's + this
+drop_margin = 0.25                   # drop pool: rostered players whose ROS value is at most replacement at their position + this
 rotation_mpg = 20.0                  # recent minutes a night below which nobody is kept off the drop list
 rotation_gain_mpg = 3.0              # kept off it when recent minutes beat Basketball Monster's projection by this
 

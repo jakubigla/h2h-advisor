@@ -47,7 +47,7 @@
 - `drop_ros_value` / `add_ros_value`: rest-of-season value for this league's build (the mean of
   BBM's category values over the categories not punted), so a punt-PTS shot-blocker is not a
   throwaway just because BBM's overall value is low.
-- `ros_cost_flag: true`: the drop is above replacement level - the stream costs long-term value.
+- `ros_cost_flag: true`: the drop is above replacement level at his own positions (the 3rd-best free agent there, plus `drop_margin`) - the stream costs long-term value. A guard is measured against free guards, not the best free center.
   On a player the user noted `drop_first` it is still set: say the cost once, it is their call.
 - `park: true` (streamers and `plan_adds(` moves): nobody is dropped. `drop` is IL-eligible
   today (the league's IL-eligible statuses) and an IL slot is open, so the move is "move

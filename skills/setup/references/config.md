@@ -10,7 +10,7 @@ An unknown key in a league table, or in `[limits]`, fails loading, and then ever
 ```toml
 [global]
 never_drop = ["Victor Wembanyama"]   # a list, never a string; merged into every league
-# drop_margin = 0.25                 # ROS value margin above the best free agent for the drop pool
+# drop_margin = 0.25                 # ROS value margin above replacement at the player's position (3rd-best free agent there) for the drop pool
 # light_day_max_games = 4            # days with this many NBA games or fewer are "light"
 # rotation_mpg = 20.0                # recent minutes a night below which nobody is kept off the drop list
 # rotation_gain_mpg = 3.0            # kept off it when recent minutes beat BBM's projection by this
