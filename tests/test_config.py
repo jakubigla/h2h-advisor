@@ -10,6 +10,7 @@ def test_defaults_when_no_file(home):
     assert c.limits.yahoo_daily_pages == 250 and c.limits.bbm_daily_pages == 80
     assert c.ttl_s["matchup"] == 1200 and c.ttl_s["settings"] == 7 * 86400
     assert c.ttl_s["bbm_day"] == 3 * 3600 and c.ttl_s["bbm_ros"] == 12 * 3600
+    assert c.ttl_s["espn_schedule"] == 12 * 3600
 
 
 def test_never_drop_merges_global_and_league(home):
