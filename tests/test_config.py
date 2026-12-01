@@ -96,3 +96,22 @@ def test_unknown_key_is_a_value_error_naming_file_and_key(home, text, key):
     with pytest.raises(ValueError, match=key) as exc:
         load_config()
     assert str(paths.config_file()) in str(exc.value)
+
+
+def test_projection_source_defaults_to_bbm(home):
+    assert load_config().projections == "bbm"
+    _write("[global]\ndrop_margin = 0.3\n")
+    assert load_config().projections == "bbm"
+
+
+@pytest.mark.parametrize("source", ["yahoo", "bbm"])
+def test_projection_source_is_read_from_global(home, source):
+    _write(f'[global]\nprojections = "{source}"\n')
+    assert load_config().projections == source
+
+
+def test_unknown_projection_source_is_an_error_naming_the_key(home):
+    _write('[global]\nprojections = "espn"\n')
+    with pytest.raises(ValueError, match=r"\[global\] projections .*'espn'") as exc:
+        load_config()
+    assert str(paths.config_file()) in str(exc.value)
