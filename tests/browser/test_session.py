@@ -482,7 +482,7 @@ def test_postback_refuses_unapproved_target_or_field_before_touching_page(make_s
 
 def test_postback_settable_field_match_is_case_insensitive(make_session):
     page = FakePage([ok(BBM_PAGE)], url=BBM_PAGE)
-    make_session(page).postback("bbm", BBM_PAGE, "pageTitleRowLeague", select={"PAGETITLEROWLEAGUE": "602"})
+    make_session(page).postback("bbm", BBM_PAGE, "pageTitleRowLeague", select={"PAGETITLEROWLEAGUE": "703"})
     assert page.navigations == 1
 
 

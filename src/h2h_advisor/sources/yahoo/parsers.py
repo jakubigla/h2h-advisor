@@ -579,7 +579,7 @@ def parse_free_agents(html: str, today: date, allow_empty: bool = False) -> list
 
     * Yahoo's live empty state: no ``table.Table-interactive`` at all, but a
       ``#players-table`` container whose text says "No players found"
-      (fixture ``waivers_empty_211727.html``).
+      (fixture ``waivers_empty_220201.html``).
     * a players table with no data rows, only while the page still carries the
       players filter form (``form.ysf-form`` with a ``status`` select).
 

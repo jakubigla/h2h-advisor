@@ -2,7 +2,9 @@
 
 Usage:
     uv run python scripts/sanitize_fixture.py yahoo SRC.html DST.html [--name NAME ...] [--map NAME=LABEL ...]
-    uv run python scripts/sanitize_fixture.py bbm SRC.html DST.html [--name NAME ...] [--map NAME=LABEL ...] [--keep-team TEAM]
+        [--map-id ID=SYNTHETIC ...]
+    uv run python scripts/sanitize_fixture.py bbm SRC.html DST.html [--name NAME ...] [--map NAME=LABEL ...]
+        [--map-id ID=SYNTHETIC ...] [--keep-team TEAM]
 
 Removes everything that is not page content (scripts, styles, comments, ...),
 blanks session tokens (crumbs, __VIEWSTATE*, __EVENTVALIDATION), replaces email
@@ -16,6 +18,13 @@ and replaced wherever else they occur on the page, never inside player links.
 ``--map`` pins a name to a label so several pages agree. A name that already is
 a "League N"/"Team N" label keeps it, so the script can re-run on its own output.
 BBM ``--keep-team`` leaves the given team name(s) as they are.
+
+League ids become synthetic ids 90001, 90002, ... in order of first appearance
+(Yahoo: ``/nba/<id>`` URLs, ``nba.l.<id>`` keys, ``lid`` and ``league_id``-style
+fields; BBM: the league switch values). They are replaced where they were found,
+and ids of five or more digits wherever else they occur on the page. ``--map-id``
+pins an id to a synthetic one so several pages agree; an id that already is a
+pinned synthetic id keeps it, and a page already sanitised comes out unchanged.
 """
 
 import argparse
@@ -110,6 +119,25 @@ YAHOO_CUSTOM_URL = re.compile(r"(fantasysports\.yahoo\.com/league/)[\w.-]+")
 BBM_LEAGUE_OPTION = re.compile(r"^\s*_?\d+\.\s*(.*?)\s*(?:\([^()]*\))?\s*$")
 BBM_LEAGUE_SELECT = "select[name='pageTitleRowLeague'] option"
 NAME_ATTRS = ("title", "alt", "aria-label")
+BBM_LEAGUE_VALUES = "div[data-name='pageTitleRowLeague'] [data-value]"
+SYNTHETIC_ID_BASE = 90000
+# Shorter ids are only replaced where they were found: they may also be a stat.
+MIN_ANYWHERE_ID_DIGITS = 5
+# Where a league id sits. Yahoo: its URLs (plain and URL-encoded), league keys
+# ("nba.l.<id>", "466.l.<id>"), the "lid" query parameter and hidden field, and
+# league_id-style keys and attributes. BBM: the league switch values.
+LEAGUE_ID_CONTEXT = {
+    "yahoo": (
+        r"/nba/|%2Fnba%2F|\b(?:nba|\d+)\.l\.|[?&;]lid=|\bname=\"lid\"[^<>]*?\bvalue=\""
+        r"|league[_-]?id(?:[\"']|&quot;)?\s*[:=]\s*(?:[\"']|&quot;)?"
+    ),
+    "bbm": r"<option\b[^<>]*?\bvalue=\"|\bdata-value=\"",
+}
+YAHOO_LEAGUE_ID = re.compile(rf"(?:{LEAGUE_ID_CONTEXT['yahoo']})(\d+)(?!\d)", re.IGNORECASE)
+LEAGUE_ID_TOKEN = {
+    site: re.compile(rf"(?P<context>{context})?(?<!\d)(?P<id>\d+)(?!\d)", re.IGNORECASE)
+    for site, context in LEAGUE_ID_CONTEXT.items()
+}
 # Elements whose text is a player name, which a team name must never touch.
 PLAYER_LINK_HREF = ("playerinfo", "/players/")
 
@@ -146,6 +174,57 @@ class _Labels:
 
     def __getitem__(self, name: str) -> str:
         return self.labels[name.casefold()]
+
+
+class _LeagueIds:
+    """Stable synthetic league ids within one page, in the style of ``_Labels``.
+
+    ``id_map`` pins ids across pages, and an id that already is one of its
+    synthetic ids keeps it. Every other id gets the lowest unused synthetic id
+    in order of first appearance, so a sanitised page maps to itself.
+    """
+
+    def __init__(self, found: list[str], id_map: dict[str, str]):
+        self.ids: dict[str, str] = {}
+        pinned = set(id_map.values())
+        used = set(pinned)
+        number = SYNTHETIC_ID_BASE
+        for real in found:
+            if real in self.ids:
+                continue
+            if real in id_map:
+                self.ids[real] = id_map[real]
+            elif real in pinned:
+                self.ids[real] = real
+            else:
+                number += 1
+                while str(number) in used:
+                    number += 1
+                used.add(str(number))
+                self.ids[real] = str(number)
+
+    def relabel(self, html: str, site: str) -> str:
+        """Every found id where it was found, and long ones wherever they occur."""
+
+        def replace(match: re.Match[str]) -> str:
+            real = match.group("id")
+            if real not in self.ids:
+                return match.group(0)
+            if match.group("context") is None and len(real) < MIN_ANYWHERE_ID_DIGITS:
+                return match.group(0)
+            return (match.group("context") or "") + self.ids[real]
+
+        # One pass, so an id is never replaced twice (a real id may equal a synthetic one).
+        return LEAGUE_ID_TOKEN[site].sub(replace, html)
+
+
+def _league_ids(tree: LexborHTMLParser, html: str, site: str) -> list[str]:
+    """Every league id on the page, in order of first appearance."""
+    if site == "yahoo":
+        return [match.group(1) for match in YAHOO_LEAGUE_ID.finditer(html)]
+    nodes = tree.css(f"{BBM_LEAGUE_SELECT}, {BBM_LEAGUE_VALUES}")
+    values = [(node.attributes.get("value") or node.attributes.get("data-value") or "").strip() for node in nodes]
+    return [value for value in values if value.isdigit()]
 
 
 def _norm(text: str | None) -> str:
@@ -309,6 +388,7 @@ def sanitize(
     extra_names: list[str] | None = None,
     keep_teams: list[str] | None = None,
     name_map: dict[str, str] | None = None,
+    id_map: dict[str, str] | None = None,
 ) -> str:
     tree = LexborHTMLParser(html)
     for node in tree.css(REMOVED_TAGS):
@@ -377,6 +457,7 @@ def sanitize(
                 node.attrs[attr] = replace_names(value)
 
     out = tree.html or ""
+    out = _LeagueIds(_league_ids(tree, out, site), id_map or {}).relabel(out, site)
     # Slugs only in the /profile/<slug> path position, and only whole (a short slug
     # such as "c" must not touch markup or other URLs).
     for slug, label in slug_map.items():
@@ -414,11 +495,22 @@ def main(argv: list[str] | None = None) -> int:
         metavar="NAME=LABEL",
         help="pin a league/team name to a label, e.g. 'My League=League 1' (repeatable)",
     )
+    parser.add_argument(
+        "--map-id",
+        action="append",
+        default=[],
+        metavar="ID=SYNTHETIC",
+        help="pin a league id to a synthetic id, e.g. '12345=90004' (repeatable)",
+    )
     args = parser.parse_args(argv)
     name_map = dict(item.split("=", 1) for item in args.map)
+    pairs = [item.partition("=") for item in args.map_id]
+    if not all(real.isdigit() and fake.isdigit() for real, _, fake in pairs):
+        parser.error("--map-id takes ID=SYNTHETIC, both numbers")
+    id_map = {real: fake for real, _, fake in pairs}
     html = args.src.read_text(encoding="utf-8")
     args.dst.parent.mkdir(parents=True, exist_ok=True)
-    args.dst.write_text(sanitize(html, args.site, args.name, args.keep_team, name_map), encoding="utf-8")
+    args.dst.write_text(sanitize(html, args.site, args.name, args.keep_team, name_map, id_map), encoding="utf-8")
     print(f"{args.dst}: {args.dst.stat().st_size} bytes")
     return 0
 

@@ -455,8 +455,8 @@ def test_daily_brief_envelope_serializes(real_advisor):
     assert all(set(a) == {"source", "fetched_at", "stale"} for a in result["ages"])
     assert all(isinstance(n, str) for n in result["notices"])
     leagues = result["data"]["leagues"]
-    assert set(leagues) == {"51347", "57243"}
-    brief = leagues["51347"]
+    assert set(leagues) == {"52201", "55501"}
+    brief = leagues["52201"]
     assert brief["name"] == "Hoops League"
     analysis = brief["analysis"]
     assert analysis["objective"] == "categories"

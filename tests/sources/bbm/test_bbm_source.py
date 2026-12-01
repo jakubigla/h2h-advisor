@@ -86,8 +86,8 @@ def make(pages, replies=None, aliases=None):
 
 
 DAILY = load("daily_2026-11-25.html")
-ROS = load("ros.html")  # league 30008, "Top Free Agents+My"
-LEAGUE_VIEW = load("ros_league.html")  # league 602, "Top Free Agents+My"
+ROS = load("ros.html")  # league 30101, "Top Free Agents+My"
+LEAGUE_VIEW = load("ros_league.html")  # league 703, "Top Free Agents+My"
 ALL_AND_MINE = urls.FILTER_ALL_AVAILABLE_AND_MINE
 
 
@@ -191,60 +191,60 @@ def test_ros_filter_not_applied_is_an_error():
 def test_league_view_already_on_that_league_and_filter_needs_no_postback():
     ready = with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)
     session, source = make({ROS_URL: ready})
-    page = source.league_view("602")
+    page = source.league_view("703")
     assert session.postbacks == []
     assert session.fetches == [("bbm", ROS_URL)]
-    assert page.league_value == "602"
+    assert page.league_value == "703"
 
 
 def test_league_view_switches_league_with_one_postback_when_filter_sticks():
     reply = with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)
-    session, source = make({ROS_URL: ROS}, [reply])  # page shows 30008
-    page = source.league_view("602")
+    session, source = make({ROS_URL: ROS}, [reply])  # page shows 30101
+    page = source.league_view("703")
     assert session.postbacks == [
         (
             "bbm",
             ROS_URL,
             urls.LEAGUE_CONTROL,
-            {urls.LEAGUE_CONTROL: "602", urls.FILTER_CONTROL: ALL_AND_MINE},
+            {urls.LEAGUE_CONTROL: "703", urls.FILTER_CONTROL: ALL_AND_MINE},
         )
     ]
-    assert page.league_value == "602"
+    assert page.league_value == "703"
     assert page.filter_value == ALL_AND_MINE
 
 
 def test_league_view_resets_the_filter_when_it_did_not_stick():
-    league_only = LEAGUE_VIEW  # league 602 but filter "Top Free Agents+My"
+    league_only = LEAGUE_VIEW  # league 703 but filter "Top Free Agents+My"
     final = with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)
     session, source = make({ROS_URL: ROS}, [league_only, final])
-    page = source.league_view("602")
+    page = source.league_view("703")
     assert [p[2] for p in session.postbacks] == [
         urls.LEAGUE_CONTROL,
         urls.FILTER_CONTROL,
     ]
     assert session.postbacks[1][3] == {urls.FILTER_CONTROL: ALL_AND_MINE}
-    assert page.league_value == "602"
+    assert page.league_value == "703"
     assert page.filter_value == ALL_AND_MINE
 
 
 def test_league_view_on_the_right_league_only_fixes_the_filter():
     session, source = make({ROS_URL: LEAGUE_VIEW}, [with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)])
-    source.league_view("602")
+    source.league_view("703")
     assert [p[2] for p in session.postbacks] == [urls.FILTER_CONTROL]
 
 
 def test_league_view_never_returns_another_leagues_data():
-    still_other = with_state(ROS, filter_value=ALL_AND_MINE)  # still 30008
+    still_other = with_state(ROS, filter_value=ALL_AND_MINE)  # still 30101
     session, source = make({ROS_URL: ROS}, [still_other])
-    with pytest.raises(BbmStateError, match="602"):
-        source.league_view("602")
+    with pytest.raises(BbmStateError, match="703"):
+        source.league_view("703")
     assert len(session.postbacks) == 1  # no retry loop
 
 
 def test_league_view_filter_still_wrong_after_second_postback_is_an_error():
     session, source = make({ROS_URL: ROS}, [LEAGUE_VIEW, LEAGUE_VIEW])
     with pytest.raises(BbmStateError, match=ALL_AND_MINE):
-        source.league_view("602")
+        source.league_view("703")
     assert len(session.postbacks) == 2
 
 
@@ -264,14 +264,14 @@ def test_league_options_reuse_the_last_loaded_page():
     source.ros()
     options = source.league_options()
     assert len(session.fetches) == 1
-    assert options["602"].startswith("_1. ")
+    assert options["703"].startswith("_1. ")
 
 
 def test_league_options_load_the_ros_page_when_nothing_is_cached():
     session, source = make({ROS_URL: ROS})
     options = source.league_options()
     assert session.fetches == [("bbm", ROS_URL)]
-    assert {"602", "30008", "28681", "26949", "31648"} <= set(options)
+    assert {"703", "30101", "21106", "21103", "21108"} <= set(options)
 
 
 # --- known state: no redundant GETs ----------------------------------------------
@@ -294,13 +294,13 @@ def test_league_view_after_ros_posts_back_without_another_get():
     league_view = with_state(LEAGUE_VIEW, filter_value=ALL_AND_MINE)
     session, source = make({ROS_URL: ROS}, [ros_all, league_view])
     source.ros()
-    page = source.league_view("602")
+    page = source.league_view("703")
     assert session.fetches == [("bbm", ROS_URL)]
     assert [p[2] for p in session.postbacks] == [
         urls.FILTER_CONTROL,
         urls.LEAGUE_CONTROL,
     ]
-    assert page.league_value == "602"
+    assert page.league_value == "703"
 
 
 def test_page_left_since_is_loaded_again():

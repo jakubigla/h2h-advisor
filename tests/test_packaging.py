@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from selectolax.lexbor import LexborHTMLParser
 
 from h2h_advisor import server
 
@@ -211,8 +212,41 @@ PRIVATE_NAME_HASHES = frozenset(
         "1573952f87c33fdedc95a44039f36eb470c103708ac4f7f8ddd2b8ad1e2071ad",  # pragma: allowlist secret
         "b6e36ddb1128e517fc6fd3591eca065485aa32308072de6302aaef737aff808b",  # pragma: allowlist secret
         "8cba27dc9dcaa45d68344bf3258b216a7f4a943373dd978eb3fef213d6b52742",  # pragma: allowlist secret
+        "8090d0d2a15a62adf2d3a5bab97e6605b8fec048cff686f0042a137e2a8f8e5d",  # pragma: allowlist secret
     }
 )
+# League ids are short numbers, so a hash would not hide them: instead every league id
+# the tests, skills and docs use must be a synthetic one from this list.
+SYNTHETIC_LEAGUE_IDS = frozenset(
+    {
+        # Yahoo, in the fixtures (same order as the ids they replaced).
+        "52201", "55501", "58801", "220201", "250501",
+        # BBM league switch values in the fixtures.
+        "703", "4401", "4402", "4403", "30101",
+        "21101", "21102", "21103", "21104", "21105", "21106", "21107", "21108",
+        # Made up for unit tests, evals and examples.
+        "1", "123", "1001", "1002", "1003", "1234", "4567", "11111", "22222", "33333",
+        "24680", "41234", "48213", "51001", "51002",
+    }
+    | {str(n) for n in range(90001, 90100)}  # scripts/sanitize_fixture.py's ids
+)  # fmt: skip
+LEAGUE_ID_DIRS = {"tests", "skills", "docs"}
+LEAGUE_ID_SHAPES = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"/nba/(\d+)",
+        r"%2Fnba%2F(\d+)",
+        r"\b(?:nba|\d+)\.l\.(\d+)",
+        r"[?&;]lid=(\d+)",
+        r"\bname=\"lid\"[^<>]*?\bvalue=\"(\d+)",
+        r"league[_-]?id(?:[\"']|&quot;)?\s*[:=]\s*(?:[\"']|&quot;)?(\d+)",
+        r"pageTitleRowLeague\W{1,8}(\d+)",
+        r"(?<![\w.])(\d+) = _?\d+\. ",  # BBM's league list in a notice: "<value> = _2. <name>"
+    )
+]
+BBM_LEAGUE_SWITCH = "select[name='pageTitleRowLeague'] option, div[data-name='pageTitleRowLeague'] [data-value]"
+# A Yahoo fixture is named after its league: "team_<id>.html", "team_<id>_empty_slot.html".
+FIXTURE_NAME_ID = re.compile(r"_(\d+)(?=[_.])")
 MAX_NAME_WORDS = 5
 # Letters and digits only: "_", "/", "-" and "." split words, so a name inside a
 # file name or a path ("x_name.html") is still a word of its own.
@@ -266,6 +300,59 @@ def test_repo_names_no_real_leagues_or_teams():
         if name_hashes(relative + "\n" + text) & PRIVATE_NAME_HASHES:
             hits.append(relative)
     assert not hits, f"private league/team names in: {hits}"
+
+
+def league_ids(text: str) -> set[str]:
+    """Every number the text uses as a Yahoo or Basketball Monster league id."""
+    found = {match.group(1) for shape in LEAGUE_ID_SHAPES for match in shape.finditer(text)}
+    if "pagetitlerowleague" in text.casefold():  # BBM's league switch, in a page or a snippet
+        tree = LexborHTMLParser(text)
+        for node in tree.css(BBM_LEAGUE_SWITCH):
+            found.add(node.attributes.get("value") or node.attributes.get("data-value") or "")
+    return {league_id for league_id in found if league_id.isdigit()}
+
+
+def test_league_id_check_flags_ids_outside_the_synthetic_set():
+    # Self-check with a real-looking id that is not synthetic, put in at run time so this
+    # file itself passes the check below.
+    probe = "12345"
+    templates = [
+        '<a href="/nba/<ID>/6">',
+        "redir=%2Fnba%2F<ID>%2Fplayers",
+        'data-key="nba.l.<ID>.t.6"',
+        '{"team_key": "466.l.<ID>.t.6"}',
+        "/report?tid=6&amp;lid=<ID>&amp;crumb=X",
+        '<input type="hidden" name="lid" value="<ID>">',
+        '{"league_id": "<ID>"}',
+        "leagueId: <ID>",
+        '<div data-league-id="<ID>">',
+        'bbm_league_id = "<ID>"',
+        '("pageTitleRowLeague", "<ID>")',
+        "BBM leagues: <ID> = _2. Some League (Yahoo!)",
+        '<select name="pageTitleRowLeague"><option value="<ID>">_2. League 2</option></select>',
+        '<div data-name="pageTitleRowLeague"><div data-value="<ID>">_2. League 2</div></div>',
+    ]
+    for template in templates:
+        snippet = template.replace("<ID>", probe)
+        assert league_ids(snippet) - SYNTHETIC_LEAGUE_IDS == {probe}, snippet
+        assert not league_ids(template.replace("<ID>", "90042")) - SYNTHETIC_LEAGUE_IDS  # the sanitizer's
+    assert FIXTURE_NAME_ID.search(f"team_{probe}_empty_slot.html").group(1) == probe
+    assert FIXTURE_NAME_ID.search(f"settings_{probe}.html").group(1) == probe
+    assert FIXTURE_NAME_ID.search("daily_2026-11-25.html") is None
+
+
+def test_repo_league_ids_are_synthetic():
+    hits = {}
+    for path in repo_text_files():
+        relative = path.relative_to(ROOT)
+        if relative.parts[0] not in LEAGUE_ID_DIRS:
+            continue
+        ids = league_ids(path.read_text(encoding="utf-8", errors="ignore"))
+        named = FIXTURE_NAME_ID.search(path.name) if relative.parts[:2] == ("tests", "fixtures") else None
+        ids |= {named.group(1)} if named else set()
+        if ids - SYNTHETIC_LEAGUE_IDS:
+            hits[str(relative)] = sorted(ids - SYNTHETIC_LEAGUE_IDS)
+    assert not hits, f"league ids that are not synthetic (real ones must never be committed): {hits}"
 
 
 def test_shared_agent_settings_ask_the_owner_for_nothing():

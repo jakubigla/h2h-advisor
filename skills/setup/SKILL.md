@@ -114,10 +114,10 @@ Where the user has no view, the default is a fine answer; offer it as one.
    view is read only when that list fails to load. So `get_free_agents(league, limit=1)` normally
    carries neither notice below and there is nothing to ask. If one shows:
    - "matched <league> ↔ BBM <name>": matched by name, nothing to write. Mention it.
-   - "set bbm_league_id for <league> (BBM leagues: 30008 = _2. I Liga H2H … (Yahoo!); …)":
+   - "set bbm_league_id for <league> (BBM leagues: 24680 = _2. I Liga Hoops (Yahoo!); …)":
      propose the closest name and ask. BBM decorates names with a leading "_2." and a trailing
      "(Yahoo!)", and small spellings differ ("1 Liga" vs "I Liga"). Write the option **value**,
-     quoted (`bbm_league_id = "30008"`), never the visible name, and never a value another league
+     quoted (`bbm_league_id = "24680"`), never the visible name, and never a value another league
      already pins.
    - "BBM leagues: none loaded": BBM did not load this time. Retry later; do not guess.
 2. **Never-drop.** Players protected all season, globally or for one league. Ask who; a

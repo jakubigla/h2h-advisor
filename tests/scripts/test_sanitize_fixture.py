@@ -219,7 +219,7 @@ def test_yahoo_league_and_team_names_become_league_n_and_team_n():
     for name in ("Quokka", "Wombat", "Emu", "Dingo"):
         assert name not in out, name
     assert "<title>League 1 - Team 1 | Fantasy Basketball</title>" in out
-    assert '<a href="/nba/123">League 1</a>' in out
+    assert '<a href="/nba/90001">League 1</a>' in out
     assert ">Team 1</a>" in out and ">Team 2</a>" in out  # own team, opponent
     assert ">Today</a>" in out  # a stat tab of the team page, not a team
     assert "Team 1's Players roster" in out
@@ -248,7 +248,7 @@ def test_yahoo_settings_league_name_and_custom_url():
 def test_team_name_never_touches_player_names():
     body = f'<a href="/nba/123/4">Jaylen Brown</a>{PLAYER}<p>Jaylen Brown</p>'
     out = sanitize(page(body), "yahoo")
-    assert '<a href="/nba/123/4">Team 1</a>' in out
+    assert '<a href="/nba/90001/4">Team 1</a>' in out
     assert ">Jaylen Brown</a></td>" in out  # the player link
     assert "<p>Team 1</p>" in out
 
@@ -273,30 +273,32 @@ def test_name_map_fixes_labels_across_pages():
         "yahoo",
         name_map={"Quokka Cup": "League 4", "Emu Gang": "Team 1"},
     )
-    assert '<a href="/nba/123">League 4</a>' in out
+    assert '<a href="/nba/90001">League 4</a>' in out
     assert ">Team 1</a>" in out and "<title>League 4 - Team 2 |" in out
     assert "Emu" not in out
 
 
 BBM_LEAGUE_SELECT = (
     '<span class="bm-custom-select-value">_1. Quokka Cup  (Yahoo!)</span>'
-    '<div data-value="602" class="bm-custom-select-option selected">'
+    '<div data-value="1001" class="bm-custom-select-option selected">'
     "_1. Quokka Cup  (Yahoo!)</div>"
     '<select name="pageTitleRowLeague">'
-    '<option value="602" selected="selected">_1. Quokka Cup  (Yahoo!)</option>'
-    '<option value="30008">_2. I Liga Emu$  (Yahoo!)</option>'
-    '<option value="5344">1. dingoroto  (Yahoo!)</option>'
+    '<option value="1001" selected="selected">_1. Quokka Cup  (Yahoo!)</option>'
+    '<option value="41234">_2. I Liga Emu$  (Yahoo!)</option>'
+    '<option value="1003">1. dingoroto  (Yahoo!)</option>'
     "</select>"
 )
 
 
-def test_bbm_league_options_keep_values_and_ordinals():
+def test_bbm_league_options_get_synthetic_values_and_keep_ordinals():
     out = sanitize(page(BBM_LEAGUE_SELECT), "bbm")
     for name in ("Quokka", "Emu", "dingo"):
         assert name not in out, name
-    assert '<option value="602" selected="selected">_1. League 1  (Yahoo!)</option>' in out
-    assert '<option value="30008">_2. League 2  (Yahoo!)</option>' in out
-    assert '<option value="5344">1. League 3  (Yahoo!)</option>' in out
+    for value in ("1001", "41234", "1003"):
+        assert value not in out, value
+    assert '<option value="90001" selected="selected">_1. League 1  (Yahoo!)</option>' in out
+    assert '<option value="90002">_2. League 2  (Yahoo!)</option>' in out
+    assert '<option value="90003">1. League 3  (Yahoo!)</option>' in out
     assert '<span class="bm-custom-select-value">_1. League 1  (Yahoo!)</span>' in out
     assert sanitize(out, "bbm") == out
 
@@ -320,7 +322,7 @@ def test_cli_map_option(tmp_path):
     src, dst = tmp_path / "in.html", tmp_path / "out.html"
     src.write_text(YAHOO_LEAGUE_PAGE, encoding="utf-8")
     sanitize_fixture.main(["yahoo", str(src), str(dst), "--map", "Quokka Cup=League 5"])
-    assert '<a href="/nba/123">League 5</a>' in dst.read_text(encoding="utf-8")
+    assert '<a href="/nba/90001">League 5</a>' in dst.read_text(encoding="utf-8")
 
 
 def test_yahoo_team_page_title_names_the_league_and_own_team():
@@ -339,3 +341,91 @@ def test_yahoo_team_page_title_names_the_league_and_own_team():
 def test_mapped_names_are_replaced_even_where_no_rule_finds_them():
     out = sanitize(page("<p>Go Wombat City!</p>"), "bbm", name_map={"Wombat City": "Team 7"})
     assert "<p>Go Team 7!</p>" in out
+
+
+YAHOO_LEAGUE_IDS_PAGE = page(
+    '<a href="/nba/48213">Home</a>'
+    '<a href="https://basketball.fantasysports.yahoo.com/nba/48213/6/team?week=2">Mine</a>'
+    '<a href="https://sports.yahoo.com/nba/players/48213">A player</a>'
+    '<a href="/x?redir=https%3A%2F%2Fbasketball.fantasysports.yahoo.com%2Fnba%2F48213%2Fplayers">P</a>'
+    '<a href="/report?tid=6&amp;lid=48213&amp;crumb=abc">Report</a>'
+    '<form><input type="hidden" name="lid" value="48213"></form>'
+    '<div data-league-id="48213" data-key="nba.l.48213.t.6"></div>'
+    '<span data-json=\'{"league_id":"48213","team_key":"466.l.48213.t.6"}\'></span>'
+    '<span data-json=\'{"leagueId":"123"}\'></span>'
+    '<a name="w-48213-6014">watch</a>'
+    "<table><tr><td>League ID:</td><td><b>48213</b></td></tr></table>"
+    '<a href="/nba/123/4">Other league</a>'
+    "<table><tr><td>123</td><td>1482130</td></tr></table>"
+)
+
+
+def test_yahoo_league_ids_become_synthetic_ids_everywhere():
+    out = sanitize(YAHOO_LEAGUE_IDS_PAGE, "yahoo")
+    assert '<a href="/nba/90001">League 1</a>' in out
+    assert "yahoo.com/nba/90001/6/team?week=2" in out
+    assert "%2Fnba%2F90001%2Fplayers" in out
+    assert "lid=90001&amp;crumb=X" in out
+    assert 'name="lid" value="90001"' in out
+    assert 'data-league-id="90001" data-key="nba.l.90001.t.6"' in out
+    assert "&quot;league_id&quot;:&quot;90001&quot;,&quot;team_key&quot;:&quot;466.l.90001.t.6" in out
+    assert "&quot;leagueId&quot;:&quot;90002&quot;" in out  # a short id, found by its key
+    assert 'name="w-90001-6014"' in out  # a long id is replaced wherever it occurs
+    assert "<b>90001</b>" in out
+    assert '<a href="/nba/90002/4">' in out  # the second league, a short id
+    # A short id is a plain number elsewhere; numbers that only contain an id are not it.
+    assert "<td>123</td><td>1482130</td>" in out
+    assert "sports.yahoo.com/nba/players/48213" not in out  # long: the same number anywhere
+    assert sanitize(out, "yahoo") == out
+
+
+def test_league_id_map_fixes_ids_across_pages():
+    out = sanitize(YAHOO_LEAGUE_IDS_PAGE, "yahoo", id_map={"123": "90001", "48213": "90007"})
+    assert '<a href="/nba/90007">League 1</a>' in out
+    assert '<a href="/nba/90001/4">' in out
+    again = sanitize(out, "yahoo", id_map={"123": "90001", "48213": "90007"})
+    assert again == out  # pinned synthetic ids keep their value
+    partly = sanitize(YAHOO_LEAGUE_IDS_PAGE, "yahoo", id_map={"123": "90001"})
+    assert '<a href="/nba/90002">League 1</a>' in partly  # 90001 is taken by the pin
+    assert '<a href="/nba/90001/4">' in partly
+
+
+def test_a_real_id_equal_to_a_synthetic_id_is_replaced_once():
+    html = page('<a href="/nba/48213">A</a><a href="/nba/90001">B</a><p>90001 48213</p>')
+    out = sanitize(html, "yahoo")
+    assert '<a href="/nba/90001">League 1</a><a href="/nba/90002">League 2</a>' in out
+    assert "<p>90002 90001</p>" in out
+
+
+def test_bbm_long_league_value_is_replaced_elsewhere_and_short_one_only_in_the_switch():
+    switch = (
+        '<div data-name="pageTitleRowLeague" class="bm-custom-select">'
+        '<div data-value="1001" class="bm-custom-select-option">_1. Quokka Cup  (Yahoo!)</div>'
+        '<div data-value="41234" class="bm-custom-select-option">_2. Emu Cup  (Yahoo!)</div></div>'
+        '<select name="pageTitleRowLeague"><option value="1001">_1. Quokka Cup  (Yahoo!)</option>'
+        '<option value="41234" selected="selected">_2. Emu Cup  (Yahoo!)</option></select>'
+        '<select name="other"><option value="12">12 games</option></select>'
+        "<table><tr><td>1001</td><td>41234</td></tr></table>"
+    )
+    out = sanitize(page(switch), "bbm")
+    assert '<div data-value="90001" class="bm-custom-select-option">_1. League 1  (Yahoo!)</div>' in out
+    assert '<div data-value="90002" class="bm-custom-select-option">_2. League 2  (Yahoo!)</div>' in out
+    assert '<option value="90002" selected="selected">_2. League 2  (Yahoo!)</option>' in out
+    assert '<option value="12">12 games</option>' in out
+    assert "<td>1001</td><td>90002</td>" in out
+
+
+def test_cli_map_id_option(tmp_path):
+    src, dst = tmp_path / "in.html", tmp_path / "out.html"
+    src.write_text(YAHOO_LEAGUE_PAGE, encoding="utf-8")
+    sanitize_fixture.main(["yahoo", str(src), str(dst), "--map-id", "123=90004"])
+    assert '<a href="/nba/90004">League 1</a>' in dst.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("pair", ["123", "123=League 4", "abc=90004"])
+def test_cli_map_id_needs_two_numbers(tmp_path, pair):
+    src, dst = tmp_path / "in.html", tmp_path / "out.html"
+    src.write_text(YAHOO_LEAGUE_PAGE, encoding="utf-8")
+    with pytest.raises(SystemExit):
+        sanitize_fixture.main(["yahoo", str(src), str(dst), "--map-id", pair])
+    assert not dst.exists()

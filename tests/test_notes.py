@@ -16,7 +16,7 @@ def test_no_file_means_no_notes(home):
 
 def test_add_defaults_to_two_weeks_and_round_trips(home):
     path = paths.notes_file()
-    note = notes.add(path, "keep", "Backup Big", "57243", "starter is out: more minutes", TODAY)
+    note = notes.add(path, "keep", "Backup Big", "55501", "starter is out: more minutes", TODAY)
     assert note.until == TODAY + timedelta(days=DEFAULT_DAYS)
     assert note.created == TODAY and note.id == 1
     assert notes.load(path) == [note]
@@ -28,7 +28,7 @@ def test_note_counts_through_its_last_day_then_expires(home):
         path,
         "drop_first",
         "Bench Wing",
-        "57243",
+        "55501",
         "useless",
         TODAY,
         until=TODAY + timedelta(days=3),
@@ -39,9 +39,9 @@ def test_note_counts_through_its_last_day_then_expires(home):
 
 def test_active_filters_by_league_and_all_applies_everywhere(home):
     path = paths.notes_file()
-    notes.add(path, "keep", "Shot Blocker", "57243", "blocks", TODAY)
+    notes.add(path, "keep", "Shot Blocker", "55501", "blocks", TODAY)
     notes.add(path, "keep", "Victor Wembanyama", ALL_LEAGUES, "franchise", TODAY)
-    assert {n.player for n in notes.active(path, TODAY, "57243")} == {
+    assert {n.player for n in notes.active(path, TODAY, "55501")} == {
         "Shot Blocker",
         "Victor Wembanyama",
     }
@@ -50,10 +50,10 @@ def test_active_filters_by_league_and_all_applies_everywhere(home):
 
 def test_a_new_note_on_the_same_player_and_league_replaces_the_old_one(home):
     path = paths.notes_file()
-    notes.add(path, "keep", "Bench Wing", "57243", "upside", TODAY)
-    newer = notes.add(path, "drop_first", "bench wing", "57243", "useless after all", TODAY)
+    notes.add(path, "keep", "Bench Wing", "55501", "upside", TODAY)
+    newer = notes.add(path, "drop_first", "bench wing", "55501", "useless after all", TODAY)
     assert notes.load(path) == [newer]
-    other_league = notes.add(path, "keep", "Bench Wing", "51347", "fine there", TODAY)
+    other_league = notes.add(path, "keep", "Bench Wing", "52201", "fine there", TODAY)
     assert notes.load(path) == [newer, other_league]
 
 
@@ -114,41 +114,41 @@ WEEK_END = date(2026, 12, 13)
 
 def test_week_build_round_trips_and_counts_through_its_last_day(home):
     path = paths.notes_file()
-    wb = notes.set_week_build(path, "57243", ["TO"], ["AST", "PTS"], "odd opponent", TODAY, WEEK_END)
+    wb = notes.set_week_build(path, "55501", ["TO"], ["AST", "PTS"], "odd opponent", TODAY, WEEK_END)
     assert wb.punt == ("TO",) and wb.strong == ("AST", "PTS") and wb.until == WEEK_END
     assert notes.load_week_builds(path) == [wb]
-    assert notes.active_week_builds(path, WEEK_END, "57243") == [wb]
-    assert notes.active_week_builds(path, WEEK_END + timedelta(days=1), "57243") == []
-    assert notes.active_week_builds(path, TODAY, "51347") == []
+    assert notes.active_week_builds(path, WEEK_END, "55501") == [wb]
+    assert notes.active_week_builds(path, WEEK_END + timedelta(days=1), "55501") == []
+    assert notes.active_week_builds(path, TODAY, "52201") == []
 
 
 def test_expired_week_builds_are_pruned_on_every_write(home):
     path = paths.notes_file()
-    old = notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
-    current = notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
+    old = notes.set_week_build(path, "52201", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
+    current = notes.set_week_build(path, "55501", ["TO"], [], "", TODAY, WEEK_END)
     assert notes.load_week_builds(path) == [current]
-    notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
+    notes.set_week_build(path, "52201", ["BLK"], [], "", TODAY - timedelta(days=30), TODAY - timedelta(days=1))
     notes.add(path, "keep", "A", "1", "", TODAY)
     assert notes.load_week_builds(path) == [current] and old.id < current.id
 
 
 def test_a_new_week_build_replaces_the_leagues_old_one_and_keeps_player_notes(home):
     path = paths.notes_file()
-    note = notes.add(path, "keep", "Flemings", "57243", "assists", TODAY)
-    notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
-    newer = notes.set_week_build(path, "57243", ["TO", "FT_PCT"], ["PTS"], "", TODAY, WEEK_END)
-    other = notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY, WEEK_END)
+    note = notes.add(path, "keep", "Flemings", "55501", "assists", TODAY)
+    notes.set_week_build(path, "55501", ["TO"], [], "", TODAY, WEEK_END)
+    newer = notes.set_week_build(path, "55501", ["TO", "FT_PCT"], ["PTS"], "", TODAY, WEEK_END)
+    other = notes.set_week_build(path, "52201", ["BLK"], [], "", TODAY, WEEK_END)
     assert notes.load_week_builds(path) == [newer, other]
     assert notes.load(path) == [note]
     # ids are shared with notes, so one remove_note id names either
     assert len({note.id, newer.id, other.id}) == 3
-    later = notes.add(path, "keep", "Other", "57243", "", TODAY)
+    later = notes.add(path, "keep", "Other", "55501", "", TODAY)
     assert notes.load_week_builds(path) == [newer, other] and later.id > other.id
 
 
 def test_remove_takes_a_week_build_by_id(home):
     path = paths.notes_file()
-    wb = notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
+    wb = notes.set_week_build(path, "55501", ["TO"], [], "", TODAY, WEEK_END)
     assert notes.remove(path, wb.id) == wb
     assert notes.load_week_builds(path) == []
 
@@ -163,7 +163,7 @@ def test_remove_takes_a_week_build_by_id(home):
 )
 def test_bad_week_builds_are_refused(home, punt, strong, until, message):
     with pytest.raises(ValueError, match=message):
-        notes.set_week_build(paths.notes_file(), "57243", punt, strong, "", TODAY, until)
+        notes.set_week_build(paths.notes_file(), "55501", punt, strong, "", TODAY, until)
 
 
 def test_a_write_keeps_keys_another_version_wrote(home):
