@@ -47,7 +47,9 @@ INSTRUCTIONS = (
     "When the user gives guidance on a player that should outlast this answer "
     "('keep him for now', 'drop him first'), store it with add_note: notes expire "
     "(two weeks unless until is given), the analysis follows the active ones, and "
-    "the note tools write only a local file."
+    "the note tools write only a local file. Guidance on categories for this "
+    "matchup ('this week punt TO', 'we can win AST', 'we need points') goes to "
+    "set_week_build: it overrides the season build until the matchup ends."
 )
 
 Horizon = Literal["today", "rest_of_week"]
@@ -373,8 +375,8 @@ def add_note(
 
 @_note_tool(
     "List notes",
-    "The user's notes that still count today, for one league (with the all-leagues "
-    "ones) or, without league, every league.",
+    "The user's notes and week builds that still count today, for one league (with the "
+    "all-leagues notes) or, without league, every league.",
     idempotent=True,
 )
 def list_notes(league: str | None = None) -> dict[str, Any]:
@@ -383,11 +385,42 @@ def list_notes(league: str | None = None) -> dict[str, Any]:
 
 @_note_tool(
     "Remove note",
-    "Forget one note by its id (from add_note or list_notes), when the user's guidance no longer holds.",
+    "Forget one note or week build by its id (from add_note, set_week_build or list_notes), "
+    "when the user's guidance no longer holds.",
     idempotent=True,
 )
 def remove_note(note_id: int) -> dict[str, Any]:
     return _respond("remove_note", note_id=note_id)
+
+
+@_note_tool(
+    "Set week build",
+    "Change one league's punt and strong categories for one matchup, over its season "
+    "build (config or inferred), when the opponent changes what is worth chasing "
+    "('this week punt TO, we can win AST and need PTS'). punt and strong are category "
+    "names (FG_PCT, FT_PCT, TPM, PTS, REB, AST, STL, BLK, TO); a list given replaces the "
+    "season's, and a category named leaves the other list. until (YYYY-MM-DD) is the "
+    "last day it counts; default the matchup's last day. A new one replaces the "
+    "league's older one; list_notes lists it and remove_note removes it by id. It "
+    "shapes this matchup only: rest-of-season values, upgrades and trades keep the "
+    "season build.",
+    idempotent=False,
+)
+def set_week_build(
+    league: str,
+    punt: list[str] | None = None,
+    strong: list[str] | None = None,
+    reason: str = "",
+    until: str | None = None,
+) -> dict[str, Any]:
+    return _respond(
+        "set_week_build",
+        league=league,
+        punt=list(punt or []),
+        strong=list(strong or []),
+        reason=reason,
+        until=None if until is None else _parse_date(until, "until"),
+    )
 
 
 def run() -> None:

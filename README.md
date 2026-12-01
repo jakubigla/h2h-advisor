@@ -231,8 +231,9 @@ local notes file (your short-lived guidance, see Configuration). None changes an
 | `daily_brief` | Status or moves for one or all leagues in one call |
 | `status` | Login state, page loads against the daily caps, cache ages, blocked requests |
 | `add_note` | Remember guidance on a player until a date: `keep` (never a drop) or `drop_first` |
-| `list_notes` | The notes that still count today |
-| `remove_note` | Forget one note |
+| `list_notes` | The notes and week builds that still count today |
+| `remove_note` | Forget one note or week build |
+| `set_week_build` | Punt and strong categories for one matchup, over the season build, until it ends |
 
 ## How it works
 
@@ -301,6 +302,14 @@ week. Each note has a last day (two weeks by default,
 the week's end for "this week") and stops counting after it. Notes live in
 `~/.local/share/h2h-advisor/notes.json`, are read on every call (no reconnect needed), and the
 brief lists the active ones. `list_notes` and `remove_note` show and forget them.
+
+The same goes for categories in one matchup. An opponent with an odd build can turn your season's
+plan around ("this week we lose TO but can win AST, and we need points"): Claude stores a **week
+build** with `set_week_build`. Its punt and strong categories replace the season's (a category it
+names leaves the other list) until the matchup's last day, two-week matchups included, then the
+season build is back on its own. It shapes this matchup only: rest-of-season values (drop ranking,
+long-term upgrades, trades) keep the season build. It sits in the same notes file and shows with
+the notes. An older install sharing the file drops week builds on its next note write: update both.
 
 Drop candidates are ranked by rest-of-season value **for the league's build**: the mean of
 Basketball Monster's category values over the categories not punted. A shot-blocker who scores

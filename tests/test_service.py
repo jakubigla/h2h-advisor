@@ -1422,6 +1422,95 @@ def test_unreadable_notes_are_a_notice_not_a_failed_brief(make, tmp_path):
     assert any(n.startswith("notes ignored") for n in brief.notices)
 
 
+# -- week builds: one matchup's punts -----------------------------------------------
+
+
+def test_week_build_lasts_the_matchup_and_overrides_the_season_build(make):
+    rig = make(config=Config(leagues={A: LeagueConfig(build={"strong": ["TO", "BLK"], "punt": ["PTS"]})}))
+    assert rig.advisor.analyze_week(A).data["build"].source == "pinned"
+    env = rig.advisor.set_week_build("Hoops", punt=["to"], strong=["AST", "PTS"], reason="odd opponent")
+    wb = env.data["week_build"]
+    assert wb.league == A and wb.until == WEEK_END  # the matchup's last day
+    assert wb.punt == ("TO",) and wb.strong == ("AST", "PTS")  # names are normalised
+    build = rig.advisor.analyze_week(A).data["build"]
+    assert build.source == "week"
+    assert build.punt == {Category.TO} and build.strong == {Category.AST, Category.PTS}
+    # ...in that league only
+    assert rig.advisor.analyze_week(B).data["build"].source != "week"
+    rig.clock.advance(days=5)  # past Sun 29 Nov: the season build is back
+    assert rig.advisor.analyze_week(A).data["build"].source == "pinned"
+
+
+def test_week_build_is_listed_removed_and_named_in_the_brief(make):
+    rig = make()
+    wb = rig.advisor.set_week_build(A, punt=["TO"], strong=["AST"], until=date(2026, 11, 28)).data["week_build"]
+    listed = rig.advisor.list_notes(A).data
+    assert listed["week_builds"] == [wb] and listed["active"] == []
+    assert rig.advisor.list_notes(B).data["week_builds"] == []
+    noted = next(
+        f for f in rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]["facts"]
+        if f.startswith("Your notes")
+    )  # fmt: skip
+    assert f"#{wb.id} week build: punt TO; strong AST (until 2026-11-28)" in noted
+    removed = rig.advisor.remove_note(wb.id).data
+    assert removed["removed"] == wb and removed["week_builds"] == []
+
+
+def test_week_build_ending_today_says_so(make):
+    rig = make()
+    rig.advisor.set_week_build(A, punt=["TO"], strong=[], until=date(2026, 11, 25))
+    facts = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]["facts"]
+    assert any("week build: punt TO (ends today)" in f for f in facts)
+
+
+def test_week_build_refuses_a_category_the_league_does_not_score(make):
+    rig = make()
+    with pytest.raises(ValueError, match=r"FG%.*FG_PCT"):
+        rig.advisor.set_week_build(A, punt=["FG%"], strong=[])
+    # an eight-category league without TO: TO is a real category, but not this league's
+    world = World()
+    eight = tuple(c for c in NINE_CAT if c is not Category.TO)
+    world.settings[B] = settings(B, "Big Men League", faab=True, categories=eight)
+    with pytest.raises(ValueError, match="unknown categories TO"):
+        make(world).advisor.set_week_build(B, punt=["TO"], strong=[])
+
+
+def test_week_build_leaves_season_long_values_to_the_season_build(make):
+    # drop ranking, long-term upgrades and trades outlast the matchup
+    config = Config(leagues={A: LeagueConfig(build={"punt": ["PTS", "AST"]})})
+    rig = make(config=config)
+    with rig.advisor._calling() as call:
+        before = rig.advisor._week(call, A, "rest_of_week", False).ctx.ros_values
+    upgrades = rig.advisor.long_term_upgrades(A).data
+    brief_upgrades = rig.advisor.daily_brief([A]).data["leagues"][A]["upgrades"]
+    rig.advisor.set_week_build(A, punt=["TO"], strong=["PTS", "AST"])
+    assert rig.advisor.daily_brief([A]).data["leagues"][A]["upgrades"] == brief_upgrades
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+        assert week.ctx.ros_values == before
+        assert rig.advisor._build_for(call, A, week, season_only=True).source == "pinned"
+    assert rig.advisor.long_term_upgrades(A).data == upgrades
+    assert rig.advisor.analyze_week(A).data["build"].source == "week"
+
+
+def test_unreadable_notes_leave_the_season_build_with_a_notice(make):
+    from h2h_advisor import paths
+
+    paths.notes_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.notes_file().write_text("{broken", encoding="utf-8")
+    env = make().advisor.analyze_week(A)
+    assert env.data["build"].source != "week"
+    assert any(n.startswith("notes ignored") for n in env.notices)
+
+
+def test_week_build_without_settings_needs_an_until(make):
+    rig = make(World(errors={("settings", A): ParseError("yahoo", "no table")}))
+    with pytest.raises(ValueError, match="give until"):
+        rig.advisor.set_week_build(A, punt=["TO"], strong=[])
+    wb = rig.advisor.set_week_build(A, punt=["TO"], strong=[], until=date(2026, 11, 29)).data["week_build"]
+    assert wb.until == date(2026, 11, 29)
+
+
 def test_build_ros_leaves_punted_categories_out():
     from h2h_advisor.service import _build_ros
 
@@ -1452,6 +1541,15 @@ TRADE_EDIT = {
     },
 }
 PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})})
+
+
+def test_find_trades_follows_the_season_build_under_a_week_build(make):
+    rig = make(World(ros_edit=TRADE_EDIT), config=PUNT_PTS)
+    before = rig.advisor.find_trades("hoops").data
+    rig.advisor.set_week_build(A, punt=["TO"], strong=["PTS"])
+    after = rig.advisor.find_trades("hoops").data
+    assert after["build"] == {"punt": ["PTS"], "source": "pinned"}
+    assert after["proposals"] == before["proposals"]
 
 
 def test_find_trades_proposes_a_band_trade_for_my_build_with_bbm_tags(make):

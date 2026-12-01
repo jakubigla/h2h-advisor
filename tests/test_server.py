@@ -29,7 +29,7 @@ TOOLS = {
     "daily_brief",
     "status",
 }
-NOTE_TOOLS = {"add_note", "list_notes", "remove_note"}
+NOTE_TOOLS = {"add_note", "list_notes", "remove_note", "set_week_build"}
 NOW = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
 
 
@@ -132,6 +132,7 @@ def test_note_tools_write_only_the_local_notes_file():
         assert "local notes file" in tool.description, tool.name
         assert "never changes anything" in tool.description.lower(), tool.name
     assert "add_note" in server.INSTRUCTIONS
+    assert "set_week_build" in server.INSTRUCTIONS
 
 
 def test_server_instructions_state_the_rules():
@@ -275,6 +276,18 @@ def test_every_tool_maps_parameters_to_the_advisor(stub):
         ),
         ("list_notes", {}, "list_notes", {"league": None}),
         ("remove_note", {"note_id": 3}, "remove_note", {"note_id": 3}),
+        (
+            "set_week_build",
+            {"league": "Hoops", "punt": ["TO"], "strong": ["AST", "PTS"], "until": "2026-12-13"},
+            "set_week_build",
+            {"league": "Hoops", "punt": ["TO"], "strong": ["AST", "PTS"], "reason": "", "until": date(2026, 12, 13)},
+        ),
+        (
+            "set_week_build",
+            {"league": "Hoops", "punt": ["TO"]},
+            "set_week_build",
+            {"league": "Hoops", "punt": ["TO"], "strong": [], "reason": "", "until": None},
+        ),
     ]
     for tool, arguments, method, expected in cases:
         stub.calls.clear()
