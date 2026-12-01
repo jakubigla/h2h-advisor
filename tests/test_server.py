@@ -205,13 +205,19 @@ def test_every_tool_maps_parameters_to_the_advisor(stub):
             "get_projections",
             {"scope": "day", "date": "2026-11-26"},
             "projections",
-            {"scope": "day", "day": day, "refresh": False},
+            {"scope": "day", "day": day, "league": None, "refresh": False},
         ),
         (
             "get_projections",
             {"scope": "ros"},
             "projections",
-            {"scope": "ros", "day": None, "refresh": False},
+            {"scope": "ros", "day": None, "league": None, "refresh": False},
+        ),
+        (
+            "get_projections",
+            {"scope": "ros", "league": "Hoops"},
+            "projections",
+            {"scope": "ros", "day": None, "league": "Hoops", "refresh": False},
         ),
         (
             "get_schedule",
@@ -399,6 +405,7 @@ def test_tool_descriptions_document_parameters():
     tools = {t.name: t for t in run(server.mcp.list_tools())}
     assert "'opponent'" in tools["get_roster"].description
     assert "ignored" in tools["get_projections"].description
+    assert "default the first league" in tools["get_projections"].description
 
 
 def test_instructions_explain_the_notices():

@@ -172,20 +172,28 @@ def get_free_agents(
 
 @_tool(
     "Projections",
-    "Basketball Monster projections for one day (scope='day'; date is ISO and "
-    "defaults to today) or for the rest of the season (scope='ros'; date is "
-    "ignored).",
+    "Projections for one day (scope='day'; date is ISO and defaults to today) or for "
+    "the rest of the season (scope='ros'; date is ignored): Basketball Monster's, or "
+    'with projections = "yahoo" in config, Yahoo\'s rest-of-season lines for one '
+    "league (league is a name or id, default the first league; ignored for Basketball "
+    "Monster), on a day those of players whose team plays.",
 )
-def get_projections(scope: Literal["day", "ros"], date: str | None = None, refresh: bool = False) -> dict[str, Any]:
+def get_projections(
+    scope: Literal["day", "ros"],
+    date: str | None = None,
+    league: str | None = None,
+    refresh: bool = False,
+) -> dict[str, Any]:
     day = None if date is None else _parse_date(date, "date")
-    return _respond("projections", scope=scope, day=day, refresh=refresh)
+    return _respond("projections", scope=scope, day=day, league=league, refresh=refresh)
 
 
 @_tool(
     "NBA schedule",
     "Which NBA teams play on each day between two ISO dates, inclusive (at most 14 "
-    "days), read from Basketball Monster's daily pages: ranges beyond the current "
-    "week cost one Basketball Monster page load per day.",
+    "days), read from Basketball Monster's daily pages (ranges beyond the current "
+    "week cost one Basketball Monster page load per day), or with projections = "
+    '"yahoo" in config from ESPN\'s public scoreboard.',
 )
 def get_schedule(start: str, end: str) -> dict[str, Any]:
     first, last = _parse_date(start, "start"), _parse_date(end, "end")

@@ -17,6 +17,7 @@ import pytest
 from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
 from h2h_advisor.analysis.streamers import IlMove
+from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import BrowserBusy, FetchFailed, NeedsLogin, PageResult
 from h2h_advisor.cache import Cache
@@ -34,6 +35,7 @@ from h2h_advisor.models import (
     RosteredPlayer,
     RosterEntry,
     StatLine,
+    YahooProjection,
 )
 from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, _no_trades_reason, match_bbm_leagues
 from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
@@ -179,6 +181,10 @@ class World:
     needs_login: set[str] = field(default_factory=set)
     loads: list[str] = field(default_factory=list)
     history_calls: list[tuple[str, list[int]]] = field(default_factory=list)
+    # Yahoo mode: the players pages carry Yahoo's projection (per game line(pts), GP*)
+    projected: bool = False
+    yahoo_games: dict[str, float] = field(default_factory=dict)  # name -> GP* (default 40; 0: no games)
+    unread: set[str] = field(default_factory=set)  # names whose projection columns could not be read
 
     def count(self, url: str) -> int:
         return self.loads.count(url)
@@ -186,6 +192,15 @@ class World:
     def yahoo_player(self, p: P) -> Player:
         name = self.yahoo_names.get(p.name, p.name)
         return Player(player_key(name, p.team), name, p.team, p.positions, self.yahoo_status.get(p.name))
+
+    def with_projection(self, entry):
+        """A players-page entry (RosteredPlayer or FreeAgent) as Yahoo mode reads it."""
+        if not self.projected:
+            return entry
+        p = next(p for p in (*EVERYONE, *self.yahoo_taken, *self.bbm_extra_fas) if p.key == entry.player.key)
+        games = self.yahoo_games.get(p.name, 40.0)
+        projection = YahooProjection(games, line(p.pts)) if games > 0 else None
+        return replace(entry, projection=projection, projection_read=p.name not in self.unread)
 
 
 class FakeSession:
@@ -243,21 +258,18 @@ class FakeYahoo:
 
     def free_agents(self, league, limit=50, position=None):
         self._load("free_agents", league, f"y/players/{league}?status=A")
-        return [
-            FreeAgent(HOT.player(), False),
-            FreeAgent(MEH.player(), False),
-            *self.w.yahoo_waivers,
-        ]
+        listed = [FreeAgent(HOT.player(), False), FreeAgent(MEH.player(), False), *self.w.yahoo_waivers]
+        return [self.w.with_projection(f) for f in listed]
 
     def waivers(self, league):
         self._load("waivers", league, f"y/players/{league}?status=W")
-        return list(self.w.yahoo_waivers)
+        return [self.w.with_projection(f) for f in self.w.yahoo_waivers]
 
     def taken(self, league):
         self._load("taken", league, f"y/players/{league}?status=T")
         teams = [("9", "My Team", MINE), ("4", "Rivals", OPP), ("5", "Third Team", self.w.yahoo_taken)]
         return [
-            RosteredPlayer(self.w.yahoo_player(p), tid, name)
+            self.w.with_projection(RosteredPlayer(self.w.yahoo_player(p), tid, name))
             for tid, name, ps in teams
             for p in ps
             if p.name not in self.w.stale_taken
@@ -379,7 +391,7 @@ class Rig:
 def make(tmp_path):
     built = 0
 
-    def build(world: World | None = None, config: Config | None = None, espn=None) -> Rig:
+    def build(world: World | None = None, config: Config | None = None, espn=None, bbm_source=None) -> Rig:
         nonlocal built
         built += 1
         world = world or World()
@@ -391,7 +403,7 @@ def make(tmp_path):
             factory,
             clock,
             yahoo_source=lambda session, index, today: FakeYahoo(session, world),
-            bbm_source=lambda session, index: FakeBbm(session, world),
+            bbm_source=bbm_source or (lambda session, index: FakeBbm(session, world)),
             espn_source=espn,
         )
         return Rig(advisor, world, factory, clock, cache)
@@ -2034,3 +2046,330 @@ def test_find_trades_counts_a_player_traded_to_me_since_on_my_team_alone(make, m
     make(World(ros_edit=TRADE_EDIT, yahoo_taken=[MID]), config=PUNT_PTS).advisor.find_trades(A)
     mine = {t for name, t in seen if name == STAR.name}
     assert [t for name, t in seen if name == MID.name] == list(mine)
+
+
+# -- Yahoo mode: Yahoo's projections and ESPN's schedule, never BBM --------------------
+
+
+class FakeScoreboard(FakeEspn):
+    """ESPN with the scoreboard: SCHEDULE's teams per day; no athlete found unless mpg."""
+
+    def __init__(self, mpg=None, fail_days=()):
+        super().__init__(mpg)
+        self.days: list[date] = []
+        self.fail_days = set(fail_days)
+
+    def athlete_id(self, name, team):
+        return None if self.mpg is None else super().athlete_id(name, team)
+
+    def teams_playing(self, day):
+        self.days.append(day)
+        if day in self.fail_days:
+            raise EspnError("scoreboard down")
+        return SCHEDULE.get(day, frozenset())
+
+
+def no_bbm(calls: list):
+    def factory(session, index):
+        calls.append("bbm")
+        raise AssertionError("Yahoo mode must never build a BBM source")
+
+    return factory
+
+
+YAHOO = Config(projections="yahoo")
+ROSTERED = [*MINE, *OPP]
+
+
+def yahoo_rig(make, world: World | None = None, config: Config = YAHOO, espn=None):
+    """A Yahoo-mode rig; ``rig.bbm_calls`` records any attempt to build the BBM source."""
+    world = world or World()
+    world.projected = True
+    calls: list = []
+    rig = make(world, config, espn or FakeScoreboard(), bbm_source=no_bbm(calls))
+    rig.bbm_calls = calls
+    return rig
+
+
+def pool_values(rostered=ROSTERED, others: dict | None = None):
+    """The values the service must give: z-scores over the rostered players' lines, the
+    free agents (default HOT, MEH, WAIVER at their lines) scored against them."""
+    if others is None:
+        others = {p.key: line(p.pts) for p in (HOT, MEH, WAIVER)}
+    return z_values({p.key: line(p.pts) for p in rostered}, NINE_CAT, others)
+
+
+def test_yahoo_mode_answers_every_week_tool_without_building_a_bbm_source(make):
+    rig = yahoo_rig(make)
+    week = rig.advisor.analyze_week(A)
+    streamers = rig.advisor.rank_streamers(A, horizon="rest_of_week")
+    trades = rig.advisor.find_trades(A)
+    brief = rig.advisor.daily_brief([A, B], horizon="rest_of_week")
+    plan = rig.advisor.plan_adds(A)
+    upgrades = rig.advisor.long_term_upgrades(A)
+    fas = rig.advisor.free_agents(A)
+
+    assert week.data["analysis"].categories
+    assert streamers.data["options"] is not None and streamers.data["build"] is not None
+    assert trades.data["proposals"] is not None and trades.data["my_team"] == "My Team"
+    assert set(brief.data["leagues"]) == {A, B}
+    assert all(league["analysis"] is not None for league in brief.data["leagues"].values())
+    assert plan.data["plan"] is not None and upgrades.data is not None
+    assert {f.player.name for f in fas.data["free_agents"]} == {HOT.name, MEH.name, WAIVER.name}
+    assert rig.bbm_calls == []
+    assert not any(url.startswith("b/") for url in rig.world.attempts)
+    for env in (week, streamers, trades, brief, plan, upgrades, fas):
+        assert not any("bbm" in n.casefold() or "basketball monster" in n.casefold() for n in env.notices)
+        assert not any(a.source.startswith("bbm") for a in env.ages)
+        assert all(a.fetched_at is not None and not a.stale for a in env.ages)
+    assert {f"yahoo:taken:{A}", f"yahoo:free_agents:{A}", "espn:schedule"} <= set(ages(week))
+
+
+def test_yahoo_mode_rows_are_valued_over_the_rostered_players_and_ranked_by_value(make):
+    rows = yahoo_rig(make).advisor.projections("ros", league=A).data.rows
+    expected = pool_values()
+
+    assert {r.projection.player_key for r in rows} == {p.key for p in EVERYONE}
+    for row in rows:
+        want = expected[row.projection.player_key]
+        assert row.projection.value == pytest.approx(want.value)
+        assert row.projection.cat_values == pytest.approx(want.cat_values)
+        assert row.projection.per_game == line(next(p.pts for p in EVERYONE if p.key == row.projection.player_key))
+        assert row.games == 40.0 and row.projection.minutes is None
+        assert row.rank is None and row.tags == ()
+    # the free agents are scored against the rostered pool, never part of it
+    joined = z_values({p.key: line(p.pts) for p in [*ROSTERED, HOT]}, NINE_CAT)
+    assert expected[STAR.key].value != pytest.approx(joined[STAR.key].value)
+    values = [r.projection.value for r in rows]
+    assert values == sorted(values, reverse=True)
+    own = {r.projection.name: r.own for r in rows}
+    assert own[HOT.name] == "free_agent" and own[WAIVER.name] == "waivers" and own[STAR.name] is None
+
+
+def test_yahoo_mode_week_uses_the_ros_line_on_every_scheduled_day(make):
+    rig = yahoo_rig(make, World(yahoo_status={BIG.name: "O"}))
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert week.ctx.per_game[STAR.key] == line(STAR.pts)
+    assert week.ctx.schedule == SCHEDULE  # ESPN's, which decides on which days he plays
+    assert week.ctx.active_days[STAR.key] == set(SCHEDULE)
+    assert week.ctx.active_days[BIG.key] == set()  # ruled out: no day
+    assert week.ros_games[STAR.key] == 40.0
+    assert week.proj_minutes == {}
+    assert week.ctx.values[STAR.key] == pytest.approx(pool_values()[STAR.key].value)
+
+
+def test_a_player_yahoo_projects_no_games_is_valued_as_a_zero_line_and_gets_no_days(make):
+    rig = yahoo_rig(make, World(yahoo_games={WING.name: 0.0}))
+    env = rig.advisor.analyze_week(A)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    rows = {r.projection.name: r for r in rig.advisor.projections("ros", league=A).data.rows}
+
+    rostered = [p for p in ROSTERED if p is not WING]
+    others = {WING.key: StatLine(), **{p.key: line(p.pts) for p in (HOT, MEH, WAIVER)}}
+    want = pool_values(rostered, others)
+    assert rows[WING.name].games == 0.0 and rows[WING.name].projection.per_game == StatLine()
+    assert rows[WING.name].projection.value == pytest.approx(want[WING.key].value)  # scored, not in the pool
+    assert rows[STAR.name].projection.value == pytest.approx(want[STAR.key].value)
+    assert week.ctx.active_days[WING.key] == set()  # lineups take effect today: no locked day
+    assert not any("no Yahoo projection" in n for n in env.notices)
+    sitting = next(f for f in rig.advisor.daily_brief([A]).data["leagues"][A]["facts"] if "Projected to sit" in f)
+    assert sitting.startswith(f"Projected to sit though their team plays (Yahoo), me: {WING.name}")
+
+
+def test_a_zero_game_player_keeps_the_locked_days_before_the_effective_start(make):
+    world = World(yahoo_games={WING.name: 0.0})
+    world.settings[A] = settings(A, "Hoops League", lineup_effective="tomorrow")
+    rig = yahoo_rig(make, world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert week.ctx.active_days[WING.key] == {date(2026, 11, 25)}  # today, already locked in
+
+
+def test_players_whose_yahoo_projections_could_not_be_read_are_left_out_of_the_pool(make):
+    # the taken list's second page (the opponent's players here) has its GP* header renamed
+    rig = yahoo_rig(make, World(unread={p.name for p in OPP}))
+    env = rig.advisor.projections("ros", league=A)
+    rows = {r.projection.player_key: r for r in env.data.rows}
+
+    names = ", ".join(p.name for p in OPP)
+    assert f"Hoops League: could not read Yahoo's projections for 4 player(s), left out: {names}" in env.notices
+    # no row at all, where a player Yahoo projects no games has a row with 0 games left
+    assert not set(rows) & {p.key for p in OPP}
+    assert rows[STAR.key].projection.value == pytest.approx(pool_values(MINE)[STAR.key].value)
+    assert rows[STAR.key].projection.value != pytest.approx(pool_values(ROSTERED)[STAR.key].value)
+    week = rig.advisor.analyze_week(A)
+    assert f"Hoops League: no Yahoo projection for {names}" in week.notices
+    trades = rig.advisor.find_trades(A)
+    assert f"Hoops League: no Yahoo projection for 4 rostered players, left out: {names}" in trades.notices
+
+
+def test_a_player_on_the_taken_and_the_cached_available_list_is_a_rostered_one(make):
+    rows = yahoo_rig(make, World(yahoo_taken=[HOT])).advisor.projections("ros", league=A).data.rows
+    hot = next(r for r in rows if r.projection.name == HOT.name)
+    assert hot.own is None
+    others = {p.key: line(p.pts) for p in (MEH, WAIVER)}
+    assert hot.projection.value == pytest.approx(pool_values([*ROSTERED, HOT], others)[HOT.key].value)
+
+
+def test_the_unread_projection_notice_names_five_players_and_counts_the_rest(make):
+    env = yahoo_rig(make, World(unread={p.name for p in ROSTERED})).advisor.projections("ros", league=A)
+    shown = ", ".join(p.name for p in ROSTERED[:5])
+    assert f"could not read Yahoo's projections for 9 player(s), left out: {shown} and 4 more" in " ".join(env.notices)
+
+
+def test_yahoo_mode_without_the_taken_list_has_no_rows_and_no_week(make):
+    world = World(errors=no_taken(A))
+    rig = yahoo_rig(make, world)
+    assert rig.advisor.projections("ros", league=A).data is None
+    assert rig.advisor.analyze_week(A).data is None
+    assert rig.bbm_calls == []
+
+
+def test_yahoo_mode_rows_without_the_available_list_are_the_rostered_players(make):
+    rig = yahoo_rig(make, World(errors={("free_agents", A): ParseError("players", "no table")}))
+    rows = rig.advisor.projections("ros", league=A).data.rows
+    assert {r.projection.player_key for r in rows} == {p.key for p in ROSTERED}
+
+
+def test_yahoo_mode_schedule_is_read_once_per_day_per_call_and_cached_for_its_ttl(make):
+    espn = FakeScoreboard()
+    rig = yahoo_rig(make, espn=espn)
+    brief = rig.advisor.daily_brief([A, B], horizon="rest_of_week")
+    assert sorted(espn.days) == sorted(SCHEDULE)  # both leagues, one GET per day
+    assert ages(brief)["espn:schedule"].fetched_at == NOW
+    assert rig.cache.get("espn_schedule:2026-11-27").value == sorted(SCHEDULE[date(2026, 11, 27)])
+
+    rig.clock.advance(hours=11)
+    env = rig.advisor.analyze_week(A)
+    assert len(espn.days) == 5  # cached
+    assert ages(env)["espn:schedule"] == service_module.SourceAge("espn:schedule", NOW, False)
+
+    rig.clock.advance(hours=2)  # past the 12 h TTL, and Thursday in New York
+    rig.advisor.analyze_week(A)
+    assert espn.days[5:] == [date(2026, 11, d) for d in (26, 27, 28, 29)]
+
+
+def test_yahoo_mode_refresh_reloads_the_schedule_past_the_refresh_floor(make):
+    espn = FakeScoreboard()
+    rig = yahoo_rig(make, espn=espn)
+    rig.advisor.schedule(date(2026, 11, 25), date(2026, 11, 26))
+    rig.advisor.schedule(date(2026, 11, 25), date(2026, 11, 26), refresh=True)
+    assert len(espn.days) == 2  # within REFRESH_FLOOR_S
+    rig.clock.advance(minutes=5)
+    rig.advisor.schedule(date(2026, 11, 25), date(2026, 11, 26), refresh=True)
+    assert len(espn.days) == 4
+
+
+def test_a_day_espn_cannot_give_is_left_out_with_a_notice(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(fail_days={date(2026, 11, 27)}))
+    env = rig.advisor.schedule(date(2026, 11, 26), date(2026, 11, 28))
+    assert set(env.data) == {date(2026, 11, 26), date(2026, 11, 28)}
+    assert "ESPN schedule for 2026-11-27 unavailable (scoreboard down): no games known for that day" in env.notices
+    assert ages(env)["espn:schedule"].stale is True
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert date(2026, 11, 27) not in week.ctx.schedule
+    assert rig.bbm_calls == []
+
+
+def test_a_day_espn_cannot_give_falls_back_to_its_cached_teams_marked_stale(make):
+    espn = FakeScoreboard()
+    rig = yahoo_rig(make, espn=espn)
+    day = date(2026, 11, 27)
+    rig.advisor.schedule(day, day)
+    rig.clock.advance(hours=13)
+    espn.fail_days.add(day)
+    env = rig.advisor.schedule(day, day)
+    assert env.data == {day: sorted(SCHEDULE[day])}
+    assert "ESPN schedule for 2026-11-27 unavailable (scoreboard down); showing cached data" in env.notices
+    assert ages(env)["espn:schedule"] == service_module.SourceAge("espn:schedule", NOW, True)
+
+
+def test_yahoo_mode_week_without_any_schedule_is_unavailable(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(fail_days=set(SCHEDULE)))
+    env = rig.advisor.analyze_week(A)
+    assert env.data is None
+    assert f"league {A}: no ESPN schedule available; week analysis unavailable" in env.notices
+    assert ages(env)["espn:schedule"] == service_module.SourceAge("espn:schedule", None, True)
+
+
+def test_yahoo_mode_without_espn_has_no_schedule(make):
+    world = World(projected=True)
+    rig = make(world, YAHOO, None, bbm_source=no_bbm([]))
+    env = rig.advisor.analyze_week(A)
+    assert env.data is None
+    assert "ESPN is not available here: the NBA schedule is unknown" in env.notices
+
+
+def test_yahoo_mode_schedule_range_cap_names_espn(make):
+    rig = yahoo_rig(make)
+    with pytest.raises(ValueError, match="one ESPN request per day"):
+        rig.advisor.schedule(date(2026, 11, 25), date(2026, 12, 9))
+
+
+def test_yahoo_mode_day_projections_list_the_ros_lines_of_teams_playing_that_day(make):
+    world = World(yahoo_games={WING.name: 0.0})
+    rig = yahoo_rig(make, world)
+    day = date(2026, 11, 26)  # LAL, MIA, DEN, GSW
+    env = rig.advisor.projections("day", day)  # default: the first league
+    assert env.data.game_date == day
+    assert {r.projection.name for r in env.data.rows} == {STAR.name, BIG.name, HOT.name, OPP[2].name}
+    assert WING.name not in {r.projection.name for r in env.data.rows}  # MIA plays, but no games left by Yahoo
+    assert f"yahoo:taken:{A}" in ages(env) and "espn:schedule" in ages(env)
+    other = rig.advisor.projections("day", day, league="Big Men")
+    assert f"yahoo:taken:{B}" in ages(other)
+    assert rig.bbm_calls == []
+
+
+def test_yahoo_mode_day_projections_of_a_day_espn_cannot_give_are_none(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(fail_days={date(2026, 11, 26)}))
+    env = rig.advisor.projections("day", date(2026, 11, 26), league=A)
+    assert env.data is None
+    assert any("ESPN schedule for 2026-11-26 unavailable" in n for n in env.notices)
+
+
+def test_yahoo_mode_projections_without_the_league_list_are_none(make):
+    world = World(errors={("leagues", ""): ParseError("home", "no leagues")})
+    env = yahoo_rig(make, world).advisor.projections("ros")
+    assert env.data is None
+
+
+def test_bbm_mode_projections_ignore_the_league(make):
+    rig = make()
+    assert rig.advisor.projections("ros", league=B).data == rig.advisor.projections("ros").data
+    assert f"yahoo:taken:{B}" not in ages(rig.advisor.projections("ros", league=B))
+
+
+def test_status_reports_bbm_as_not_used_in_yahoo_mode(make):
+    rig = yahoo_rig(make)
+    rig.advisor.analyze_week(A)
+    status = rig.advisor.status().data
+    assert status["projections"] == "yahoo"
+    assert status["sites"]["bbm"] == {
+        "used": False,
+        "reason": 'projections = "yahoo": Basketball Monster is never read',
+    }
+    assert status["sites"]["yahoo"]["used"] is True and status["sites"]["yahoo"]["logged_in"] is True
+    bbm = make().advisor.status().data
+    assert bbm["projections"] == "bbm" and bbm["sites"]["bbm"]["used"] is True
+    assert bbm["sites"]["bbm"]["daily_cap"] == 80
+
+
+def test_yahoo_mode_trade_texts_name_yahoo(make):
+    rig = yahoo_rig(make)
+    with pytest.raises(ValueError, match="your players with Yahoo numbers"):
+        rig.advisor.find_trades(A, give="nobody")
+    assert "the same Yahoo band" in _no_trades_reason(False, False, None, "Yahoo")
+    world = World(errors={("free_agents", A): ParseError("players", "no table")}, yahoo_waivers=[])
+    trades = yahoo_rig(make, world).advisor.find_trades(A)
+    assert "Hoops League: no free agents with Yahoo numbers" in " ".join(trades.notices)
+
+
+def test_yahoo_mode_rotation_fact_says_yahoo_projects_no_minutes(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0))
+    league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    kept = next(f for f in league["facts"] if f.startswith("Kept off the drop list"))
+    assert kept.startswith("Kept off the drop list, playing rotation minutes, which Yahoo does not project (ESPN")
+    assert " vs " not in kept  # no projected minutes to compare with
