@@ -105,6 +105,11 @@ class LeagueSettings:
     scoring_type: Literal["categories", "one_win"] = "categories"
     waiver_type: str | None = None  # raw "Waiver Type:" text
     faab: bool = False  # waivers are claimed with a FAB (free agent budget)
+    # Yahoo status codes an IL slot takes ("IL-eligible statuses:"); None when the page
+    # does not say, and then only the ruled-out statuses (OUT_STATUSES) are assumed.
+    il_statuses: tuple[str, ...] | None = None
+    il_unknown: tuple[str, ...] = ()  # labels of that line with no known status code
+    il_direct_add: bool | None = None  # injured free agents may be added straight to IL
 
 
 @dataclass(frozen=True)

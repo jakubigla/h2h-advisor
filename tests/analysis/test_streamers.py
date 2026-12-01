@@ -17,11 +17,15 @@ from h2h_advisor.analysis.projection import projected_rest
 from h2h_advisor.analysis.streamers import (
     MIN_GAIN,
     MIN_WIN_PROB_GAIN,
+    IlMove,
     _swap,
+    _take_slot,
     activate_il,
     drop_pool,
     effective_start,
+    il_slots,
     long_term_upgrades,
+    park_candidates,
     plan_adds,
     rank_streamers,
     swap_context,
@@ -903,7 +907,7 @@ def _il_ctx(status):
 
 def test_questionable_il_player_comes_back_and_weakest_is_dropped():
     ctx, plan = activate_il(_il_ctx("Q"), "mine")
-    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "D")]
     slots = {e.player.key: e.slot for e in ctx.my_roster}
     assert slots["B"] == "BN" and "D" not in slots
 
@@ -916,7 +920,7 @@ def test_out_il_player_stays_out():
 def test_out_il_player_comes_back_on_the_days_bbm_projects_him():
     ctx = replace(_il_ctx("O"), active_days={"B": {day(2), day(3), day(4)}})
     out, plan = activate_il(ctx, "mine")
-    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "D")]
     assert {e.player.key: e.slot for e in out.my_roster}["B"] == "BN"
 
 
@@ -931,13 +935,13 @@ def test_opponent_il_player_returns_with_the_drop_that_costs_them_least():
         active_days={"B": {day(2), day(3), day(4)}},
     )
     out, plan = activate_il(ctx, "opponent")
-    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "D")]
     assert {e.player.key: e.slot for e in out.opp_roster}["B"] == "BN"
 
 
 def test_never_drop_protects_the_weakest():
     _, plan = activate_il(_il_ctx("Q"), "mine", {"D"})
-    assert [(a.key, d.key) for a, d in plan] == [("B", "M1")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "M1")]
 
 
 def test_il_player_with_no_game_this_week_stays_in_il():
@@ -949,16 +953,141 @@ def test_il_player_with_no_game_this_week_stays_in_il():
 def test_drop_keeps_playing_until_the_il_player_is_back():
     ctx = replace(_il_ctx("Q"), active_days={"B": {day(2), day(3), day(4)}})
     out, plan = activate_il(ctx, "mine")
-    assert [(a.key, d.key) for a, d in plan] == [("B", "D")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "D")]
     # D (the weakest) stays on the roster for the days before B returns
     assert out.active_days["D"] <= {day(0), day(1)}
+
+
+def _with_status(ctx, key, status, side="my_roster"):
+    roster = [
+        RosterEntry(replace(e.player, status=status), e.slot) if e.player.key == key else e for e in getattr(ctx, side)
+    ]
+    return replace(ctx, **{side: roster})
+
+
+def test_returning_il_player_parks_an_il_eligible_teammate_instead_of_a_drop():
+    # B comes back on day 2; M1 is ruled out (O) today: he takes the IL slot B leaves
+    ctx = replace(_with_status(_il_ctx("O"), "M1", "O"), active_days={"B": {day(2), day(3), day(4)}, "M1": set()})
+    out, plan = activate_il(ctx, "mine")
+    assert plan == [IlMove(plan[0].activated, plan[0].released, parked=True, on=day(2))]
+    assert (plan[0].activated.key, plan[0].released.key) == ("B", "M1")
+    keys = {e.player.key for e in out.my_roster}
+    assert "D" in keys  # nobody dropped: D stays for a streamer's drop
+
+
+def test_a_park_follows_the_league_il_statuses():
+    # Q is IL-eligible only where the league says so
+    base = replace(_with_status(_il_ctx("O"), "M1", "Q"), active_days={"B": {day(2), day(3), day(4)}, "M1": set()})
+    _, plan = activate_il(base, "mine")
+    assert not plan[0].parked  # default: only ruled-out statuses
+    q_league = replace(base, settings=replace(base.settings, il_statuses=("INJ", "O", "Q")))
+    _, plan = activate_il(q_league, "mine")
+    assert plan[0].parked and plan[0].released.key == "M1"
+
+
+def test_a_park_that_costs_more_than_a_drop_loses():
+    # M1 is Q but projected to play every day: parking him costs his games, while
+    # dropping D (who never starts) costs nothing
+    ctx = replace(
+        _with_status(_il_ctx("O"), "M1", "Q"),
+        settings=replace(_il_ctx("O").settings, il_statuses=("O", "Q")),
+        active_days={"B": {day(2), day(3), day(4)}},
+    )
+    _, plan = activate_il(ctx, "mine")
+    assert [(m.activated.key, m.released.key, m.parked) for m in plan] == [("B", "D", False)]
+
+
+def _wide_ctx(returning=("B",)):
+    """Eight active slots, four weak starters W1-W4 playing every day, X ruled out all week
+    (too valuable to be among the weakest), and IL players back from day 2."""
+    ctx, _, _ = streaming_ctx({})
+    weak = [entry(f"W{i}", "MMM") for i in range(1, 5)]
+    out = _out("X", "MMM")
+    il = [RosterEntry(replace(entry(k, "MMM").player, status="O"), "IL") for k in returning]
+    back = {key: {day(2), day(3), day(4)} for key in returning}
+    return replace(
+        ctx,
+        settings=replace(ctx.settings, roster_slots={"PG": 1, "SG": 1, "G": 1, "Util": 5, "BN": 3, "IL": 2}),
+        my_roster=[ctx.my_roster[0], *weak, out, *il],
+        per_game=ctx.per_game | {e.player.key: AVG for e in [*weak, out, *il]},
+        values=ctx.values | {f"W{i}": 1.0 for i in range(1, 5)} | {"X": 50.0} | dict.fromkeys(returning, 5.0),
+        ros_values={"M1": 10.0, "X": 50.0} | {f"W{i}": 0.0 for i in range(1, 5)} | dict.fromkeys(returning, 5.0),
+        active_days={"X": set()} | back,
+    )
+
+
+def test_the_opponent_never_parks():
+    # for the opponent a park of X (no games) beats dropping a starter; they still drop
+    mine = _wide_ctx()
+    ctx = replace(mine, my_roster=mine.opp_roster, opp_roster=mine.my_roster)
+    _, plan = activate_il(ctx, "opponent")
+    assert [(m.released.key[0], m.parked) for m in plan] == [("W", False)]
+    # on my side the same roster parks X
+    _, plan = activate_il(mine, "mine")
+    assert [(m.released.key, m.parked) for m in plan] == [("X", True)]
+
+
+def test_a_park_is_taken_when_every_drop_is_protected():
+    keep = frozenset({"M1", "W1", "W2", "W3", "W4", "X"})  # X too: kept, so never a drop
+    _, plan = activate_il(_wide_ctx(), "mine", keep=keep)
+    assert [(m.released.key, m.parked) for m in plan] == [("X", True)]
+
+
+def test_an_il_player_stays_when_nobody_can_make_room():
+    # every active player is protected and nobody is IL-eligible: no drop, no park
+    out, plan = activate_il(_il_ctx("Q"), "mine", keep=frozenset({"M1", "D"}))
+    assert plan == [] and {e.player.key: e.slot for e in out.my_roster}["B"] == "IL"
+
+
+def test_two_returns_never_park_the_same_player_twice():
+    _, plan = activate_il(_wide_ctx(("B1", "B2")), "mine")
+    assert [m.activated.key for m in plan] == ["B1", "B2"]
+    assert next((m.released.key, m.parked) for m in plan) == ("X", True)
+    assert plan[1].released.key != "X" and not plan[1].parked
+
+
+@pytest.mark.parametrize("status", ["O", None])
+def test_two_returns_never_release_the_same_player_twice(status):
+    # X is the weakest and plays days 0-1, before both returns (day 2): the first return
+    # parks (O) or drops (healthy) him; the second must make room with someone else
+    ctx = _wide_ctx(("B1", "B2"))
+    roster = [
+        RosterEntry(replace(e.player, status=status), e.slot) if e.player.key == "X" else e for e in ctx.my_roster
+    ]
+    ctx = replace(
+        ctx,
+        my_roster=roster,
+        active_days=ctx.active_days | {"X": {day(0), day(1)}},
+        ros_values=ctx.ros_values | {"X": -1.0},
+    )
+    _, plan = activate_il(ctx, "mine")
+    released = [m.released.key for m in plan]
+    assert len(plan) == 2 and released[0] == "X" and len(set(released)) == 2
+
+
+def test_a_park_wins_a_near_tie_with_a_drop(monkeypatch):
+    # float noise (1e-12) between a drop and a park is a tie, and a tie goes to the park
+    from h2h_advisor.analysis import streamers
+
+    real = streamers.analyze_week
+
+    def noisy(ctx):
+        a = real(ctx)
+        parked = "X" not in {e.player.key for e in ctx.my_roster}
+        return replace(a, matchup_win_prob=0.5 if parked else 0.5 + 1e-12)
+
+    monkeypatch.setattr(streamers, "analyze_week", noisy)
+    ctx = _wide_ctx()
+    ctx = replace(ctx, active_days=ctx.active_days | {f"W{i}": set() for i in range(1, 5)})
+    _, plan = activate_il(ctx, "mine")
+    assert [(m.released.key, m.parked) for m in plan] == [("X", True)]
 
 
 def test_drop_is_the_weak_player_who_would_not_start_anyway():
     # B returns; M1 (high value) starts, "bench" never starts (all slots full of better
     # players) so dropping him costs nothing, while dropping the starter "low" costs a game
     _, plan = activate_il(_il_ctx("Q"), "mine")
-    assert plan[0][1].key == "D"
+    assert plan[0].released.key == "D"
 
 
 def test_my_build_values_do_not_reshape_the_opponent_lineup():
@@ -1086,7 +1215,7 @@ def test_plan_drops_a_player_above_replacement_only_when_the_user_chose_him():
 def test_activation_never_drops_a_kept_rotation_player():
     ctx = _il_ctx("Q")
     _, plan = activate_il(ctx, "mine", keep=frozenset({"D"}))
-    assert [(a.key, d.key) for a, d in plan] == [("B", "M1")]
+    assert [(m.activated.key, m.released.key) for m in plan] == [("B", "M1")]
 
 
 def test_plan_scores_a_lower_valued_player_who_plays_on_the_day():
@@ -1182,3 +1311,204 @@ def test_plan_finds_a_chain_that_starts_with_a_move_ranked_below_many_near_equal
     # day 2 (for G1 directly or for a spent streamer: one bar for both, the same games).
     assert [(m.on, m.add.key) for m in plan.moves] == [(day(0), "wing"), (day(1), "c0"), (day(2), "guard")]
     assert plan.moves[0].drop.key == "D"
+
+
+# --- parking in an open IL slot -------------------------------------------------
+
+
+def _out(key, team):
+    e = entry(key, team)
+    return RosterEntry(replace(e.player, status="O"), e.slot)
+
+
+def test_a_park_takes_the_latest_il_slot_free_by_its_day():
+    # the earlier slot stays for a park on an earlier day
+    assert _take_slot((day(0), day(3)), day(3)) == (day(0),)
+    assert _take_slot((day(0), day(3)), day(1)) == (day(3),)
+    assert _take_slot((day(3),), day(1)) is None
+
+
+def _open_now(ctx):
+    """One IL slot, free from the effective start."""
+    return (effective_start(ctx.settings, ctx.today),)
+
+
+def _park_ctx():
+    """The chain week with D above replacement level (no drop allowed) and P ruled out."""
+    ctx, fas, pool = _chain_ctx()
+    ctx = replace(
+        ctx,
+        my_roster=[*ctx.my_roster, _out("P", "DDD")],
+        per_game=ctx.per_game | {"P": AVG},
+        ros_values={"D": 5.0, "P": 30.0, "early": 0.0, "late": 0.0},
+    )
+    return ctx, fas, pool, park_candidates(ctx.my_roster, ctx.settings, 1)
+
+
+def test_park_candidates_are_active_players_il_eligible_today():
+    ctx, _, _, parks = _park_ctx()
+    assert [e.player.key for e in parks] == ["P"]
+    assert park_candidates(ctx.my_roster, ctx.settings, 0) == []  # no open IL slot
+    q_only = replace(ctx.settings, il_statuses=("Q",))
+    assert park_candidates(ctx.my_roster, q_only, 1) == []  # O is not IL-eligible there
+    with_il = replace(ctx.settings, roster_slots=ctx.settings.roster_slots | {"IL": 1, "IL+": 2})
+    assert il_slots(with_il) == 3
+
+
+def test_an_open_il_slot_lets_the_plan_add_without_a_drop():
+    ctx, fas, pool, parks = _park_ctx()
+    assert plan_adds(ctx, fas, pool).moves == []  # D is no throwaway: nothing to drop
+    assert plan_adds(ctx, fas, pool, parks=parks, il_open=()).moves == []  # IL slots full
+    plan = plan_adds(ctx, fas, pool, parks=parks, il_open=_open_now(ctx))
+    assert [(m.on, m.add.key, m.drop.key, m.park) for m in plan.moves] == [
+        (day(0), "early", "P", True),
+        (day(3), "late", "early", False),
+    ]
+    assert not plan.moves[0].ros_cost_flag  # P stays on the roster: no season cost
+
+
+def test_an_open_il_slot_parks_rather_than_drops_a_player_it_could_take():
+    ctx, fas, _, _ = _park_ctx()
+    second = _out("Q2", "DDD")
+    ctx = replace(
+        ctx,
+        my_roster=[*ctx.my_roster, second],
+        per_game=ctx.per_game | {"Q2": AVG},
+        ros_values=ctx.ros_values | {"Q2": 0.0},
+    )
+    parks = park_candidates(ctx.my_roster, ctx.settings, 1)
+    # no open IL slot: Q2, in the drop pool, is dropped
+    full = plan_adds(ctx, fas, [second], parks=parks, il_open=())
+    assert [(m.add.key, m.drop.key, m.park) for m in full.moves] == [("early", "Q2", False), ("late", "early", False)]
+    # one open IL slot: the same gain with no player dropped off the roster wins
+    plan = plan_adds(ctx, fas, [second], parks=parks, il_open=_open_now(ctx))
+    assert [(m.add.key, m.park) for m in plan.moves] == [("early", True), ("late", False)]
+    assert plan.moves[0].drop.key in {"P", "Q2"} and plan.moves[1].drop.key == "early"
+
+
+def test_rank_streamers_offers_a_park_without_a_season_cost():
+    ctx, fas, pool, parks = _park_ctx()
+    options, reason = rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks, il_open=_open_now(ctx))
+    assert reason is None
+    assert {o.drop.key for o in options} == {"P"}
+    assert all(o.park and not o.ros_cost_flag for o in options)
+    dropped, _ = rank_streamers(ctx, fas, pool, "rest_of_week", Build())
+    assert all(not o.park for o in dropped)
+    # no open slot: the parks are not offered, and nothing else is droppable
+    assert rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks) == ([], "drop pool is empty")
+
+
+def test_rank_streamers_keeps_a_parked_players_games_until_the_slot_frees():
+    # Q (questionable, IL-eligible in this league) plays days 0-2; the slot frees on day 3,
+    # so a park for late keeps his three games, where a slot free today gives them up
+    ctx, fas, _, _ = _park_ctx()
+    q = RosterEntry(replace(entry("Q", "QQQ").player, status="Q"), "BN")
+    ctx = replace(
+        ctx,
+        settings=replace(ctx.settings, il_statuses=("Q",)),
+        my_roster=[*ctx.my_roster, q],
+        per_game=ctx.per_game | {"Q": StatLine(ast=1.0)},
+        ros_values=ctx.ros_values | {"Q": 30.0},
+        schedule={d: set(t) | ({"QQQ"} if d < day(3) else set()) for d, t in ctx.schedule.items()},
+    )
+    parks = park_candidates(ctx.my_roster, ctx.settings, 1)
+    assert [e.player.key for e in parks] == ["Q"]
+
+    def late_park(il_open):
+        options, _ = rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks, il_open=il_open)
+        (late,) = [o for o in options if o.add.key == "late"]
+        return late
+
+    later, now = late_park((day(3),)), late_park(_open_now(ctx))
+    assert later.park and now.park
+    assert later.delta_expected_cats > now.delta_expected_cats + 0.05  # Q's days 0-2 still count
+
+
+def test_rank_streamers_parks_a_player_in_both_lists_once():
+    ctx, fas, _, parks = _park_ctx()
+    pool_p = [e for e in ctx.my_roster if e.player.key == "P"]
+    options, _ = rank_streamers(ctx, fas, pool_p, "rest_of_week", Build(), parks=parks, il_open=_open_now(ctx))
+    pairs = [(o.add.key, o.drop.key) for o in options]
+    assert len(pairs) == len(set(pairs)) and all(o.park for o in options)
+
+
+def test_a_park_counts_only_from_the_day_the_il_slot_frees():
+    # the IL slot frees on day 3 (an IL player's return): early (days 0-1) cannot use it
+    ctx, fas, pool, parks = _park_ctx()
+    later = (day(3),)
+    options, _ = rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks, il_open=later)
+    assert {o.add.key for o in options} == {"late"}
+    assert all(min(o.usable_days) >= day(3) for o in options)
+    plan = plan_adds(ctx, fas, pool, parks=parks, il_open=later)
+    assert [(m.on, m.add.key, m.park) for m in plan.moves] == [(day(3), "late", True)]
+
+
+def test_an_empty_pool_with_an_open_il_slot_still_plans():
+    ctx, fas, _, parks = _park_ctx()
+    assert plan_adds(ctx, fas, []).reason == "drop pool is empty"
+    plan = plan_adds(ctx, fas, [], parks=parks, il_open=_open_now(ctx))
+    assert plan.reason is None and plan.moves[0].park
+
+
+def test_a_park_needs_only_the_spare_gain_bar():
+    # a gain between the spare bar and the full bar: a park takes it, a drop would not
+    ctx, fas, pool, parks = _park_ctx()
+    small = replace(ctx, per_game=ctx.per_game | {"early": StatLine(ast=0.3), "late": StatLine(ast=0.0)})
+    parked = plan_adds(small, fas, pool, parks=parks, il_open=_open_now(small))
+    dropped = plan_adds(replace(small, ros_values=small.ros_values | {"D": 0.0}), fas, pool, parks=None, il_open=())
+    assert any(m.park for m in parked.moves)
+    assert dropped.moves == []
+
+
+def test_the_start_state_never_drops_a_player_it_can_park():
+    # P is in the drop pool and parkable: with an open slot he is only ever parked
+    ctx, fas, _, parks = _park_ctx()
+    pool_p = [e for e in ctx.my_roster if e.player.key == "P"]
+    plan = plan_adds(ctx, fas, pool_p, parks=parks, il_open=_open_now(ctx))
+    assert [m.park for m in plan.moves if m.drop.key == "P"] == [True]
+
+
+def test_a_park_only_player_is_never_dropped_while_waiting_for_a_slot():
+    # P (O) is no drop-pool player, only a park candidate, and below the threshold: before
+    # the slot frees on day 3 nobody drops him; from day 3 he is parked
+    ctx, fas, pool, parks = _park_ctx()
+    ctx = replace(ctx, ros_values=ctx.ros_values | {"P": 0.0})
+    plan = plan_adds(ctx, fas, pool, parks=parks, il_open=(day(3),))
+    assert [(m.on, m.drop.key, m.park) for m in plan.moves if m.drop.key == "P"] == [(day(3), "P", True)]
+
+
+def test_a_pool_player_is_a_drop_before_a_later_il_slot_frees():
+    # Q2 is a throwaway the IL can take, but the only slot frees on day 3: a day-0 add
+    # still drops him, exactly as with no slot at all
+    ctx, fas, _, _ = _park_ctx()
+    second = _out("Q2", "DDD")
+    ctx = replace(
+        ctx,
+        my_roster=[*ctx.my_roster, second],
+        per_game=ctx.per_game | {"Q2": AVG},
+        ros_values=ctx.ros_values | {"Q2": 0.0},
+    )
+    early = [f for f in fas if f.player.key == "early"]  # plays days 0-1 only
+    no_slot = plan_adds(ctx, early, [second], parks=[second], il_open=())
+    later = plan_adds(ctx, early, [second], parks=[second], il_open=(day(3),))
+    assert [(m.on, m.drop.key, m.park) for m in later.moves] == [(day(0), "Q2", False)]
+    assert [(m.on, m.drop.key) for m in no_slot.moves] == [(day(0), "Q2")]
+    assert later.moves[0].ros_cost_flag is False
+
+
+def test_a_pool_player_is_a_drop_again_once_the_il_slots_are_full():
+    # Q2 and Q3 are in the drop pool and parkable; the one IL slot frees on day 3. Day 3's
+    # add parks one of them; day 0's add, before the slot frees, can still drop the other.
+    ctx, fas, _, _ = _park_ctx()
+    second, third = _out("Q2", "DDD"), _out("Q3", "DDD")
+    ctx = replace(
+        ctx,
+        my_roster=[*ctx.my_roster[:2], second, third],
+        per_game=ctx.per_game | {"Q2": AVG, "Q3": AVG},
+        ros_values=ctx.ros_values | {"Q2": 0.0, "Q3": 0.0},
+    )
+    parks = park_candidates(ctx.my_roster, ctx.settings, 1)
+    plan = plan_adds(ctx, fas, [second, third], parks=parks, il_open=(day(3),))
+    moves = [(m.on, m.add.key, m.park) for m in plan.moves]
+    assert moves == [(day(0), "early", False), (day(3), "late", True)]
+    assert {m.drop.key for m in plan.moves} == {"Q2", "Q3"}  # one dropped, the other parked

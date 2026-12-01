@@ -127,6 +127,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   dropping an injured or useful player (a star on a short absence looks free to cut; he is not),
   nor anyone the brief lists as "Kept off the drop list, playing more than projected". If asked
   to drop someone valuable, give the rest-of-season cost first. Warn on `ros_cost_flag`.
+- **A move with `park: true` drops nobody: write it as "move X to IL, add Y".** An open IL slot
+  takes a player IL-eligible today, which is roster room the user has for free; never call it a
+  drop. Only today's statuses count: never plan on a player turning questionable later.
 - **Never suggest more moves than `adds_left` allows across the week;** state `adds_left_after`.
 - **Check the add's injury `status` (O, INJ, D, GTD, Q) and say it.**
 - **Date every move.** A move dated after today is to prepare, not do; a player who plays today

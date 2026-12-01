@@ -49,11 +49,14 @@ from h2h_advisor.analysis.projection import (
     projected_rest,
 )
 from h2h_advisor.analysis.streamers import (
+    IlMove,
     StreamerOption,
     activate_il,
     drop_pool,
     effective_start,
     first_play_day,
+    il_slots,
+    park_candidates,
 )
 from h2h_advisor.analysis.streamers import long_term_upgrades as long_term_upgrades_ctx
 from h2h_advisor.analysis.streamers import plan_adds as plan_adds_ctx
@@ -250,10 +253,12 @@ class _Week:
     ctx: WeekContext
     ros_cats: dict[str, dict[Category, float]]
     ros_games: dict[str, float]  # BBM ROS games remaining
-    il_moves: list[tuple[Player, Player]] = field(default_factory=list)  # (activated, dropped), mine
-    il_skipped: list[tuple[Player, Player]] = field(default_factory=list)  # not worth the drop
+    il_moves: list[IlMove] = field(default_factory=list)  # my IL returns and who makes room
+    il_skipped: list[IlMove] = field(default_factory=list)  # not worth the drop (or park)
     rotation: dict[str, RecentMinutes] = field(default_factory=dict)  # rotation players by ESPN minutes
     proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game
+    parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
+    il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
 
 
 class Advisor:
@@ -518,6 +523,8 @@ class Advisor:
                 target_cats=target_cats,
                 build=self._build_for(call, lid, week),
                 drop_first=self._drop_first(lid, week.ctx.my_roster),
+                parks=week.parks,
+                il_open=week.il_open,
             )
             claims = _claims(fas, [m.add.key for m in plan.moves], week.settings)
             return self._envelope(call, {"plan": plan, "claims": claims})
@@ -802,6 +809,11 @@ class Advisor:
             return None
         current, start, end = week
         settings = replace(static, current_week=current, week_start=start, week_end=end)
+        if settings.il_unknown:
+            call.notice(
+                f"{settings.name}: IL-eligible statuses not understood: {', '.join(settings.il_unknown)} "
+                "(players with them are never moved to IL in a plan)"
+            )
         league_cfg = self._config.leagues.get(lid)
         if league_cfg and league_cfg.max_adds is not None and settings.max_adds_per_week <= 0:
             settings = replace(settings, max_adds_per_week=league_cfg.max_adds)
@@ -1229,7 +1241,7 @@ class Advisor:
         rotation = self._rotation(call, ctx, mine, never_drop, proj_minutes, refresh)
         keep = frozenset(rotation)
         with_il, il_moves = activate_il(ctx, "mine", never_drop, keep)
-        il_skipped: list[tuple[Player, Player]] = []
+        il_skipped: list[IlMove] = []
         if il_moves and (analyze_week_ctx(with_il).matchup_win_prob < analyze_week_ctx(ctx).matchup_win_prob):
             # the dropped player is worth more this week than the returning one adds
             il_skipped, il_moves, with_il = il_moves, [], ctx
@@ -1240,7 +1252,29 @@ class Advisor:
         build = self._build(call, lid, settings, matchup, ctx.my_roster, ros_cats)
         weights = category_weights(build, analyze_week_ctx(ctx).categories)
         ctx = replace(ctx, my_values=_build_values(ctx.values, ros_cats, weights))
-        return _Week(settings, matchup, ctx, ros_cats, ros_games, il_moves, il_skipped, rotation, proj_minutes)
+        # An IL slot left open takes a player IL-eligible today, so an add needs no drop:
+        # an empty slot from the effective start, one a returning player frees (and nobody
+        # is parked in) only from his return day, while he still holds it before then.
+        start = effective_start(settings, ctx.today)
+        in_il = sum(1 for e in ctx.my_roster if e.slot in INACTIVE_SLOTS)
+        empty = max(0, il_slots(settings) - in_il - len(il_moves))
+        il_open = tuple(sorted([start] * empty + [m.on or start for m in il_moves if not m.parked]))
+        # nobody the IL returns already moved (back, parked or dropped) is parked again
+        settled = {m.activated.key for m in il_moves} | {m.released.key for m in il_moves}
+        parks = [e for e in park_candidates(ctx.my_roster, settings, len(il_open)) if e.player.key not in settled]
+        return _Week(
+            settings,
+            matchup,
+            ctx,
+            ros_cats,
+            ros_games,
+            il_moves,
+            il_skipped,
+            rotation,
+            proj_minutes,
+            parks,
+            il_open,
+        )
 
     def _rotation(
         self,
@@ -1368,8 +1402,10 @@ class Advisor:
 
     def _pool(self, lid: str, week: _Week, fas: list[FreeAgent]) -> list[RosterEntry]:
         league_cfg = self._config.leagues.get(lid)
+        # a player an IL return already moves out (dropped, or parked) is no stream's price
+        released = {m.released.key for m in week.il_moves}
         return drop_pool(
-            week.ctx.my_roster,
+            [e for e in week.ctx.my_roster if e.player.key not in released],
             week.ctx.ros_values,
             fas,
             never_drop=self._protected(lid),
@@ -1437,6 +1473,8 @@ class Advisor:
             light_day_max_games=self._config.light_day_max_games,
             max_results=max_results,
             margin=self._config.drop_margin,
+            parks=week.parks,
+            il_open=week.il_open,
         )
 
     def _trades(
@@ -1553,6 +1591,8 @@ class Advisor:
                 self._config.drop_margin,
                 build=build,
                 drop_first=self._drop_first(lid, week.ctx.my_roster),
+                parks=week.parks,
+                il_open=week.il_open,
             )
             adds = [*_option_adds(options), *(u.add.key for u in upgrades)]
             brief.update(
@@ -1609,16 +1649,32 @@ class Advisor:
                 "Kept off the drop list, playing more than Basketball Monster projects "
                 "(ESPN, last games): " + "; ".join(parts)
             )
-        for activated, dropped in week.il_skipped:
+        for m in week.il_skipped:
+            room = f"moving {_with_status(m.released)} to IL" if m.parked else f"dropping {m.released.name}"
             facts.append(
-                f"{activated.name} ({activated.status or 'healthy'}) could leave IL, but dropping "
-                f"{dropped.name} costs more this week than he adds: kept in IL, not counted"
+                f"{_with_status(m.activated, 'healthy')} could leave IL, but {room} costs more this "
+                "week than he adds: kept in IL, not counted"
             )
-        for activated, dropped in week.il_moves:
+        for m in week.il_moves:
+            room = (
+                f"{_with_status(m.released)} moved to IL in his place (IL-eligible today): no drop"
+                if m.parked
+                else f"{m.released.name} dropped (weakest ROS)"
+            )
             facts.append(
-                f"Assumes {activated.name} ({activated.status or 'healthy'}) is moved out of IL "
-                f"and {dropped.name} dropped (weakest ROS): he counts in every projection here; "
-                "if he does not play, the outlook is lower"
+                f"Assumes {_with_status(m.activated, 'healthy')} is moved out of IL and {room}: he "
+                "counts in every projection here; if he does not play, the outlook is lower"
+            )
+        if week.parks:
+            names = ", ".join(_with_status(e.player) for e in week.parks)
+            n = len(week.il_open)
+            slots = "IL slot" if n == 1 else f"{n} IL slots"
+            first = week.il_open[0]
+            when = "" if first <= effective_start(week.settings, ctx.today) else f" from {first.isoformat()}"
+            who = "him" if len(week.parks) == 1 else "one of them"
+            facts.append(
+                f"Open {slots}{when}: {names} IL-eligible today - move {who} there and add without "
+                "dropping anyone (the plan counts it as a park; his games from then on count for nothing)"
             )
         today = self._today()
         noted = [_week_build_text(b, today) for b in self._week_builds(lid)]
@@ -1802,6 +1858,12 @@ def _ros_cats(ros: BbmPage, to_yahoo: dict[str, str] | None = None) -> dict[str,
         for key, row in _rows_by_key(ros.rows, to_yahoo or {}).items()
         if row.projection.cat_values
     }
+
+
+def _with_status(player: Player, default: str | None = None) -> str:
+    """ "Paul Reed (O)"; without a status, the default in brackets, or the bare name."""
+    status = player.status or default
+    return f"{player.name} ({status})" if status else player.name
 
 
 def _note_text(note: notes_store.Note, roster: list[RosterEntry], today: date) -> str:

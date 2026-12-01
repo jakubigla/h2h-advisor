@@ -459,6 +459,8 @@ def parse_settings(html: str, league_id: str, week: tuple[int, date, date]) -> L
     if not name:
         raise ParseError(page, "empty League Name")
     waiver_type = _setting(rows, "Waiver Type", required=False)
+    il_statuses, il_unknown = _il_statuses(_setting(rows, "IL-eligible statuses", required=False))
+    direct = _setting(rows, "Allow injured players from waivers or free agents", required=False)
     current_week, week_start, week_end = week
     return LeagueSettings(
         league_id=league_id,
@@ -477,7 +479,43 @@ def parse_settings(html: str, league_id: str, week: tuple[int, date, date]) -> L
         scoring_type=scoring_type,  # type: ignore[arg-type]
         waiver_type=waiver_type,
         faab=bool(waiver_type and re.search(r"\bFAAB\b|\bFAB\b|budget", waiver_type, re.IGNORECASE)),
+        il_statuses=il_statuses,
+        il_unknown=il_unknown,
+        il_direct_add=None if direct is None else direct.lower() == "yes",
     )
+
+
+# The labels of "IL-eligible statuses:" (without their parenthesised notes) and the
+# status codes Yahoo shows next to a player for each.
+_IL_STATUS_LABELS = {
+    "injured": "INJ",
+    "out": "O",
+    "out for season": "OFS",
+    "questionable": "Q",
+    "doubtful": "D",
+    "probable": "P",
+    "game-time decision": "GTD",
+    "game time decision": "GTD",
+    "day-to-day": "DTD",
+    "day to day": "DTD",
+    "not active": "NA",
+    "suspended": "SUSP",
+}
+
+
+def _il_statuses(text: str | None) -> tuple[tuple[str, ...] | None, tuple[str, ...]]:
+    """Status codes of the "IL-eligible statuses" line, and the labels it has no code for."""
+    if text is None:
+        return None, ()
+    codes: list[str] = []
+    unknown: list[str] = []
+    for part in (p.strip() for p in text.split(",")):
+        code = _IL_STATUS_LABELS.get(re.sub(r"\s*\(.*\)$", "", part).lower())
+        if code is not None:
+            codes.append(code)
+        elif part:
+            unknown.append(part)
+    return tuple(codes), tuple(unknown)
 
 
 def _categories(text: str) -> tuple[Category, ...]:
