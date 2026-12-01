@@ -1252,7 +1252,7 @@ def test_il_return_parks_a_teammate_out_today_instead_of_a_drop(make):
         week = rig.advisor._week(call, A, "rest_of_week", False)
     assert [(m.activated.name, m.released.name, m.parked) for m in week.il_moves] == [(BIG.name, SPARE.name, True)]
     assert WING.key in {e.player.key for e in week.ctx.my_roster}  # nobody dropped
-    assert week.parks == [] and week.parks_left == 0  # the freed slot holds Spare Guard
+    assert week.parks == [] and week.il_open == ()  # the freed slot holds Spare Guard
     (fact,) = _il_facts(make(_spare_out()))
     assert f"Assumes {BIG.name} (healthy) is moved out of IL and {SPARE.name} (O) moved to IL" in fact
     assert "no drop" in fact
@@ -1281,7 +1281,7 @@ def test_a_player_back_from_il_is_never_offered_a_park(make):
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
     assert [(m.activated.name, m.parked) for m in week.il_moves] == [(BIG.name, False)]
-    assert [e.player.name for e in week.parks] == [SPARE.name] and week.parks_left == 1
+    assert [e.player.name for e in week.parks] == [SPARE.name] and len(week.il_open) == 1
     facts = _il_facts(make(World(my_slots=world.my_slots, yahoo_status=world.yahoo_status)))
     assert f"Open IL slot: {SPARE.name} (O) IL-eligible today - move him there" in facts[-1]
 
@@ -1297,17 +1297,75 @@ def test_an_open_il_slot_offers_a_park_to_the_plan_and_the_brief(make):
     rig = make(World(yahoo_status={SPARE.name: "O"}))
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
-    assert [e.player.name for e in week.parks] == [SPARE.name] and week.parks_left == 1
+    assert [e.player.name for e in week.parks] == [SPARE.name] and len(week.il_open) == 1
     (fact,) = _il_facts(make(World(yahoo_status={SPARE.name: "O"})))
     assert fact.startswith(f"Open IL slot: {SPARE.name} (O) IL-eligible today")
     plan = make(World(yahoo_status={SPARE.name: "O"})).advisor.plan_adds(A).data["plan"]
     assert [m.drop.name for m in plan.moves if m.park] == [SPARE.name]
+    # the brief's plan and its streamers carry the park too
+    brief = make(World(yahoo_status={SPARE.name: "O"})).advisor.daily_brief([A]).data["leagues"][A]
+    assert [m.drop.name for m in brief["potential"].moves if m.park] == [SPARE.name]
+    ranked = make(World(yahoo_status={SPARE.name: "O"})).advisor.rank_streamers(A, "rest_of_week")
+    assert any(o.park and o.drop.name == SPARE.name for o in ranked.data["options"])
     # a league that does not take O in IL: no park
     world = World(yahoo_status={SPARE.name: "O"})
     world.settings[A] = settings(A, "Hoops League", il_statuses=("INJ",))
     rig = make(world)
     with rig.advisor._calling() as call:
         assert rig.advisor._week(call, A, "rest_of_week", False).parks == []
+
+
+_OUT_ALL_WEEK = (date(2026, 11, 25), date(2026, 11, 26), date(2026, 11, 28))  # Big Center's games
+
+
+def test_a_full_il_offers_no_park(make):
+    # Big Center stays in IL all week (BBM has him out): the one slot is taken
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O", SPARE.name: "O"},
+        day_games={(BIG.name, d): 0.0 for d in _OUT_ALL_WEEK},
+    )
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert week.il_moves == [] and week.il_open == () and week.parks == []
+
+
+def test_a_slot_freed_by_a_mid_week_return_opens_on_his_return_day(make):
+    # Big Center (O) holds the IL slot until BBM has him back on the 28th; Bench Wing is
+    # dropped for him then, so the slot is free from the 28th, not today
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O", SPARE.name: "O"},
+        day_games={(BIG.name, date(2026, 11, 25)): 0.0, (BIG.name, date(2026, 11, 26)): 0.0},
+    )
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.activated.name, m.parked, m.on) for m in week.il_moves] == [(BIG.name, False, date(2026, 11, 28))]
+    assert week.il_open == (date(2026, 11, 28),)
+    facts = _il_facts(make(World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)))
+    assert facts[-1].startswith(f"Open IL slot from 2026-11-28: {SPARE.name} (O)")
+    plan = make(
+        World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)
+    ).advisor.plan_adds(A)
+    assert all(m.on >= date(2026, 11, 28) for m in plan.data["plan"].moves if m.park)
+
+
+def test_two_open_il_slots_and_a_parked_player_never_offered_again(make):
+    # two IL slots: Big Center's return parks Spare Guard in his; the other stays open,
+    # and Spare Guard is not offered for it
+    world = _spare_out()
+    world.settings[A] = settings(A, "Hoops League", roster_slots=SLOTS | {"IL": 2})
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [m.parked for m in week.il_moves] == [True]
+    assert len(week.il_open) == 1 and week.parks == []
+    # nobody in IL, two slots: the fact counts them
+    world = World(yahoo_status={SPARE.name: "O"})
+    world.settings[A] = settings(A, "Hoops League", roster_slots=SLOTS | {"IL": 2})
+    assert _il_facts(make(world))[-1].startswith(f"Open 2 IL slots: {SPARE.name} (O)")
 
 
 def test_a_skipped_il_return_names_the_park_or_the_drop_it_would_take(make):

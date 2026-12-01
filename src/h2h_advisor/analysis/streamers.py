@@ -117,7 +117,7 @@ class _PlanState:
     added_on: dict[str, date]
     moves: tuple[PlannedMove, ...]
     parks: tuple[RosterEntry, ...] = ()  # players an open IL slot can still take
-    parks_left: int = 0  # open IL slots
+    il_open: tuple[date, ...] = ()  # the day each open IL slot is free
 
     @property
     def key(self) -> frozenset:
@@ -162,6 +162,7 @@ class IlMove:
     activated: Player
     released: Player
     parked: bool = False
+    on: date | None = None  # the return day: the move is made then, and his IL slot frees then
 
 
 def _ros(ros_values: dict[str, float], key: str) -> float:
@@ -184,15 +185,25 @@ def il_slots(settings: LeagueSettings) -> int:
     return sum(n for slot, n in settings.roster_slots.items() if slot in INACTIVE_SLOTS)
 
 
-def park_candidates(roster: list[RosterEntry], settings: LeagueSettings, parks_left: int) -> list[RosterEntry]:
-    """Active-slot players an open IL slot could take today, so an add needs no drop.
+def park_candidates(roster: list[RosterEntry], settings: LeagueSettings, open_slots: int) -> list[RosterEntry]:
+    """Active-slot players an open IL slot could take, so an add needs no drop.
 
     Today's statuses only: a player is parked for the rest of the week and his games
     from the move on count for nothing (no bet on a status lasting or ending).
     """
-    if parks_left <= 0:
+    if open_slots <= 0:
         return []
     return [e for e in roster if e.slot not in INACTIVE_SLOTS and il_eligible(settings, e.player.status)]
+
+
+def _take_slot(il_open: tuple[date, ...], day: date) -> tuple[date, ...] | None:
+    """`il_open` less the slot a park on `day` uses (the latest one open by then), or None."""
+    usable = [d for d in il_open if d <= day]
+    if not usable:
+        return None
+    rest = list(il_open)
+    rest.remove(max(usable))
+    return tuple(rest)
 
 
 def drop_pool(
@@ -299,7 +310,7 @@ def activate_il(
     roster_field = "my_roster" if side == "mine" else "opp_roster"
     current = ctx
     plan: list[IlMove] = []
-    parked: set[str] = set()
+    moved: set[str] = set()  # parked, or just back from IL: never parked (again)
     for entry in list(roster):
         player = entry.player
         if entry.slot not in INACTIVE_SLOTS or player.key not in ctx.per_game:
@@ -324,7 +335,7 @@ def activate_il(
             [
                 e
                 for e in park_candidates(roster, ctx.settings, 1)
-                if e.player.key not in parked and e.player.key != player.key
+                if e.player.key not in moved and e.player.key != player.key
             ]
             if side == "mine"
             else []
@@ -347,10 +358,11 @@ def activate_il(
             _, is_park, drop, roster, active_days = max(trials, key=lambda t: (t[0], t[1]))
         else:
             _, is_park, drop, roster, active_days = min(trials, key=lambda t: t[0])
+        moved.add(player.key)
         if is_park:
-            parked.add(drop.player.key)
+            moved.add(drop.player.key)
         current = replace(current, **{roster_field: roster, "active_days": active_days})
-        plan.append(IlMove(player, drop.player, parked=is_park))
+        plan.append(IlMove(player, drop.player, parked=is_park, on=release))
     return current, plan
 
 
@@ -530,19 +542,22 @@ def rank_streamers(
     max_results: int = 10,
     margin: float = 0.25,
     parks: list[RosterEntry] | None = None,
+    il_open: tuple[date, ...] = (),
 ) -> tuple[list[StreamerOption], str | None]:
     """Best (add, drop) pairs for the horizon, scored by the league's objective.
 
     Categories leagues: change in expected categories won, counting only the categories
     still in play this week (not punted, each clamped to the swing band by `in_play`). One-win
     leagues: change in matchup win probability, punted categories frozen at their
-    current win probability. `parks` are players an open IL slot takes today
-    (`park_candidates`): an add for one of them drops nobody (`park`).
+    current win probability. `parks` are players an IL slot can take (`park_candidates`),
+    from the first day in `il_open` (the day each open slot is free): an add for one of
+    them drops nobody (`park`) and counts only from that day.
     """
     base = analyze_week(ctx)
     if base.adds_left == 0:
         return [], "no adds left this week"
-    pool = _with_parks(pool, parks or [])
+    parks = list(parks or []) if il_open else []
+    pool = _with_parks(pool, parks)
     if not pool:
         return [], "drop pool is empty"
     horizon_days = _horizon_days(ctx, horizon)
@@ -570,27 +585,19 @@ def rank_streamers(
         light_day_max_games=light_day_max_games,
         ros_values=ctx.ros_values,
         ros_threshold=_best_fa_ros(ctx.ros_values, free_agents) + margin,
-        parks=frozenset(e.player.key for e in parks or []),
+        parks=frozenset(e.player.key for e in parks),
     )
     adds_left_after = base.adds_left - 1
-    swaps = [
-        swap
-        for f in candidates
-        for drop in pool
-        if (
-            swap := _evaluate(
-                ctx,
-                base,
-                scoring,
-                drop,
-                f.player,
-                windows[f.player.key],
-                release[f.player.key],
-                adds_left_after,
-            )
-        )
-        is not None
-    ]
+    swaps: list[_Swap] = []
+    for f in candidates:
+        for drop in pool:
+            window, release_from = windows[f.player.key], release[f.player.key]
+            if drop.player.key in scoring.parks:  # the slot takes him once it is free
+                window = [d for d in window if d >= il_open[0]]
+                release_from = max(release_from, il_open[0])
+            swap = _evaluate(ctx, base, scoring, drop, f.player, window, release_from, adds_left_after)
+            if swap is not None:
+                swaps.append(swap)
     if not swaps:
         return [], "no eligible free agent"
     swaps = [s for s in swaps if s.option.delta_objective > _min_gain(scoring.objective)]
@@ -627,12 +634,14 @@ def plan_adds(
     build: Build | None = None,
     drop_first: frozenset[str] = frozenset(),
     parks: list[RosterEntry] | None = None,
-    parks_left: int = 0,
+    il_open: tuple[date, ...] = (),
 ) -> AddPlan:
     """Dated plan by beam search over (day, add, drop) moves, scored by the league's objective.
 
-    `parks` are players an open IL slot takes today (`park_candidates`), up to `parks_left`
-    of them: such a move drops nobody (`park`), so it needs only a clearly positive gain.
+    `parks` are players an IL slot can take (`park_candidates`); `il_open` holds the day
+    each open slot is free (today, or an IL player's return day). A park on a day uses a
+    slot free by then; such a move drops nobody (`park`), so it needs only a clearly
+    positive gain.
 
     One-win leagues: matchup win probability. Categories leagues: expected categories won
     in the categories still in play (`in_play`), as `rank_streamers` ranks them; every category counts in the
@@ -697,7 +706,8 @@ def plan_adds(
         return plan([], base, "no adds left this week")
     if objective == "one_win" and base.matchup_win_prob >= PLAN_SAFE:
         return plan([], base, f"already {base.matchup_win_prob:.0%} to win: no move is worth a drop")
-    parks = list(parks or []) if parks_left > 0 else []
+    il_open = tuple(sorted(il_open))
+    parks = list(parks or []) if il_open else []
     park_keys = {e.player.key for e in parks}
     pool_keys = {e.player.key for e in pool}
     if not pool and not parks:
@@ -718,7 +728,9 @@ def plan_adds(
         best_gain = 0.0
         for day in (d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])):
             window = [d for d in days if d >= day]
-            for drop in _with_parks(pool, parks):
+            # a pool player the IL can take is tried both ways: parked once a slot is
+            # free, dropped before (or once the slots fill)
+            for drop in [*pool, *(p for p in parks if day >= il_open[0] and p not in pool)]:
                 swapped = _swap(ctx, drop, f.player, set(window), day)
                 if _usable_slots(swapped, f.player.key, window):
                     best_gain = max(best_gain, score(analyze_week(swapped)) - score(base))
@@ -747,6 +759,8 @@ def plan_adds(
                     park = drop in state.parks
                     if state.added_on.get(drop.player.key, date.min) >= day:
                         continue  # an earlier add leaves only after the day he arrives
+                    if park and _take_slot(state.il_open, day) is None:
+                        continue  # no IL slot is free by that day
                     if (
                         not park
                         and _ros(ctx.ros_values, drop.player.key) > threshold
@@ -791,10 +805,10 @@ def plan_adds(
                 claim=f.on_waivers,
                 park=park,
             )
-            parks_left = state.parks_left - park
+            il_open_after = (_take_slot(state.il_open, day) or ()) if park else state.il_open
             parks_after = tuple(e for e in state.parks if e.player.key != drop.player.key)
             # with the IL slots full, a player who was in the drop pool is a drop again
-            returned = () if parks_left > 0 else tuple(e for e in parks_after if e.player.key in pool_keys)
+            returned = () if il_open_after else tuple(e for e in parks_after if e.player.key in pool_keys)
             out.append(
                 _PlanState(
                     analysis=new,
@@ -808,8 +822,8 @@ def plan_adds(
                     ),
                     added_on={**state.added_on, f.player.key: day},
                     moves=(*state.moves, move),
-                    parks=parks_after if parks_left > 0 else (),
-                    parks_left=parks_left,
+                    parks=parks_after if il_open_after else (),
+                    il_open=il_open_after,
                 )
             )
         return out
@@ -824,7 +838,7 @@ def plan_adds(
         {},
         (),
         parks=tuple(parks),
-        parks_left=parks_left,
+        il_open=il_open,
     )
     beam, finished = [start], [start]
     for _ in range(base.adds_left):
@@ -847,7 +861,8 @@ def plan_adds(
 
     best = max(
         finished,
-        key=lambda st: (round(score(st.analysis), 6), -len(st.moves), -roster_drops(st), tiebreak(st.analysis)),
+        # fewer players off the roster only after the existing ties: games still come first
+        key=lambda st: (round(score(st.analysis), 6), -len(st.moves), tiebreak(st.analysis), -roster_drops(st)),
     )
     return plan(list(best.moves), best.analysis, None if best.moves else "no move improves this week's outlook")
 
