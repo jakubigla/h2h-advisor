@@ -8,3 +8,5 @@
 - One Chrome per machine: a second Claude session gets cached data ("browser busy in another session").
 - A Yahoo or Basketball Monster layout change shows as a "could not read the … page" notice until the parser is updated.
 - Who is free comes from Yahoo's list of rostered players, cached up to an hour. My roster and the opponent's are checked against the live roster pages, but a player a third team picked up since can still show as a free agent until the list reloads (`refresh=true`).
+- Trade ideas take my team from my live roster page, but other teams from that same cached list: for up to an hour after I trade a player away, he is on no team in the ideas: his new team's trade ideas leave him out, and as a free agent he can raise the replacement level at his position (`refresh=true` reloads the list).
+- Two sessions writing notes in the same instant can lose one of the writes: `notes.json` has no file lock.
