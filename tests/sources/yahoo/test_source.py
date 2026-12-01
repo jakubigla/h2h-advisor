@@ -8,7 +8,7 @@ from h2h_advisor.browser.session import PageResult
 from h2h_advisor.identity import PlayerIndex
 from h2h_advisor.models import Category
 from h2h_advisor.sources.yahoo import urls
-from h2h_advisor.sources.yahoo.parsers import ParseError
+from h2h_advisor.sources.yahoo.parsers import ParseError, parse_projections
 from h2h_advisor.sources.yahoo.source import YahooSource
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "yahoo"
@@ -268,12 +268,17 @@ def test_taken_reads_every_page_until_there_is_no_next():
 def test_taken_players_carry_their_rest_of_season_projection_from_the_same_page():
     page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load("projections_ros_taken_52201.html"))
     session, source = make({urls.free_agents(52201, 0, status="T", stat="S_PSR"): page})
-    first = source.taken(52201)[0]
+    taken = source.taken(52201)
+    first = taken[0]
     # Wembanyama's row: GP* 58.4, 1663 PTS, 615/1,139 FGM/A.
     assert first.projection is not None
     assert first.projection.games == 58.4
     assert first.projection.per_game.pts == pytest.approx(1663 / 58.4)
     assert first.projection.per_game.fga == pytest.approx(1139 / 58.4)
+    # every row gets its own row's projection, never a neighbour's
+    rows = parse_projections(page, "S_PSR")
+    assert len({r.projection for r in rows}) == len(rows)
+    assert [r.projection for r in taken] == [r.projection for r in rows]
     assert len(session.calls) == 1
 
 
@@ -285,10 +290,13 @@ def test_free_agents_and_waivers_carry_their_rest_of_season_projection():
             urls.free_agents(52201, 0, status="W", stat="S_PSR"): page,
         }
     )
+    rows = parse_projections(page, "S_PSR")
+    assert len({r.projection for r in rows}) == len(rows)
     for listed in (source.free_agents("52201", limit=25), source.waivers("52201")):
         # Leaky Black's row: GP* 61.4, 434 PTS.
         assert listed[0].projection is not None
         assert listed[0].projection.per_game.pts == pytest.approx(434 / 61.4)
+        assert [fa.projection for fa in listed] == [r.projection for r in rows]
 
 
 def test_free_agents_page_in_another_stat_view_lists_players_with_no_projection_not_wrong_numbers():
