@@ -1056,7 +1056,9 @@ class Advisor:
         row has g >= 1; on a day without projections the schedule decides, unless
         every loaded row of his says g = 0 and every day from the effective start
         has a page: then he keeps only the days before the effective start (never
-        loaded, already locked in), where the schedule decides. Per-game
+        loaded, already locked in), where the schedule decides. A ruled-out
+        player (Yahoo O, INJ, SUSP, NA) gets only loaded days with g >= 1: never a day
+        without a page, nor a locked day before the effective start. Per-game
         stats are the mean of his playing days' rows, else his ROS per-game line.
 
         The week info and the matchup are cached separately: if their weeks differ
@@ -1146,9 +1148,10 @@ class Advisor:
             if ros_row is not None and ros_row.projection.value is not None:
                 values[key] = ros_row.projection.value
 
-        # Yahoo's O (or INJ) is his next game, not the matchup: a ruled-out player plays
-        # the days a loaded BBM day page lists him with a game, and no other day, since
-        # on a day without a page only the schedule would speak for him.
+        # Yahoo's out status (O, INJ, SUSP, NA) is his next game, not the matchup: a
+        # ruled-out player plays the days a loaded BBM day page lists him with a game,
+        # and no other day, since on a day without a page only the schedule would speak
+        # for him, and a locked day before the effective start is the game he is out of.
         for entry in [*mine, *opp]:
             key = entry.player.key
             if entry.player.status in OUT_STATUSES and key in active:
@@ -1177,7 +1180,8 @@ class Advisor:
         # scorer on a punt-PTS team looks dearer. Drops are ranked on build value.
         punt = self._build(call, lid, settings, matchup, mine, ros_cats).punt
         ctx = replace(ctx, ros_values=_build_ros(values, ros_cats, punt))
-        # A questionable player in an IL slot is coming back: count him (and the drop).
+        # An IL-slot player with a game left (BBM's day pages, for a ruled-out one) is
+        # coming back: count him (and the drop).
         never_drop = self._protected(lid)
         proj_minutes = {
             key: row.projection.minutes for key, row in ros_rows.items() if row.projection.minutes is not None

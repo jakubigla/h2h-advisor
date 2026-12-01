@@ -1217,6 +1217,16 @@ def test_yahoo_out_player_counts_only_loaded_days_bbm_lists_him_playing(make):
     assert week.ctx.active_days[BIG.key] == {date(2026, 11, 25)}
 
 
+def test_yahoo_out_player_never_counts_the_locked_day_before_the_effective_start(make):
+    # tomorrow lineups: today (25th) is locked and never loaded, and Yahoo's O is that game
+    world = World(yahoo_status={BIG.name: "O"})
+    world.settings[A] = settings(A, "Hoops League", lineup_effective="tomorrow")
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert week.ctx.active_days[BIG.key] == {date(2026, 11, 26), date(2026, 11, 28)}
+
+
 def test_player_idle_on_every_loaded_day_keeps_the_locked_days_before_effective_start(
     make,
 ):

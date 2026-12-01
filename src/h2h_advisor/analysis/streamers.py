@@ -235,10 +235,12 @@ def activate_il(
     A player sits in the IL slot only until he is moved out, so counting him as
     absent understates the roster. The move happens on his first day with a game
     this week (BBM's day projections hold the injury timeline); a player with no
-    such day stays in IL. A ruled-out player (O, INJ) comes back only on days BBM's
-    day projections give him; without them his status keeps him in IL. The weakest droppable player
-    (lowest ROS value, fewest games lost on a tie; `never_drop` names are
-    protected) is released from that day on and plays until then. Returns the new
+    such day stays in IL. A ruled-out player (O, INJ, SUSP, NA) comes back only on
+    days BBM's day projections give him; without them his status keeps him in IL.
+    Of the few weakest droppable players by ROS value (`never_drop` names and `keep`
+    protected), the drop is the one whose loss costs that side least this week:
+    the best trial for my win chance on my side, the worst on the opponent's (the
+    weakest wins a tie). He is released from the return day on and plays until then. Returns the new
     context and the (activated, dropped) pairs, so the assumption can be shown.
     """
     protected = {normalize_name(name) for name in never_drop}
