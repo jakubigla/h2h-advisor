@@ -1987,3 +1987,20 @@ def test_find_trades_takes_my_team_from_my_roster_page_not_the_stale_list(make):
     assert stale["replacement"] == fresh["replacement"]
     assert stale["proposals"] == fresh["proposals"]
     assert len(rig.advisor.find_trades(A, give="alexander").data["proposals"]) == 1
+
+
+def test_find_trades_counts_a_player_traded_to_me_since_on_my_team_alone(make, monkeypatch):
+    # the cached list still has him on his old team; my roster page has him
+    from h2h_advisor import service as service_module
+
+    seen: list[tuple[str, str]] = []
+    real = service_module.find_trades_ctx
+
+    def spy(players, *args, **kwargs):
+        seen.extend((p.player.name, p.team_id) for p in players)
+        return real(players, *args, **kwargs)
+
+    monkeypatch.setattr(service_module, "find_trades_ctx", spy)
+    make(World(ros_edit=TRADE_EDIT, yahoo_taken=[MID]), config=PUNT_PTS).advisor.find_trades(A)
+    mine = {t for name, t in seen if name == STAR.name}
+    assert [t for name, t in seen if name == MID.name] == list(mine)

@@ -1519,8 +1519,10 @@ class Advisor:
         if settings is None or matchup is None or mine is None or rostered is None or ros is None:
             return None
         # The taken list holds every rostered player; my team comes from my roster page,
-        # which is fresher (an add made since is mine, not a free agent).
-        rostered = [r for r in rostered if r.team_id != ref.team_id] + [
+        # which is fresher (an add made since is mine, not a free agent; a player traded
+        # to me since is mine alone, not his old team's too).
+        on_mine = {e.player.key for e in mine}
+        rostered = [r for r in rostered if r.team_id != ref.team_id and r.player.key not in on_mine] + [
             RosteredPlayer(e.player, ref.team_id, ref.team_name) for e in mine
         ]
         to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
