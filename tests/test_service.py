@@ -1373,6 +1373,29 @@ def test_two_open_il_slots_and_a_parked_player_never_offered_again(make):
     assert _il_facts(make(world))[-1].startswith(f"Open 2 IL slots: {SPARE.name} (O)")
 
 
+def test_a_parked_player_who_plays_before_the_return_is_never_offered_again(make):
+    # two IL slots: Big Center (back 11-28) in one, the other empty. Spare Guard (O) plays
+    # 11-25 only, so the return parks him, and he keeps his active slot until 11-28: the
+    # open slot must not offer him again
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O", SPARE.name: "O"},
+        day_games={
+            (BIG.name, date(2026, 11, 25)): 0.0,
+            (BIG.name, date(2026, 11, 26)): 0.0,
+            (SPARE.name, date(2026, 11, 27)): 0.0,
+            (SPARE.name, date(2026, 11, 29)): 0.0,
+        },
+    )
+    world.settings[A] = settings(A, "Hoops League", roster_slots=SLOTS | {"IL": 2})
+    rig = make(world)
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    assert [(m.released.name, m.parked) for m in week.il_moves] == [(SPARE.name, True)]
+    assert SPARE.key in {e.player.key for e in week.ctx.my_roster}
+    assert len(week.il_open) == 1 and SPARE.name not in [e.player.name for e in week.parks]
+
+
 def test_a_skipped_il_return_names_the_park_or_the_drop_it_would_take(make):
     rig = make(_spare_out())
     with rig.advisor._calling() as call:

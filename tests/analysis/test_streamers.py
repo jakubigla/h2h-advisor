@@ -1046,6 +1046,25 @@ def test_two_returns_never_park_the_same_player_twice():
     assert plan[1].released.key != "X" and not plan[1].parked
 
 
+@pytest.mark.parametrize("status", ["O", None])
+def test_two_returns_never_release_the_same_player_twice(status):
+    # X is the weakest and plays days 0-1, before both returns (day 2): the first return
+    # parks (O) or drops (healthy) him; the second must make room with someone else
+    ctx = _wide_ctx(("B1", "B2"))
+    roster = [
+        RosterEntry(replace(e.player, status=status), e.slot) if e.player.key == "X" else e for e in ctx.my_roster
+    ]
+    ctx = replace(
+        ctx,
+        my_roster=roster,
+        active_days=ctx.active_days | {"X": {day(0), day(1)}},
+        ros_values=ctx.ros_values | {"X": -1.0},
+    )
+    _, plan = activate_il(ctx, "mine")
+    released = [m.released.key for m in plan]
+    assert len(plan) == 2 and released[0] == "X" and len(set(released)) == 2
+
+
 def test_a_park_wins_a_near_tie_with_a_drop(monkeypatch):
     # float noise (1e-12) between a drop and a park is a tie, and a tie goes to the park
     from h2h_advisor.analysis import streamers
@@ -1447,6 +1466,15 @@ def test_the_start_state_never_drops_a_player_it_can_park():
     pool_p = [e for e in ctx.my_roster if e.player.key == "P"]
     plan = plan_adds(ctx, fas, pool_p, parks=parks, il_open=_open_now(ctx))
     assert [m.park for m in plan.moves if m.drop.key == "P"] == [True]
+
+
+def test_a_park_only_player_is_never_dropped_while_waiting_for_a_slot():
+    # P (O) is no drop-pool player, only a park candidate, and below the threshold: before
+    # the slot frees on day 3 nobody drops him; from day 3 he is parked
+    ctx, fas, pool, parks = _park_ctx()
+    ctx = replace(ctx, ros_values=ctx.ros_values | {"P": 0.0})
+    plan = plan_adds(ctx, fas, pool, parks=parks, il_open=(day(3),))
+    assert [(m.on, m.drop.key, m.park) for m in plan.moves if m.drop.key == "P"] == [(day(3), "P", True)]
 
 
 def test_a_pool_player_is_a_drop_before_a_later_il_slot_frees():

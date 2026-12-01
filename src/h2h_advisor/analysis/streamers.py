@@ -310,7 +310,8 @@ def activate_il(
     roster_field = "my_roster" if side == "mine" else "opp_roster"
     current = ctx
     plan: list[IlMove] = []
-    moved: set[str] = set()  # parked, or just back from IL: never parked (again)
+    moved: set[str] = set()  # just back from IL: never parked
+    released: set[str] = set()  # made room once (dropped or parked): never makes room again
     for entry in list(roster):
         player = entry.player
         if entry.slot not in INACTIVE_SLOTS or player.key not in ctx.per_game:
@@ -327,6 +328,7 @@ def activate_il(
                 for e in roster
                 if e.slot not in INACTIVE_SLOTS
                 and e.player.key not in keep
+                and e.player.key not in released
                 and normalize_name(e.player.name) not in protected
             ),
             key=lambda e: (_ros(ctx.ros_values, e.player.key), e.player.key),
@@ -335,7 +337,7 @@ def activate_il(
             [
                 e
                 for e in park_candidates(roster, ctx.settings, 1)
-                if e.player.key not in moved and e.player.key != player.key
+                if e.player.key not in moved | released and e.player.key != player.key
             ]
             if side == "mine"
             else []
@@ -359,8 +361,7 @@ def activate_il(
         else:
             _, is_park, drop, roster, active_days = min(trials, key=lambda t: t[0])
         moved.add(player.key)
-        if is_park:
-            moved.add(drop.player.key)
+        released.add(drop.player.key)
         current = replace(current, **{roster_field: roster, "active_days": active_days})
         plan.append(IlMove(player, drop.player, parked=is_park, on=release))
     return current, plan
