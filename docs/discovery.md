@@ -166,8 +166,10 @@ own filter form is `form[action="/nba/<lg>/players"][method=get]`:
 | `myteam` | my team only | `0`/`1` |
 | `count` | offset into the list | `25`, `50`, ... |
 
-`free_agents()` sends `status=A`, optionally `pos=`, and `count=` for pages after the
-first. Other params (`stat1`, `sort`, `cut_type`) keep their defaults.
+`free_agents()` sends `status=A`, optionally `pos=`, `stat1=` and `count=` for pages after
+the first. Other params (`sort`, `cut_type`) keep their defaults; the default sort (`AR`,
+Current rank) is the same in every stat view. The source reads every players page (`A`,
+`W`, `T`) with `stat1=S_PSR`, so its rows carry Yahoo's rest-of-season projection.
 
 - Pagination: 25 players per page, offset in `count` (the offset, despite the name).
   `ul#playerspagenav1` holds `Previous 25` / `Next 25`; the next link is
@@ -180,6 +182,11 @@ first. Other params (`stat1`, `sort`, `cut_type`) keep their defaults.
   `data-ys-playerid`, team-position span, injury status span).
   This page's stat cells are per game averages and the makes/attempts columns hold
   decimals (`3.0/5.0`).
+- Projection views (`stat1=S_PSR` Remaining Games, `S_PS7` / `S_PS14` Next 7 / 14 Days;
+  fixtures `yahoo/projections_{ros,ros_taken,next7}_52201.html`): the same columns, but the
+  cells are projected totals over the view (`1663`, `615/1,139`, thousands separated), `GP*`
+  is the projected games (fractional, `58.4`) and `MPG` is `-`. The selected view is the
+  `option[selected]` of `select[name=stat1]`; `parse_projections` checks it.
 - `status=T` (fixture `yahoo/players_taken_55501.html`): the same table, every rostered player
   of the league, 25 per page (16 teams: 9 pages); Roster Status holds the fantasy team's name,
   linked as `/nba/<league>/<team id>` (relative, nothing after the id). The same row also links

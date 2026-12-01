@@ -440,3 +440,81 @@ def test_empty_state_text_outside_the_players_table_container_is_not_enough():
     html = load("waivers_empty_220201.html").replace('id="players-table"', 'id="other-table"')
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY, allow_empty=True)
+
+
+# --- players page in a projection view --------------------------------------
+
+# Wembanyama's GP* cell, the first row of the taken projection fixture.
+_FIRST_GP = "<div>58.4</div>"
+
+
+def test_projected_per_game_line_is_each_total_over_the_projected_games():
+    rows = parsers.parse_projections(load("projections_ros_taken_52201.html"), "S_PSR")
+    player, projection = rows[0]
+    assert player.key == "victor wembanyama|SAS"
+    # By hand from the fixture's row: GP* 58.4, 615/1,139 FGM/A, 318/407 FTM/A,
+    # 113 3PTM, 1663 PTS, 694 REB, 186 AST, 71 ST, 215 BLK, 127 TO.
+    assert projection is not None
+    assert projection.games == 58.4
+    totals = StatLine(fgm=615, fga=1139, ftm=318, fta=407, tpm=113, pts=1663, reb=694, ast=186, stl=71, blk=215, to=127)
+    for name, total in vars(totals).items():
+        assert getattr(projection.per_game, name) == pytest.approx(total / 58.4), name
+    assert projection.per_game.pts == pytest.approx(28.476, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("name", "view", "games", "pts"),
+    [
+        ("projections_ros_52201.html", "S_PSR", 61.4, 434),  # Leaky Black
+        ("projections_next7_52201.html", "S_PS7", 2.0, 30.2),  # Kyle Kuzma
+    ],
+)
+def test_parse_projections_reads_every_row_of_each_view(name, view, games, pts):
+    html = load(name)
+    rows = parsers.parse_projections(html, view)
+    assert [p for p, _ in rows] == [fa.player for fa in parsers.parse_free_agents(html, TODAY)]
+    assert all(projection is not None for _, projection in rows)
+    first = rows[0][1]
+    assert first is not None
+    assert first.games == games
+    assert first.per_game.pts == pytest.approx(pts / games)
+
+
+@pytest.mark.parametrize(
+    ("name", "view", "shown"),
+    [
+        ("players_52201.html", "S_PSR", "S_AS_2026"),  # Season (avg): per-game averages
+        ("projections_next7_52201.html", "S_PSR", "S_PS7"),
+        ("projections_ros_52201.html", "S_PS7", "S_PSR"),
+    ],
+)
+def test_parse_projections_refuses_a_page_in_another_stat_view(name, view, shown):
+    with pytest.raises(ParseError, match=f"stat view is '{shown}'"):
+        parsers.parse_projections(load(name), view)
+
+
+def test_parse_projections_takes_only_a_projection_view():
+    with pytest.raises(ValueError, match="view must be one of"):
+        parsers.parse_projections(load("players_52201.html"), "S_AS_2026")
+
+
+@pytest.mark.parametrize("gp", ["0", "-"])
+def test_a_row_with_no_projected_games_has_no_projection(gp):
+    html = load("projections_ros_taken_52201.html").replace(_FIRST_GP, f"<div>{gp}</div>", 1)
+    rows = parsers.parse_projections(html, "S_PSR")
+    assert rows[0][0].key == "victor wembanyama|SAS"
+    assert rows[0][1] is None
+    assert rows[1][1] is not None
+
+
+def test_parse_projections_needs_the_selected_view_the_games_column_full_rows_and_a_row():
+    html = load("projections_ros_taken_52201.html")
+    with pytest.raises(ParseError, match="selected stat view"):
+        parsers.parse_projections(html.replace('<option value="S_PSR" selected="">', '<option value="S_PSR">'), "S_PSR")
+    with pytest.raises(ParseError, match="'GP\\*' column"):
+        parsers.parse_projections(html.replace("GP*", "GP"), "S_PSR")
+    short = re.sub(re.escape(_FIRST_GP) + r"</td>.*?</tr>", _FIRST_GP + "</td></tr>", html, count=1, flags=re.DOTALL)
+    with pytest.raises(ParseError, match="Victor Wembanyama: row has fewer cells"):
+        parsers.parse_projections(short, "S_PSR")
+    with pytest.raises(ParseError, match="no rows"):
+        parsers.parse_projections(_without_player_rows(html), "S_PSR")

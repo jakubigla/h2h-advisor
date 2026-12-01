@@ -1114,6 +1114,11 @@ def test_real_yahoo_every_url_the_source_builds_is_allowed(real):
         *(urls.free_agents(123, status=s) for s in sorted(urls.STATUSES)),
         urls.free_agents(123, start=25, position="PG"),
         *(urls.free_agents(123, position=p) for p in sorted(urls.POSITIONS)),
+        *(
+            urls.free_agents(123, start=25, status=s, stat=v)
+            for s in sorted(urls.STATUSES)
+            for v in sorted(urls.STAT_VIEWS)
+        ),
     ]
     for url in built:
         v = decide(req(url), real)
