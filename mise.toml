@@ -376,8 +376,10 @@ arg "<pr>" help="the PR number"
 flag "--wait" help="wait until the PR merges or needs someone"
 '''
 # ponytail: the path is the codex target's copy; without codex, point it at .claude/skills.
+# refresh_approvals reruns a loop:approvals status left stale by an approval, which GitHub would refuse the merge on (#56).
 run = [
   'test -f .agents/skills/engineering-loop/scripts/approvals.py || { echo "loop:land: the engineering-loop skill is not installed; run mise run agent:sync and commit its output" >&2; exit 1; }',
+  'uv run python scripts/refresh_approvals.py "${usage_pr}" $([ "${usage_wait:-false}" = true ] && echo --wait)',
   'uv run .agents/skills/engineering-loop/scripts/approvals.py land "${usage_pr}" $([ "${usage_wait:-false}" = true ] && echo --wait)',
 ]
 
