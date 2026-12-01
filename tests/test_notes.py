@@ -179,6 +179,33 @@ def test_a_write_keeps_keys_another_version_wrote(home):
     assert notes.load(path) == [] and notes.load_week_builds(path) == [wb]
 
 
+def test_a_write_keeps_item_fields_another_version_wrote(home):
+    # a newer server added a field to a note and a week build: an older one's write keeps it
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    dates = {"created": TODAY.isoformat(), "until": WEEK_END.isoformat()}
+    note = {"id": 1, "kind": "keep", "player": "A", "league": "1", "reason": "", **dates, "future": True}
+    build = {"id": "2", "league": "2", "punt": ["TO"], "strong": [], "reason": "", **dates, "future": {"x": 1}}
+    path.write_text(json.dumps({"notes": [note], "week_builds": [build]}), encoding="utf-8")
+
+    def stored() -> dict:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return {x["id"]: x for x in [*raw["notes"], *raw["week_builds"]]}
+
+    other = notes.add(path, "drop_first", "B", "1", "", TODAY)
+    notes.set_week_build(path, "3", ["AST"], [], "", TODAY, WEEK_END)
+    notes.remove(path, other.id)
+    # the rest is kept; the fields this version reads are written its way (the id "2" comes back a number)
+    assert stored()[1] == note and stored()[2] == build | {"id": 2}
+    assert "future" not in stored()[other.id + 1]  # a new item carries only this version's fields
+
+    # the user's last word replaces the item under a new id: nothing of the old one carries over
+    renewed = notes.add(path, "drop_first", "A", "1", "changed my mind", TODAY)
+    replaced = notes.set_week_build(path, "2", ["PTS"], [], "", TODAY, WEEK_END)
+    assert 1 not in stored() and 2 not in stored()
+    assert "future" not in stored()[renewed.id] and "future" not in stored()[replaced.id]
+
+
 def test_a_notes_file_without_week_builds_still_loads(home):
     path = paths.notes_file()
     notes.add(path, "keep", "A", "1", "", TODAY)

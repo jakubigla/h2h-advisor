@@ -227,8 +227,15 @@ def _dated(item: Note | WeekBuild) -> dict[str, Any]:
 def _save(path: Path, notes: list[Note], builds: list[WeekBuild]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Servers of other versions share this file (each Claude session runs its own until a
-    # reconnect): keep the keys this version does not own, or one write erases them.
-    data = _raw(path) | {"notes": [_dated(n) for n in notes], "week_builds": [_dated(b) for b in builds]}
+    # reconnect): keep the keys this version does not own, at the top and in each item it
+    # writes back (matched by id), or one write erases them.
+    raw = _raw(path)
+
+    def written(key: str, items: list[Note] | list[WeekBuild]) -> list[dict[str, Any]]:
+        stored = {int(x["id"]): x for x in raw.get(key, [])}
+        return [stored.get(item.id, {}) | _dated(item) for item in items]
+
+    data = raw | {"notes": written("notes", notes), "week_builds": written("week_builds", builds)}
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)  # atomic: a crash never leaves half a file
