@@ -30,6 +30,7 @@ Lookups, read when you need them:
 | A roster, the opponent's, free agents | - | `get_roster(league, team="me" or "opponent")`, `get_free_agents(league)` |
 | "Who usually beats me in X?" | - | `get_history(league)` |
 | Guidance on a player ("keep him for now", "drop him first") | - | `add_note(kind, player, league, reason, until)`; `list_notes()`, `remove_note(id)` |
+| Categories for this matchup ("this week punt TO", "we can win AST", "we need points") | - | `set_week_build(league, punt, strong, reason)`, then re-read the week |
 
 `league` is a league name (or a unique part of it) or an id. Status mode shows numbers and
 facts, no moves unless asked. Moves mode always shows both lists, **This week** and
@@ -138,6 +139,12 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   level, and his remaining games count for nothing), and the brief's fact "Your notes" lists them: mention one ending within 2 days so the
   user can renew it. `never_drop` in config (via `/h2h-advisor:setup`) is only for players the
   user wants protected all season.
+- **Store the user's punts for one matchup as a week build, at once, without asking.** "This week
+  we lose TO but can win AST, and need points" -> `set_week_build(league, punt=["TO"],
+  strong=["AST", "PTS"], reason=...)`; `until` defaults to the matchup's last day (a two-week
+  matchup included). It overrides the season build until then (`build.source` = `week`), so
+  re-read the week before advising: the engine now chases what the user named. Say what you
+  stored and until when. A season-long build is `/h2h-advisor:setup`'s, in config.
 - **Chain the adds; adds left are use-it-or-lose-it.** A streamer whose games are played is
   swapped for whoever fits the next days (Fri add, Sun swap). Show the whole dated chain and how
   many adds it leaves unused; adds left unused while a day with games has an open slot is a gap

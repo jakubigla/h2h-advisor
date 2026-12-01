@@ -22,7 +22,7 @@ class Build:
     strong: frozenset[Category] = frozenset()
     punt: frozenset[Category] = frozenset()
     weak: frozenset[Category] = frozenset()
-    source: Literal["pinned", "inferred", "none"] = "none"
+    source: Literal["pinned", "inferred", "week", "none"] = "none"
 
 
 def build_from_config(raw: dict[str, list[str]] | None) -> Build | None:
@@ -68,6 +68,21 @@ def infer_build(roster_cat_values: dict[Category, float], history: list[dict[Cat
 def resolve_build(pinned: Build | None, inferred: Build) -> Build:
     """A pinned build wins whole; nothing is merged with the inferred one."""
     return pinned if pinned is not None else inferred
+
+
+def with_week_build(season: Build, punt: frozenset[Category], strong: frozenset[Category]) -> Build:
+    """The season build with one matchup's punts and strong categories over it.
+
+    A list the week gives replaces the season's; a category the week names leaves
+    every other list ("punt TO" takes TO out of a strong list that keeps the rest).
+    """
+    named = punt | strong
+    return Build(
+        strong=strong or season.strong - named,
+        punt=punt or season.punt - named,
+        weak=season.weak - named,
+        source="week",
+    )
 
 
 def category_weights(build: Build, outlook: list[CatOutlook]) -> dict[Category, float]:

@@ -1,11 +1,13 @@
-"""Short-lived guidance the user gives in conversation: keep a player, or drop one first.
+"""Short-lived guidance the user gives in conversation: keep a player, drop one first,
+or change a league's punts for one matchup (a week build).
 
 ``never_drop`` in config.toml is for players protected all season. A note is for
 guidance that goes stale ("keep the backup big while the starter is out", "the bench
 wing is useless, drop him first"), so every note has a last day and stops counting
-after it. Notes live in a small JSON file under the data dir and are read on every
-call, so a new note counts at once. They only shape the advice: nothing here touches
-Yahoo.
+after it. A week build is the same for categories: "this opponent wins TO, we can win
+AST" holds for one matchup, while the season's build stays in config.toml. Notes live
+in a small JSON file under the data dir and are read on every call, so a new note
+counts at once. They only shape the advice: nothing here touches Yahoo.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from h2h_advisor.identity import normalize_name
 
@@ -45,12 +47,44 @@ class Note:
         return normalize_name(self.player)
 
 
-def load(path: Path) -> list[Note]:
-    """Every stored note, expired ones included (missing file: none)."""
+@dataclass(frozen=True)
+class WeekBuild:
+    """Punt and strong categories for one league's matchup, over its season build.
+
+    "This week we lose TO and can win AST": the opponent, not the season, decides
+    which categories are worth chasing. It stops counting after `until`, the
+    matchup's last day unless the user says otherwise.
+    """
+
+    id: int  # shares the notes' ids, so remove_note names either
+    league: str  # league id
+    punt: tuple[str, ...]  # category names (Category values)
+    strong: tuple[str, ...]
+    reason: str
+    created: date
+    until: date
+
+    def counts_on(self, today: date) -> bool:
+        return today <= self.until
+
+
+def _raw(path: Path) -> dict[str, Any]:
+    """The file's JSON object (missing file: empty)."""
     if not path.exists():
-        return []
+        return {}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise TypeError("not a JSON object")
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"unreadable notes file {path}: {e}") from e
+    return raw
+
+
+def load(path: Path) -> list[Note]:
+    """Every stored note, expired ones included (missing file: none)."""
+    raw = _raw(path)
+    try:
         return [
             Note(
                 id=int(item["id"]),
@@ -61,7 +95,27 @@ def load(path: Path) -> list[Note]:
                 created=date.fromisoformat(item["created"]),
                 until=date.fromisoformat(item["until"]),
             )
-            for item in raw["notes"]
+            for item in raw.get("notes", [])
+        ]
+    except (ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"unreadable notes file {path}: {e}") from e
+
+
+def load_week_builds(path: Path) -> list[WeekBuild]:
+    """Every stored week build, expired ones included (none in an older file)."""
+    raw = _raw(path)
+    try:
+        return [
+            WeekBuild(
+                id=int(item["id"]),
+                league=str(item["league"]),
+                punt=tuple(str(c) for c in item.get("punt", ())),
+                strong=tuple(str(c) for c in item.get("strong", ())),
+                reason=item.get("reason", ""),
+                created=date.fromisoformat(item["created"]),
+                until=date.fromisoformat(item["until"]),
+            )
+            for item in raw.get("week_builds", [])
         ]
     except (ValueError, KeyError, TypeError) as e:
         raise ValueError(f"unreadable notes file {path}: {e}") from e
@@ -70,6 +124,16 @@ def load(path: Path) -> list[Note]:
 def active(path: Path, today: date, league_id: str | None = None) -> list[Note]:
     """Notes that still count today, for one league (with the all-leagues ones) or all."""
     return [n for n in load(path) if n.counts_on(today) and (league_id is None or n.applies_to(league_id))]
+
+
+def active_week_builds(path: Path, today: date, league_id: str | None = None) -> list[WeekBuild]:
+    """Week builds that still count today, for one league or all."""
+    return [b for b in load_week_builds(path) if b.counts_on(today) and league_id in (None, b.league)]
+
+
+def active_week_build(path: Path, today: date, league_id: str) -> WeekBuild | None:
+    """The league's week build that still counts today, if any."""
+    return next(iter(active_week_builds(path, today, league_id)), None)
 
 
 def add(
@@ -91,11 +155,10 @@ def add(
     if not player.strip():
         raise ValueError("a note needs a player name")
     until = until or today + timedelta(days=DEFAULT_DAYS)
-    if until < today:
-        raise ValueError(f"until {until.isoformat()} is already past (today is {today.isoformat()})")
-    existing = load(path)
+    _not_past(until, today)
+    existing, builds = load(path), load_week_builds(path)
     note = Note(
-        id=max((n.id for n in existing), default=0) + 1,
+        id=_next_id(existing, builds),
         kind=cast("NoteKind", kind),
         player=player.strip(),
         league=league,
@@ -104,22 +167,71 @@ def add(
         until=until,
     )
     kept = [n for n in existing if n.counts_on(today) and not (n.league == league and n.name_key == note.name_key)]
-    _save(path, [*kept, note])
+    _save(path, [*kept, note], [b for b in builds if b.counts_on(today)])
     return note
 
 
-def remove(path: Path, note_id: int) -> Note | None:
-    """Delete one note by id; the removed note, or None when there is no such id."""
-    existing = load(path)
-    gone = next((n for n in existing if n.id == note_id), None)
+def set_week_build(
+    path: Path,
+    league: str,
+    punt: list[str],
+    strong: list[str],
+    reason: str,
+    today: date,
+    until: date,
+) -> WeekBuild:
+    """Store a league's week build; it replaces the league's older one.
+
+    Category names are stored as given (the caller checks them against the league).
+    Expired notes and week builds are pruned on every write.
+    """
+    punt_t, strong_t = tuple(dict.fromkeys(punt)), tuple(dict.fromkeys(strong))
+    if not punt_t and not strong_t:
+        raise ValueError("a week build needs at least one category to punt or to call strong")
+    both = sorted(set(punt_t) & set(strong_t))
+    if both:
+        raise ValueError(f"{', '.join(both)} cannot be both punt and strong")
+    _not_past(until, today)
+    existing, builds = load(path), load_week_builds(path)
+    build = WeekBuild(
+        id=_next_id(existing, builds),
+        league=league,
+        punt=punt_t,
+        strong=strong_t,
+        reason=reason.strip(),
+        created=today,
+        until=until,
+    )
+    kept = [b for b in builds if b.counts_on(today) and b.league != league]
+    _save(path, [n for n in existing if n.counts_on(today)], [*kept, build])
+    return build
+
+
+def remove(path: Path, note_id: int) -> Note | WeekBuild | None:
+    """Delete one note or week build by id; the removed one, or None when there is no such id."""
+    existing, builds = load(path), load_week_builds(path)
+    gone = next((x for x in [*existing, *builds] if x.id == note_id), None)
     if gone is not None:
-        _save(path, [n for n in existing if n.id != note_id])
+        _save(path, [n for n in existing if n.id != note_id], [b for b in builds if b.id != note_id])
     return gone
 
 
-def _save(path: Path, notes: list[Note]) -> None:
+def _not_past(until: date, today: date) -> None:
+    if until < today:
+        raise ValueError(f"until {until.isoformat()} is already past (today is {today.isoformat()})")
+
+
+def _next_id(notes: list[Note], builds: list[WeekBuild]) -> int:
+    return max((x.id for x in [*notes, *builds]), default=0) + 1
+
+
+def _dated(item: Note | WeekBuild) -> dict[str, Any]:
+    return asdict(item) | {"created": item.created.isoformat(), "until": item.until.isoformat()}
+
+
+def _save(path: Path, notes: list[Note], builds: list[WeekBuild]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {"notes": [asdict(n) | {"created": n.created.isoformat(), "until": n.until.isoformat()} for n in notes]}
+    data = {"notes": [_dated(n) for n in notes], "week_builds": [_dated(b) for b in builds]}
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)  # atomic: a crash never leaves half a file

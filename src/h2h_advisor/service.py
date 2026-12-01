@@ -34,6 +34,7 @@ from h2h_advisor.analysis.build import (
     matchup_result,
     one_win_targets,
     resolve_build,
+    with_week_build,
 )
 from h2h_advisor.analysis.outlook import (
     WeekAnalysis,
@@ -424,14 +425,53 @@ class Advisor:
         """Notes that count today, for one league (plus the all-leagues ones) or all."""
         with self._calling() as call:
             lid = None if league is None else self._resolve(call, league)
-            return self._envelope(call, {"active": self._notes(lid)})
+            return self._envelope(call, {"active": self._notes(lid), "week_builds": self._week_builds(lid)})
 
     def remove_note(self, note_id: int) -> Envelope:
+        """Forget one note or week build by id."""
         with self._calling() as call:
             gone = notes_store.remove(self._notes_path(), note_id)
             if gone is None:
                 raise ValueError(f"no note with id {note_id}")
-            return self._envelope(call, {"removed": gone, "active": self._notes(None)})
+            data = {"removed": gone, "active": self._notes(None), "week_builds": self._week_builds(None)}
+            return self._envelope(call, data)
+
+    def set_week_build(
+        self,
+        league: str,
+        punt: list[str],
+        strong: list[str],
+        reason: str = "",
+        until: date | None = None,
+    ) -> Envelope:
+        """One matchup's punt and strong categories over the season build, until `until`.
+
+        Default `until`: the current matchup's last day (a two-week matchup included).
+        Names are checked against the league's scoring categories.
+        """
+        with self._calling() as call:
+            lid = self._resolve(call, league)
+            settings = self._settings(call, lid, False)
+            last_day = until or (settings.week_end if settings else None)
+            if last_day is None:
+                raise ValueError("the league's matchup end is unknown right now: give until (YYYY-MM-DD)")
+            scored = {c.value for c in (settings.categories if settings else NINE_CAT)}
+            names = {key: [n.strip().upper() for n in given] for key, given in (("punt", punt), ("strong", strong))}
+            unknown = sorted({n for given in names.values() for n in given} - scored)
+            if unknown:
+                raise ValueError(
+                    f"unknown categories {', '.join(unknown)}; this league scores {', '.join(sorted(scored))}"
+                )
+            stored = notes_store.set_week_build(
+                self._notes_path(),
+                lid,
+                names["punt"],
+                names["strong"],
+                reason,
+                self._today(),
+                last_day,
+            )
+            return self._envelope(call, {"week_build": stored, "week_builds": self._week_builds(None)})
 
     # -- public: analysis -------------------------------------------------------------
 
@@ -1304,7 +1344,15 @@ class Advisor:
         roster_cats = {c: sum(ros_cats.get(e.player.key, {}).get(c, 0.0) for e in mine) for c in NINE_CAT}
         inferred = infer_build(roster_cats, [matchup_result(m, settings.categories) for m in history])
         league_cfg = self._config.leagues.get(lid)
-        return resolve_build(build_from_config(league_cfg.build if league_cfg else None), inferred)
+        season = resolve_build(build_from_config(league_cfg.build if league_cfg else None), inferred)
+        week = next(iter(self._week_builds(lid)), None)
+        if week is None:
+            return season
+        return with_week_build(
+            season,
+            frozenset(Category(c) for c in week.punt),
+            frozenset(Category(c) for c in week.strong),
+        )
 
     def _build_for(self, call: _Call, lid: str, week: _Week) -> Build:
         return self._build(call, lid, week.settings, week.matchup, week.ctx.my_roster, week.ros_cats)
@@ -1332,9 +1380,20 @@ class Advisor:
         try:
             return notes_store.active(self._notes_path(), self._today(), lid)
         except ValueError as exc:
-            if self._call is not None:
-                self._call.notice(f"notes ignored: {exc}")
+            self._notes_unreadable(exc)
             return []
+
+    def _week_builds(self, lid: str | None = None) -> list[notes_store.WeekBuild]:
+        """Week builds that count today, one league's or all; unreadable: a notice."""
+        try:
+            return notes_store.active_week_builds(self._notes_path(), self._today(), lid)
+        except ValueError as exc:
+            self._notes_unreadable(exc)
+            return []
+
+    def _notes_unreadable(self, exc: ValueError) -> None:
+        if self._call is not None:
+            self._call.notice(f"notes ignored: {exc}")
 
     def _protected(self, lid: str) -> set[str]:
         """Names never offered as a drop: config `never_drop` plus "keep" notes.
@@ -1552,12 +1611,11 @@ class Advisor:
                 f"and {dropped.name} dropped (weakest ROS): he counts in every projection here; "
                 "if he does not play, the outlook is lower"
             )
-        notes = self._notes(lid)
-        if notes:
-            facts.append(
-                "Your notes (the engine follows them): "
-                + "; ".join(_note_text(n, ctx.my_roster, self._today()) for n in notes)
-            )
+        today = self._today()
+        noted = [_week_build_text(b, today) for b in self._week_builds(lid)]
+        noted += [_note_text(n, ctx.my_roster, today) for n in self._notes(lid)]
+        if noted:
+            facts.append("Your notes (the engine follows them): " + "; ".join(noted))
         mine = _usable_games(ctx, ctx.my_roster, ctx.active_days)
         theirs = _usable_games(ctx, ctx.opp_roster, ctx.active_days)
         facts.append(f"Usable games left: me {mine}, opponent {theirs} ({mine - theirs:+d})")
@@ -1745,6 +1803,13 @@ def _note_text(note: notes_store.Note, roster: list[RosterEntry], today: date) -
     if not on_roster:
         parts.append("not on your roster")
     return f"#{note.id} {action} {note.player} ({', '.join(parts)})"
+
+
+def _week_build_text(build: notes_store.WeekBuild, today: date) -> str:
+    lists = [f"{label} {', '.join(cats)}" for label, cats in (("punt", build.punt), ("strong", build.strong)) if cats]
+    ends = "ends today" if build.until == today else f"until {build.until.isoformat()}"
+    parts = [ends, *([build.reason] if build.reason else [])]
+    return f"#{build.id} week build: {'; '.join(lists)} ({', '.join(parts)})"
 
 
 def _build_ros(

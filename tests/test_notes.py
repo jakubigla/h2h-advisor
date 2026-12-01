@@ -103,3 +103,67 @@ def test_corrupt_file_names_the_path(home):
     path.write_text("{not json", encoding="utf-8")
     with pytest.raises(ValueError, match=str(path)):
         notes.load(path)
+
+
+# -- week builds ---------------------------------------------------------------------
+
+
+WEEK_END = date(2026, 12, 13)
+
+
+def test_week_build_round_trips_and_counts_through_its_last_day(home):
+    path = paths.notes_file()
+    wb = notes.set_week_build(path, "57243", ["TO"], ["AST", "PTS"], "odd opponent", TODAY, WEEK_END)
+    assert wb.punt == ("TO",) and wb.strong == ("AST", "PTS") and wb.until == WEEK_END
+    assert notes.load_week_builds(path) == [wb]
+    assert notes.active_week_build(path, WEEK_END, "57243") == wb
+    assert notes.active_week_build(path, WEEK_END + timedelta(days=1), "57243") is None
+    assert notes.active_week_build(path, TODAY, "51347") is None
+
+
+def test_a_new_week_build_replaces_the_leagues_old_one_and_keeps_player_notes(home):
+    path = paths.notes_file()
+    note = notes.add(path, "keep", "Flemings", "57243", "assists", TODAY)
+    notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
+    newer = notes.set_week_build(path, "57243", ["TO", "FT_PCT"], ["PTS"], "", TODAY, WEEK_END)
+    other = notes.set_week_build(path, "51347", ["BLK"], [], "", TODAY, WEEK_END)
+    assert notes.load_week_builds(path) == [newer, other]
+    assert notes.load(path) == [note]
+    # ids are shared with notes, so one remove_note id names either
+    assert len({note.id, newer.id, other.id}) == 3
+    later = notes.add(path, "keep", "Other", "57243", "", TODAY)
+    assert notes.load_week_builds(path) == [newer, other] and later.id > other.id
+
+
+def test_remove_takes_a_week_build_by_id(home):
+    path = paths.notes_file()
+    wb = notes.set_week_build(path, "57243", ["TO"], [], "", TODAY, WEEK_END)
+    assert notes.remove(path, wb.id) == wb
+    assert notes.load_week_builds(path) == []
+
+
+@pytest.mark.parametrize(
+    ("punt", "strong", "until", "message"),
+    [
+        ([], [], WEEK_END, "at least one category"),
+        (["TO"], ["TO"], WEEK_END, "both punt and strong"),
+        (["TO"], [], TODAY - timedelta(days=1), "already past"),
+    ],
+)
+def test_bad_week_builds_are_refused(home, punt, strong, until, message):
+    with pytest.raises(ValueError, match=message):
+        notes.set_week_build(paths.notes_file(), "57243", punt, strong, "", TODAY, until)
+
+
+def test_a_notes_file_without_week_builds_still_loads(home):
+    path = paths.notes_file()
+    notes.add(path, "keep", "A", "1", "", TODAY)
+    assert notes.load_week_builds(path) == []
+
+
+def test_a_notes_file_that_is_not_an_object_names_the_path(home):
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match=str(path)):
+        notes.load_week_builds(path)

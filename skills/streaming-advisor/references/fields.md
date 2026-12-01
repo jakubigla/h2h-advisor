@@ -27,13 +27,14 @@
   win probability; `gain` in probability).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
   usable games me vs opponent, light days, no-game days, close categories, kept-off-drop-list players,
-  "Your notes" - the user's active notes with `#id`, until when and why).
+  "Your notes" - the user's active notes and week build with `#id`, until when and why).
 
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
   `win_prob`; now and projected totals for both sides.
 - `objective` (`one_win` or `categories`), `matchup_win_prob`, `expected_cats_won`, `targets` (one-win),
-  `build` (`punt`, `strong`, `weak`), `at_risk_strong`, `adds_left`, `days_left`.
+  `build` (`punt`, `strong`, `weak`; `source`: `pinned` from config, `inferred`, or `week` while a
+  `set_week_build(` override counts), `at_risk_strong`, `adds_left`, `days_left`.
 
 ## Streamer options (`rank_streamers(`)
 - `add`, `drop`, `usable_days` with `slot_by_day`, `raw_games` (not what counts), `light_days`

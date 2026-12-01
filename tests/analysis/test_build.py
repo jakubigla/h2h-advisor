@@ -9,6 +9,7 @@ from h2h_advisor.analysis.build import (
     matchup_result,
     one_win_targets,
     resolve_build,
+    with_week_build,
 )
 from h2h_advisor.analysis.outlook import CatOutlook
 from h2h_advisor.models import NINE_CAT, Category, Matchup, StatLine
@@ -172,3 +173,45 @@ def test_one_win_targets_ties_follow_outlook_order():
     outlook_ = [CatOutlook(c, 0.0, 0.0, 0.0, 0.0, 0.5, "swing") for c in NINE_CAT]
     assert one_win_targets(Build(), outlook_) == list(NINE_CAT)[:5]
     assert one_win_targets(Build(), outlook_[:4]) == list(NINE_CAT)[:3]  # N=4 -> k=3
+
+
+# -- week build ----------------------------------------------------------------------
+
+
+SEASON = Build(
+    strong=frozenset({Category.BLK, Category.FG_PCT, Category.REB, Category.TO}),
+    punt=frozenset({Category.AST, Category.FT_PCT, Category.PTS}),
+    weak=frozenset({Category.TPM}),
+    source="inferred",
+)
+
+
+def test_week_build_replaces_the_lists_it_gives():
+    week = with_week_build(SEASON, frozenset({Category.TO}), frozenset({Category.AST, Category.PTS}))
+    assert week.punt == {Category.TO}
+    assert week.strong == {Category.AST, Category.PTS}
+    assert week.weak == {Category.TPM}
+    assert week.source == "week"
+
+
+def test_week_build_takes_what_it_names_out_of_the_other_season_list():
+    # only punt given: the season's strong list stays, without TO
+    week = with_week_build(SEASON, frozenset({Category.TO}), frozenset())
+    assert week.punt == {Category.TO}
+    assert week.strong == {Category.BLK, Category.FG_PCT, Category.REB}
+    # only strong given: the season's punts stay, without PTS; weak loses it too
+    week = with_week_build(SEASON, frozenset(), frozenset({Category.PTS, Category.TPM}))
+    assert week.punt == {Category.AST, Category.FT_PCT}
+    assert week.strong == {Category.PTS, Category.TPM}
+    assert week.weak == frozenset()
+
+
+def test_a_week_punt_gives_no_credit_and_a_week_strong_one_is_chased():
+    week = with_week_build(SEASON, frozenset({Category.TO}), frozenset({Category.PTS}))
+    outlook = [
+        CatOutlook(Category.PTS, 700, 710, 700, 710, 0.44, "swing"),
+        CatOutlook(Category.TO, 100, 84, 100, 84, 0.08, "likely_loss"),
+    ]
+    weights = category_weights(week, outlook)
+    assert weights == {Category.PTS: 1.0, Category.TO: 0.0}
+    assert at_risk_strong(week, outlook) == [Category.PTS]
