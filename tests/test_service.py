@@ -2451,6 +2451,20 @@ def test_a_ruled_out_player_keeps_his_games_after_the_first_week_of_a_two_week_m
     assert plays == {days[8], days[10], days[12]}
 
 
+def test_a_ruled_out_player_has_no_locked_day_before_a_tomorrow_effective_start(make):
+    days = [date(2026, 11, 25) + timedelta(days=i) for i in range(14)]  # Wed 25 Nov - Tue 8 Dec
+    world = World(yahoo_status={BIG.name: "O"})
+    for lid, name in ((A, "Hoops League"), (B, "Big Men League")):
+        world.settings[lid] = settings(lid, name, week_start=days[0], week_end=days[-1], lineup_effective="tomorrow")
+    rig = yahoo_rig(make, world, espn=FakeScoreboard(schedule=dict.fromkeys(days, frozenset({"DEN", "LAL"}))))
+    week, _ = _yahoo_week(rig)
+    # today's lineup is locked, and today's game is the one his status rules him out of;
+    # out from Thu 26 Nov (the effective start) through Wed 2 Dec, back from Thu 3 Dec
+    assert days[0] not in week.ctx.active_days[BIG.key]
+    assert week.ctx.active_days[BIG.key] == set(days[8:])
+    assert days[0] in week.ctx.active_days[STAR.key]
+
+
 def test_a_cached_yahoo_list_without_the_read_flag_counts_as_unread_not_as_no_games(make):
     rig = yahoo_rig(make)
     rig.advisor.projections("ros", league=A)
