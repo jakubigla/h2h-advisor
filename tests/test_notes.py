@@ -241,6 +241,26 @@ def test_each_write_uses_its_own_temp_file(home):
     assert sorted(p.name for p in path.parent.iterdir()) == ["notes.json", "notes.tmp"]  # no temp file left
 
 
+def test_a_write_in_the_middle_of_another_breaks_neither(home, monkeypatch):
+    # another session writes between this write's temp file and its rename: whatever the temp
+    # name, a shared one would be renamed away under us. The last rename wins; the file stays whole.
+    path = paths.notes_file()
+    rename = type(path).replace
+    other_wrote = False
+
+    def other_session_first(self, target):
+        nonlocal other_wrote
+        if not other_wrote:
+            other_wrote = True  # before the write: its own rename comes back through here
+            notes.add(path, "keep", "B", "1", "", TODAY)
+        return rename(self, target)
+
+    monkeypatch.setattr(type(path), "replace", other_session_first)
+    mine = notes.add(path, "keep", "A", "1", "", TODAY)
+    assert notes.load(path) == [mine]  # the other write is lost: the known limitation, no worse
+    assert [p.name for p in path.parent.iterdir()] == ["notes.json"]
+
+
 def test_a_failed_write_leaves_the_file_and_no_temp_file(home, monkeypatch):
     path = paths.notes_file()
     note = notes.add(path, "keep", "A", "1", "", TODAY)
