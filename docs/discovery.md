@@ -167,9 +167,12 @@ own filter form is `form[action="/nba/<lg>/players"][method=get]`:
 | `count` | offset into the list | `25`, `50`, ... |
 
 `free_agents()` sends `status=A`, optionally `pos=`, `stat1=` and `count=` for pages after
-the first. Other params (`sort`, `cut_type`) keep their defaults; the default sort (`AR`,
-Current rank) is the same in every stat view. The source reads every players page (`A`,
-`W`, `T`) with `stat1=S_PSR`, so its rows carry Yahoo's rest-of-season projection.
+the first. Other params (`sort`, `cut_type`) keep their defaults. The default sort is `AR`
+(Current rank), and each stat view computes its own Current rank, so the order follows the
+view: under `S_PSR` the list runs by rest-of-season projected rank, not season-to-date rank
+(fixtures of the same day: Kyle Kuzma is 180 under `S_PSR`, 110 under `S_PS7`). The source
+reads every players page (`A`, `W`, `T`) with `stat1=S_PSR`, so its rows carry Yahoo's
+rest-of-season projection and `free_agents(limit=50)` is the top 50 by that rank.
 
 - Pagination: 25 players per page, offset in `count` (the offset, despite the name).
   `ul#playerspagenav1` holds `Previous 25` / `Next 25`; the next link is
