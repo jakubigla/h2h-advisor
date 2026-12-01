@@ -1482,7 +1482,9 @@ def test_week_build_leaves_season_long_values_to_the_season_build(make):
     with rig.advisor._calling() as call:
         before = rig.advisor._week(call, A, "rest_of_week", False).ctx.ros_values
     upgrades = rig.advisor.long_term_upgrades(A).data
+    brief_upgrades = rig.advisor.daily_brief([A]).data["leagues"][A]["upgrades"]
     rig.advisor.set_week_build(A, punt=["TO"], strong=["PTS", "AST"])
+    assert rig.advisor.daily_brief([A]).data["leagues"][A]["upgrades"] == brief_upgrades
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
         assert week.ctx.ros_values == before
