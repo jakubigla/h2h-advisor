@@ -265,11 +265,11 @@ class _Week:
     matchup: Matchup
     ctx: WeekContext
     ros_cats: dict[str, dict[Category, float]]
-    ros_games: dict[str, float]  # BBM ROS games remaining
+    ros_games: dict[str, float]  # ROS games remaining (BBM's g, Yahoo's GP*)
     il_moves: list[IlMove] = field(default_factory=list)  # my IL returns and who makes room
     il_skipped: list[IlMove] = field(default_factory=list)  # not worth the drop (or park)
     rotation: dict[str, RecentMinutes] = field(default_factory=dict)  # rotation players by ESPN minutes
-    proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game
+    proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game (none by Yahoo)
     parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
     il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
     on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
@@ -2108,9 +2108,10 @@ def _build_ros(
     ros_cats: dict[str, dict[Category, float]],
     punt: frozenset[Category],
 ) -> dict[str, float]:
-    """Rest-of-season value for this build: the mean of a player's BBM category values
-    over the categories not punted (BBM's own Value is the mean over all nine, so the
-    scale, and `drop_margin`, stay the same). No category values: his plain value.
+    """Rest-of-season value for this build: the mean of a player's category values (BBM's,
+    or Yahoo mode's z-scores) over the categories not punted (the plain value is the mean
+    over all of them, so the scale, and `drop_margin`, stay the same). No category
+    values: his plain value.
     """
     out: dict[str, float] = {}
     for key, value in values.items():
@@ -2124,7 +2125,8 @@ def _build_values(
     ros_cats: dict[str, dict[Category, float]],
     weights: dict[Category, float],
 ) -> dict[str, float]:
-    """Lineup value per player: his BBM category values weighted by the build.
+    """Lineup value per player: his category values (BBM's, or Yahoo mode's z-scores)
+    weighted by the build.
 
     A player without category values keeps his plain overall value.
     """
