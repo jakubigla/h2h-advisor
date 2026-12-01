@@ -26,7 +26,13 @@ def test_three_player_two_category_pool_matches_a_hand_calculation():
     for key in pool:
         value, cats = values[key]
         assert cats == {Category.FG_PCT: pytest.approx(fg[key]), Category.TO: pytest.approx(to[key])}
-        assert value == pytest.approx(fg[key] + to[key])
+        # The value is the mean over the two categories (BBM's Value scale).
+        assert value == pytest.approx((fg[key] + to[key]) / 2)
+    assert values["a"][0] == pytest.approx((0.46291 + 1.22474) / 2, abs=1e-5)
+
+
+def test_no_categories_score_a_value_of_zero():
+    assert z_values({"a": StatLine(pts=10), "b": StatLine(pts=20)}, ()) == {"a": (0.0, {}), "b": (0.0, {})}
 
 
 @pytest.mark.parametrize(

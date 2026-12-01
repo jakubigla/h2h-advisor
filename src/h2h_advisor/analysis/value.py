@@ -20,13 +20,14 @@ def z_values(
     A category value is the player's z-score in that category over ``pool`` (population
     standard deviation; 0 for everyone when the pool does not vary). FG% and FT% score
     the makes above the pool's percentage on his attempts (makes - pool% x attempts),
-    so volume counts; turnovers count against. The value is the sum.
+    so volume counts; turnovers count against. The value is the mean of the category
+    values, Basketball Monster's Value scale, which the thresholds in analysis/ assume.
     """
     cat_values: dict[str, dict[Category, float]] = {key: {} for key in pool}
     for category in categories:
         for key, z in _z_scores(_raw(pool, category)).items():
             cat_values[key][category] = z
-    return {key: (sum(cats.values()), cats) for key, cats in cat_values.items()}
+    return {key: (statistics.fmean(cats.values()) if cats else 0.0, cats) for key, cats in cat_values.items()}
 
 
 def _raw(pool: Mapping[str, StatLine], category: Category) -> dict[str, float]:
