@@ -529,6 +529,11 @@ uv run "$labels"
 description = "Lints Python with ruff; fixes what it can in place."
 run = 'scripts/files-or-repo --only "\.pyi?$" --skip "${APM_MANAGED:-}" uv run ruff check --fix --exit-non-zero-on-fix --'
 
+[tasks."lint:private-ids"]
+description = "Fails on a league id from the local h2h-advisor config; checks nothing without one."
+# Never prints an id, only file and line. uv.lock's package hashes hold digit runs that aren't ids.
+run = 'scripts/files-or-repo --text --skip "^uv\.lock$" uv run python scripts/check_private_ids.py --'
+
 [tasks."lint:ruff-format"]
 description = "Formats Python with ruff; fixes in place."
 run = 'scripts/files-or-repo --only "\.pyi?$" --skip "${APM_MANAGED:-}" uv run ruff format --exit-non-zero-on-format --'

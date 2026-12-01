@@ -34,14 +34,14 @@ Basketball Monster (BBM) league switch values (`pageTitleRowLeague`):
 
 | Value | BBM label | Yahoo league |
 |---|---|---|
-| 1234 | `_1. League 1 (Yahoo!)` | 52201 |
-| 1235 | `_2. League 2 (Yahoo!)` | 55501 |
-| 1236 | `_3. League 3 (Yahoo!)` | 58801 |
-| 1237 | `_4. League 4 (Yahoo!)` | 220201 |
-| 1238 | `_5. League 5 (Yahoo!)` | 250501 |
+| 703 | `_1. League 1 (Yahoo!)` | 52201 |
+| 30101 | `_2. League 2 (Yahoo!)` | 55501 |
+| 21106 | `_3. League 3 (Yahoo!)` | 58801 |
+| 21103 | `_4. League 4 (Yahoo!)` | 220201 |
+| 21108 | `_5. League 5 (Yahoo!)` | 250501 |
 
-Values are BBM's own league ids (the ones above are made up; the fixtures keep the real
-option values because the tests select by them). The label is BBM's ordinal, the league
+Values are BBM's own league ids (the ones above are the fixtures' synthetic values, which
+the tests select by; see "Fixtures"). The label is BBM's ordinal, the league
 name as BBM spells it (which can differ from Yahoo's, e.g. a Roman `I` for a `1`) and the
 platform. The select has eight more options for other (non-NBA-fantasy-relevant) leagues,
 numbered without the leading `_`; we never switch to them.
@@ -347,8 +347,11 @@ and complete. No BBM POST was blocked.
 
 Produced by `scripts/sanitize_fixture.py` (`uv run python scripts/sanitize_fixture.py
 <yahoo|bbm> SRC DST [--name NAME ...] [--map NAME=LABEL ...] [--map-id ID=SYNTHETIC ...]`)
-from the raw logged-in pages, which are not kept. The script is idempotent: the committed fixtures were re-run through it
-in place, with `--map` so that league and own-team labels agree across all pages.
+from the raw logged-in pages, which are not kept. The script is idempotent as long as it gets
+the same pins: the committed fixtures were re-run through it in place, with `--map` so that
+league and own-team labels agree across all pages, and they keep their league ids only with
+`--map-id` pinning each to itself (`--map-id 52201=52201` and so on for every id listed
+below). Without those pins a re-run renumbers them to `90001`, ... and the tests break.
 
 - Removed: `script`, `style`, `noscript`, `svg`, `iframe`, `link`, `meta`, HTML comments.
   A single `<meta charset="utf-8">` is put back so the files decode on their own.
@@ -370,10 +373,16 @@ in place, with `--map` so that league and own-team labels agree across all pages
   `Team 1` is my team in every league.
 - League ids become synthetic ids `90001`, `90002`, ... in order of first appearance (Yahoo:
   `/nba/<id>` URLs, plain and URL-encoded, `nba.l.<id>` keys, `lid` and `league_id`-style
-  fields; BBM: the `pageTitleRowLeague` values), and ids of five or more digits are replaced
-  everywhere else on the page too. `--map-id ID=SYNTHETIC` pins an id so pages agree. The
-  fixtures committed before this rule had their real ids replaced by hand, with one fixed
-  mapping: Yahoo leagues are `52201`, `55501`, `58801`, `220201` and `250501` (same order as
-  before), BBM league switch values `703`, `4401`-`4403`, `21101`-`21108` and `30101`.
-  `tests/test_packaging.py` fails on a league id outside these and the made-up test ids.
+  fields, the settings table's `League ID#:` cell; BBM: the `pageTitleRowLeague` values), and
+  ids of five or more digits are replaced everywhere else on the page too.
+  `--map-id ID=SYNTHETIC` pins an id so pages agree. The fixtures committed before this rule
+  had their real ids replaced with one fixed mapping: Yahoo leagues are `52201`, `55501`,
+  `58801`, `220201` and `250501` (same order as before), BBM league switch values `703`,
+  `4401`-`4403`, `21101`-`21108` and `30101`. A new page for one of these leagues takes the
+  same id through `--map-id <real id>=<synthetic id>`.
+- Two checks keep real ids out. `tests/test_packaging.py` (in CI) fails on a league id, in the
+  shapes pages, configs, evals and these docs use, that is not one of the synthetic or made-up
+  ids. `mise run lint:private-ids` (the commit hook runs it on the staged files) fails on any
+  whole number equal to a league id or `bbm_league_id` in your local config, naming only the
+  file and line; without a config it checks nothing.
 - Player names, stats, other option values and other form options are left as captured.

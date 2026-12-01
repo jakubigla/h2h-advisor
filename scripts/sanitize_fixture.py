@@ -21,10 +21,11 @@ BBM ``--keep-team`` leaves the given team name(s) as they are.
 
 League ids become synthetic ids 90001, 90002, ... in order of first appearance
 (Yahoo: ``/nba/<id>`` URLs, ``nba.l.<id>`` keys, ``lid`` and ``league_id``-style
-fields; BBM: the league switch values). They are replaced where they were found,
-and ids of five or more digits wherever else they occur on the page. ``--map-id``
-pins an id to a synthetic one so several pages agree; an id that already is a
-pinned synthetic id keeps it, and a page already sanitised comes out unchanged.
+fields, the settings table's "League ID#:" cell; BBM: the league switch values).
+They are replaced where they were found, and ids of five or more digits wherever
+else they occur on the page. ``--map-id`` pins an id to a synthetic one so several
+pages agree; an id that already is a pinned synthetic id keeps it. A sanitised
+page comes out unchanged when it is re-run with the same ``--map-id`` pins.
 """
 
 import argparse
@@ -133,6 +134,8 @@ LEAGUE_ID_CONTEXT = {
     ),
     "bbm": r"<option\b[^<>]*?\bvalue=\"|\bdata-value=\"",
 }
+# A Yahoo settings page may show its id only in the settings table's "League ID#:" cell.
+LEAGUE_ID_CONTEXT["yahoo"] += r"|League ID#?:\s*</td>\s*<td\b[^<>]*>(?:\s*<[^<>]*>)*\s*"
 YAHOO_LEAGUE_ID = re.compile(rf"(?:{LEAGUE_ID_CONTEXT['yahoo']})(\d+)(?!\d)", re.IGNORECASE)
 LEAGUE_ID_TOKEN = {
     site: re.compile(rf"(?P<context>{context})?(?<!\d)(?P<id>\d+)(?!\d)", re.IGNORECASE)

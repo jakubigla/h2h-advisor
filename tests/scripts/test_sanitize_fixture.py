@@ -429,3 +429,50 @@ def test_cli_map_id_needs_two_numbers(tmp_path, pair):
     with pytest.raises(SystemExit):
         sanitize_fixture.main(["yahoo", str(src), str(dst), "--map-id", pair])
     assert not dst.exists()
+
+
+# One shape per page, with a short id: below the long-id rule, so only that shape finds it.
+SHORT_ID_SHAPES = [
+    ('<a href="/x?u=https%3A%2F%2Fexample.com%2Fnba%2F4321%2Fplayers">P</a>', "%2Fnba%2F90001%2Fplayers"),
+    ('<a href="/report?tid=6&amp;lid=4321&amp;x=1">R</a>', ";lid=90001&amp;"),
+    ('<form><input type="hidden" name="lid" value="4321"></form>', 'name="lid" value="90001"'),
+    ('<div data-key="nba.l.4321.t.6"></div>', 'data-key="nba.l.90001.t.6"'),
+    ('<div data-key="466.l.4321.t.6"></div>', 'data-key="466.l.90001.t.6"'),
+    ('<div data-league-id="4321"></div>', 'data-league-id="90001"'),
+    (
+        '<table id="settings-table"><tr><td>League ID#:</td>\n  <td><b>4321<b></b></b></td></tr></table>',
+        "<b>90001<b></b></b>",
+    ),
+]
+
+
+@pytest.mark.parametrize(("body", "expected"), SHORT_ID_SHAPES)
+def test_each_yahoo_league_id_shape_finds_a_short_id_on_its_own(body, expected):
+    out = sanitize(page(body + "<p>4321 points</p>"), "yahoo")
+    assert expected in out
+    assert "<p>4321 points</p>" in out  # a short id is a plain number anywhere else
+
+
+def test_settings_page_league_id_cell_is_replaced_without_any_league_link():
+    rows = (
+        '<table id="settings-table">'
+        "<tr><td>League ID#:</td>\n<td><b>48213<b></b></b></td></tr>"
+        "<tr><td>League Name:</td><td><b>Quokka Cup</b></td></tr>"
+        "</table><p>Invite friends to league 48213.</p>"
+    )
+    out = sanitize(page(rows), "yahoo")
+    assert "48213" not in out
+    assert "<b>90001<b></b></b>" in out
+    assert "<p>Invite friends to league 90001.</p>" in out  # long: the same id anywhere
+    assert sanitize(out, "yahoo") == out
+
+
+def test_bbm_custom_league_switch_alone_is_found():
+    switch = (
+        '<div data-name="pageTitleRowLeague" class="bm-custom-select">'
+        '<div data-value="4321" class="bm-custom-select-option">_1. Quokka Cup  (Yahoo!)</div></div>'
+        "<table><tr><td>4321</td></tr></table>"
+    )
+    out = sanitize(page(switch), "bbm")
+    assert '<div data-value="90001" class="bm-custom-select-option">' in out
+    assert "<td>4321</td>" in out
