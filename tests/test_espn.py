@@ -93,3 +93,117 @@ def test_fetch_refuses_other_hosts():
         espn.fetch_json("https://example.com/x")
     with pytest.raises(EspnError, match="only https"):
         espn.fetch_json("http://site.web.api.espn.com/x")
+
+
+# -- schedule (scoreboard) -------------------------------------------------------
+
+# ESPN's abbreviation of each NBA team -> the canonical tricode the schedule uses.
+ESPN_CODES = {
+    "ATL": "ATL", "BOS": "BOS", "BKN": "BKN", "CHA": "CHA", "CHI": "CHI", "CLE": "CLE",
+    "DAL": "DAL", "DEN": "DEN", "DET": "DET", "GS": "GSW", "HOU": "HOU", "IND": "IND",
+    "LAC": "LAC", "LAL": "LAL", "MEM": "MEM", "MIA": "MIA", "MIL": "MIL", "MIN": "MIN",
+    "NO": "NOP", "NY": "NYK", "OKC": "OKC", "ORL": "ORL", "PHI": "PHI", "PHX": "PHX",
+    "POR": "POR", "SAC": "SAC", "SA": "SAS", "TOR": "TOR", "UTAH": "UTA", "WSH": "WAS",
+}  # fmt: skip
+
+
+def scoreboard(*games):
+    """A scoreboard response with one event per (away, home) pair of ESPN codes."""
+    return {
+        "events": [
+            {
+                "competitions": [
+                    {
+                        "competitors": [
+                            {"homeAway": "home", "team": {"abbreviation": home}},
+                            {"homeAway": "away", "team": {"abbreviation": away}},
+                        ]
+                    }
+                ]
+            }
+            for away, home in games
+        ]
+    }
+
+
+def test_scoreboard_day_gives_its_sixteen_teams_in_canonical_codes():
+    teams = espn.parse_scoreboard(load("scoreboard_2026-12-01.json"))
+    assert teams == {
+        "IND", "CLE", "MEM", "PHI", "ATL", "MIA", "NYK", "CHI",
+        "TOR", "HOU", "LAC", "PHX", "UTA", "GSW", "MIN", "POR",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(("code", "canonical"), sorted(ESPN_CODES.items()))
+def test_every_espn_team_code_maps_to_its_canonical_tricode(code, canonical):
+    opponent = "ATL" if code == "BOS" else "BOS"
+    assert espn.parse_scoreboard(scoreboard((code, opponent))) == {canonical, ESPN_CODES[opponent]}
+
+
+def test_canonical_teams_are_the_thirty_nba_tricodes():
+    assert espn.NBA_TEAMS == set(ESPN_CODES.values())
+
+
+def test_a_day_with_no_games_is_an_empty_set():
+    assert espn.parse_scoreboard({"events": []}) == frozenset()
+
+
+def test_an_unknown_team_code_raises_rather_than_dropping_the_game():
+    with pytest.raises(EspnError, match="unknown ESPN team code.*LEB"):
+        espn.parse_scoreboard(scoreboard(("LEB", "BOS")))
+
+
+def test_all_star_games_are_no_nba_teams_game():
+    # ESPN's All-Star Sunday (dates=20260215): regular-season type, non-NBA team codes
+    all_star = scoreboard(("WORLD", "STARS"), ("STARS", "STRIPES"))
+    for event in all_star["events"]:
+        event["competitions"][0]["type"] = {"abbreviation": "ALLSTAR"}
+    regular = scoreboard(("BOS", "NY"))["events"]
+    regular[0]["competitions"][0]["type"] = {"abbreviation": "STD"}
+    assert espn.parse_scoreboard(all_star) == frozenset()
+    assert espn.parse_scoreboard({"events": all_star["events"] + regular}) == {"BOS", "NYK"}
+
+
+@pytest.mark.parametrize("status", ["STATUS_POSTPONED", "STATUS_CANCELED"])
+def test_a_postponed_or_cancelled_game_is_no_game_that_day(status):
+    # ESPN keeps the 2025-01-09 CHA @ LAL postponement on its day, state "post"
+    day = scoreboard(("CHA", "LAL"), ("BOS", "NY"))
+    day["events"][0]["status"] = {"type": {"name": status, "state": "post"}}
+    day["events"][1]["status"] = {"type": {"name": "STATUS_FINAL", "state": "post"}}
+    assert espn.parse_scoreboard(day) == {"BOS", "NYK"}
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {},
+        "html",
+        {"events": [{}]},
+        {"events": [{"competitions": [{"competitors": [{"team": {}}]}]}]},
+        {"events": [{"competitions": ["html"]}]},
+    ],
+)
+def test_unexpected_scoreboard_shape_is_an_error(broken):
+    with pytest.raises(EspnError, match="unexpected scoreboard shape"):
+        espn.parse_scoreboard(broken)
+
+
+def test_source_reads_one_scoreboard_per_eastern_day():
+    urls = []
+
+    def fake(url):
+        urls.append(url)
+        return load("scoreboard_2026-12-01.json")
+
+    teams = EspnSource(fake).teams_playing(date(2026, 12, 1))
+    assert len(teams) == 16
+    assert urls == ["https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201"]
+
+
+def test_http_failure_of_the_scoreboard_is_an_espn_error(monkeypatch):
+    def refuse(request, timeout):
+        raise espn.urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, None)
+
+    monkeypatch.setattr(espn.urllib.request, "urlopen", refuse)
+    with pytest.raises(EspnError, match="ESPN request failed"):
+        EspnSource().teams_playing(date(2026, 12, 1))

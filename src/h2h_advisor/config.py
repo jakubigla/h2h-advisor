@@ -21,6 +21,7 @@ def _default_ttl_s() -> dict[str, int]:
         "bbm_week": 12 * HOUR,
         "bbm_ros": 12 * HOUR,
         "espn_minutes": 6 * HOUR,
+        "espn_schedule": 12 * HOUR,
     }
 
 

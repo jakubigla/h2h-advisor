@@ -1,10 +1,11 @@
-"""Recent minutes from ESPN's public game logs (no login, JSON).
+"""Recent minutes and the NBA schedule from ESPN's public APIs (no login, JSON).
 
-Used for one signal only: is a player in a real rotation right now? Basketball
+Recent minutes answer one question: is a player in a real rotation right now? Basketball
 Monster's projections lag a role change, so a player it rates as a throwaway can be
-playing 25 minutes a night. The source is unofficial and may change without notice,
-so every failure is an `EspnError` the caller turns into a notice; nothing depends on
-it. Read-only: GET requests to one host, no cookies, nothing about the user.
+playing 25 minutes a night. The scoreboard gives the teams playing each day, for leagues
+read without Basketball Monster. The source is unofficial and may change without notice,
+so every failure is an `EspnError` the caller turns into a notice. Read-only: GET
+requests to one host, no cookies, nothing about the user.
 """
 
 from __future__ import annotations
@@ -18,11 +19,17 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from h2h_advisor.identity import normalize_name
+from h2h_advisor.identity import normalize_name, team_code
 
 HOST = "site.web.api.espn.com"
 SEARCH_URL = f"https://{HOST}/apis/search/v2"
 GAMELOG_URL = f"https://{HOST}/apis/common/v3/sports/basketball/nba/athletes/{{id}}/gamelog"
+SCOREBOARD_URL = f"https://{HOST}/apis/site/v2/sports/basketball/nba/scoreboard"
+ALL_STAR = "ALLSTAR"  # the competition type of All-Star weekend's games
+# Event statuses of a game that will not be played that day. ESPN keeps a postponed game
+# on its original day for good (its makeup is an event of its own on the new day), and
+# its `state` is "post", like a finished game's, so the status name tells them apart.
+NOT_PLAYED = frozenset({"STATUS_POSTPONED", "STATUS_CANCELED"})
 TIMEOUT_S = 8.0
 USER_AGENT = "h2h-advisor"  # a generic client name, nothing about the user
 RECENT_GAMES = 5
@@ -64,9 +71,12 @@ TEAM_WORD: dict[str, str] = {
     "WAS": "wizards",
 }
 
+# The 30 canonical NBA tricodes, as `identity.team_code` gives them.
+NBA_TEAMS = frozenset(team_code(team) for team in TEAM_WORD)
+
 
 class EspnError(Exception):
-    """ESPN did not answer, or answered something that is not a game log."""
+    """ESPN did not answer, or answered something other than what was asked for."""
 
 
 @dataclass(frozen=True)
@@ -148,8 +158,34 @@ def parse_gamelog(data: Any, games: int = RECENT_GAMES) -> RecentMinutes | None:
     return RecentMinutes(len(last), sum(last) / len(last), last, recent[0][0])
 
 
+def parse_scoreboard(data: Any) -> frozenset[str]:
+    """Canonical tricodes of the teams in a scoreboard response; empty on a day with no games.
+
+    A team code that maps to no NBA team is an `EspnError`, never dropped: a missing
+    team would read as a team with no game that day. All-Star games (competition type
+    `ALLSTAR`, teams such as `STARS` and `WORLD`) are no NBA team's game and are skipped,
+    as are postponed and cancelled games (`NOT_PLAYED`).
+    """
+    try:
+        codes = [
+            str(competitor["team"]["abbreviation"])
+            for event in data["events"]
+            if ((event.get("status") or {}).get("type") or {}).get("name") not in NOT_PLAYED
+            for competition in event["competitions"]
+            if (competition.get("type") or {}).get("abbreviation") != ALL_STAR
+            for competitor in competition["competitors"]
+        ]
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise EspnError(f"unexpected scoreboard shape: {exc!r}") from exc
+    teams = frozenset(team_code(code) for code in codes)
+    unknown = sorted(teams - NBA_TEAMS)
+    if unknown:
+        raise EspnError(f"unknown ESPN team code(s): {', '.join(unknown)}")
+    return teams
+
+
 class EspnSource:
-    """Athlete lookup and recent minutes; `fetch` is injectable for tests."""
+    """Athlete lookup, recent minutes and the day's games; `fetch` is injectable for tests."""
 
     def __init__(self, fetch: Callable[[str], Any] = fetch_json) -> None:
         self._fetch = fetch
@@ -160,3 +196,7 @@ class EspnSource:
 
     def recent_minutes(self, athlete_id: str) -> RecentMinutes | None:
         return parse_gamelog(self._fetch(GAMELOG_URL.format(id=athlete_id)))
+
+    def teams_playing(self, day: date) -> frozenset[str]:
+        """Teams with a game on `day`, a US Eastern date (the fantasy day), one GET."""
+        return parse_scoreboard(self._fetch(f"{SCOREBOARD_URL}?dates={day:%Y%m%d}"))
