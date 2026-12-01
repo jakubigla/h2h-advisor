@@ -756,11 +756,11 @@ def plan_adds(
             for day in (d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])):
                 window = [d for d in days if d >= day]
                 for drop in _with_parks(list(state.droppable), list(state.parks)):
-                    park = drop in state.parks
                     if state.added_on.get(drop.player.key, date.min) >= day:
                         continue  # an earlier add leaves only after the day he arrives
-                    if park and _take_slot(state.il_open, day) is None:
-                        continue  # no IL slot is free by that day
+                    park = drop in state.parks and _take_slot(state.il_open, day) is not None
+                    if drop in state.parks and not park and drop.player.key not in pool_keys:
+                        continue  # no IL slot is free by that day, and he is no drop
                     if (
                         not park
                         and _ros(ctx.ros_values, drop.player.key) > threshold
@@ -778,7 +778,7 @@ def plan_adds(
                         bar = min_gain
                     if gain < bar:
                         continue  # not worth what the drop costs
-                    options.append(((*rank(new), day.toordinal()), new, swapped, f, drop, day, starting))
+                    options.append(((*rank(new), day.toordinal()), new, swapped, f, drop, day, starting, park))
         options.sort(key=lambda o: o[0], reverse=True)  # later wins a full tie: more information
         # One day per (add, drop): the same swap made on four different days would fill
         # the beam with one idea and crowd out a chain (today's add, a swap later).
@@ -786,12 +786,11 @@ def plan_adds(
         for o in options:
             best_day.setdefault((o[3].player.key, o[4].player.key), o)
         out = []
-        for _, new, swapped, f, drop, day, starting in _with_best_per_day(
+        for _, new, swapped, f, drop, day, starting, park in _with_best_per_day(
             list(best_day.values()), PLAN_EXPAND, lambda o: o[5]
         ):
             window = [d for d in days if d >= day]
             drop_ros = ctx.ros_values.get(drop.player.key)
-            park = drop in state.parks
             move = PlannedMove(
                 on=day,
                 add=f.player,

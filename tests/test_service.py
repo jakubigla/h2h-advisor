@@ -1342,8 +1342,13 @@ def test_a_slot_freed_by_a_mid_week_return_opens_on_his_return_day(make):
     rig = make(world)
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
+        pool = rig.advisor._pool(A, week, rig.advisor._free_agents(call, A, week.settings, False))
     assert [(m.activated.name, m.parked, m.on) for m in week.il_moves] == [(BIG.name, False, date(2026, 11, 28))]
     assert week.il_open == (date(2026, 11, 28),)
+    # the player the return drops plays until then, but is no stream's price: he is gone
+    released = week.il_moves[0].released.key
+    assert released in {e.player.key for e in week.ctx.my_roster}
+    assert released not in {e.player.key for e in pool}
     facts = _il_facts(make(World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)))
     assert facts[-1].startswith(f"Open IL slot from 2026-11-28: {SPARE.name} (O)")
     plan = make(

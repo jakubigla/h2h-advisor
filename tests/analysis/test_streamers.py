@@ -19,6 +19,7 @@ from h2h_advisor.analysis.streamers import (
     MIN_WIN_PROB_GAIN,
     IlMove,
     _swap,
+    _take_slot,
     activate_il,
     drop_pool,
     effective_start,
@@ -1027,7 +1028,7 @@ def test_the_opponent_never_parks():
 
 
 def test_a_park_is_taken_when_every_drop_is_protected():
-    keep = frozenset({"M1", "W1", "W2", "W3", "W4"})
+    keep = frozenset({"M1", "W1", "W2", "W3", "W4", "X"})  # X too: kept, so never a drop
     _, plan = activate_il(_wide_ctx(), "mine", keep=keep)
     assert [(m.released.key, m.parked) for m in plan] == [("X", True)]
 
@@ -1301,6 +1302,13 @@ def _out(key, team):
     return RosterEntry(replace(e.player, status="O"), e.slot)
 
 
+def test_a_park_takes_the_latest_il_slot_free_by_its_day():
+    # the earlier slot stays for a park on an earlier day
+    assert _take_slot((day(0), day(3)), day(3)) == (day(0),)
+    assert _take_slot((day(0), day(3)), day(1)) == (day(3),)
+    assert _take_slot((day(3),), day(1)) is None
+
+
 def _open_now(ctx):
     """One IL slot, free from the effective start."""
     return (effective_start(ctx.settings, ctx.today),)
@@ -1371,6 +1379,32 @@ def test_rank_streamers_offers_a_park_without_a_season_cost():
     assert rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks) == ([], "drop pool is empty")
 
 
+def test_rank_streamers_keeps_a_parked_players_games_until_the_slot_frees():
+    # Q (questionable, IL-eligible in this league) plays days 0-2; the slot frees on day 3,
+    # so a park for late keeps his three games, where a slot free today gives them up
+    ctx, fas, _, _ = _park_ctx()
+    q = RosterEntry(replace(entry("Q", "QQQ").player, status="Q"), "BN")
+    ctx = replace(
+        ctx,
+        settings=replace(ctx.settings, il_statuses=("Q",)),
+        my_roster=[*ctx.my_roster, q],
+        per_game=ctx.per_game | {"Q": StatLine(ast=1.0)},
+        ros_values=ctx.ros_values | {"Q": 30.0},
+        schedule={d: set(t) | ({"QQQ"} if d < day(3) else set()) for d, t in ctx.schedule.items()},
+    )
+    parks = park_candidates(ctx.my_roster, ctx.settings, 1)
+    assert [e.player.key for e in parks] == ["Q"]
+
+    def late_park(il_open):
+        options, _ = rank_streamers(ctx, fas, [], "rest_of_week", Build(), parks=parks, il_open=il_open)
+        (late,) = [o for o in options if o.add.key == "late"]
+        return late
+
+    later, now = late_park((day(3),)), late_park(_open_now(ctx))
+    assert later.park and now.park
+    assert later.delta_expected_cats > now.delta_expected_cats + 0.05  # Q's days 0-2 still count
+
+
 def test_rank_streamers_parks_a_player_in_both_lists_once():
     ctx, fas, _, parks = _park_ctx()
     pool_p = [e for e in ctx.my_roster if e.player.key == "P"]
@@ -1413,6 +1447,25 @@ def test_the_start_state_never_drops_a_player_it_can_park():
     pool_p = [e for e in ctx.my_roster if e.player.key == "P"]
     plan = plan_adds(ctx, fas, pool_p, parks=parks, il_open=_open_now(ctx))
     assert [m.park for m in plan.moves if m.drop.key == "P"] == [True]
+
+
+def test_a_pool_player_is_a_drop_before_a_later_il_slot_frees():
+    # Q2 is a throwaway the IL can take, but the only slot frees on day 3: a day-0 add
+    # still drops him, exactly as with no slot at all
+    ctx, fas, _, _ = _park_ctx()
+    second = _out("Q2", "DDD")
+    ctx = replace(
+        ctx,
+        my_roster=[*ctx.my_roster, second],
+        per_game=ctx.per_game | {"Q2": AVG},
+        ros_values=ctx.ros_values | {"Q2": 0.0},
+    )
+    early = [f for f in fas if f.player.key == "early"]  # plays days 0-1 only
+    no_slot = plan_adds(ctx, early, [second], parks=[second], il_open=())
+    later = plan_adds(ctx, early, [second], parks=[second], il_open=(day(3),))
+    assert [(m.on, m.drop.key, m.park) for m in later.moves] == [(day(0), "Q2", False)]
+    assert [(m.on, m.drop.key) for m in no_slot.moves] == [(day(0), "Q2")]
+    assert later.moves[0].ros_cost_flag is False
 
 
 def test_a_pool_player_is_a_drop_again_once_the_il_slots_are_full():
