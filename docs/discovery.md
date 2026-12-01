@@ -17,31 +17,31 @@ BBM `GAME` header (its tooltip texts are part of the cell text) and the Yahoo pl
 
 | League id | Team id | League name | Scoring type | Max adds/week | Waivers |
 |---|---|---|---|---|---|
-| 51347 | 9 | League 1 | Head-to-Head - One Win | 5 | FAB w/ continual rolling list tiebreak, 2 days |
-| 211727 | 9 | League 4 | Head-to-Head - Categories | 5 | continual rolling list, no waivers (free agents add immediately) |
-| 259619 | 9 | League 5 | Head-to-Head - Categories | 5 | continual rolling list, no waivers |
-| 57243 | 6 | League 2 | Head-to-Head - Categories | 7 | FAB w/ continual rolling list tiebreak, 2 days |
-| 59422 | 7 | League 3 | Head-to-Head - Categories | 5 | continual rolling list, 1 day |
+| 52201 | 9 | League 1 | Head-to-Head - One Win | 5 | FAB w/ continual rolling list tiebreak, 2 days |
+| 220201 | 9 | League 4 | Head-to-Head - Categories | 5 | continual rolling list, no waivers (free agents add immediately) |
+| 250501 | 9 | League 5 | Head-to-Head - Categories | 5 | continual rolling list, no waivers |
+| 55501 | 6 | League 2 | Head-to-Head - Categories | 7 | FAB w/ continual rolling list tiebreak, 2 days |
+| 58801 | 7 | League 3 | Head-to-Head - Categories | 5 | continual rolling list, 1 day |
 
 League and team names are placeholders here and in the fixtures (see "Fixtures").
 All five: my team is "Team 1", weekly deadline "Daily - Today",
 9 categories (FG%, FT%, 3PTM, PTS, REB, AST, ST, BLK, TO), "Max Acquisitions for
-Entire Season: No maximum". Roster positions: 51347, 211727, 259619 are
-`PG, SG, G, SF, PF, F, C, Util, Util, Util, BN, BN, BN, IL`; 57243 and 59422 are
+Entire Season: No maximum". Roster positions: 52201, 220201, 250501 are
+`PG, SG, G, SF, PF, F, C, Util, Util, Util, BN, BN, BN, IL`; 55501 and 58801 are
 `PG, SG, G, SF, PF, F, C, Util, BN, BN, BN, BN, BN, IL`.
 
 Basketball Monster (BBM) league switch values (`pageTitleRowLeague`):
 
 | Value | BBM label | Yahoo league |
 |---|---|---|
-| 1234 | `_1. League 1 (Yahoo!)` | 51347 |
-| 1235 | `_2. League 2 (Yahoo!)` | 57243 |
-| 1236 | `_3. League 3 (Yahoo!)` | 59422 |
-| 1237 | `_4. League 4 (Yahoo!)` | 211727 |
-| 1238 | `_5. League 5 (Yahoo!)` | 259619 |
+| 703 | `_1. League 1 (Yahoo!)` | 52201 |
+| 30101 | `_2. League 2 (Yahoo!)` | 55501 |
+| 21106 | `_3. League 3 (Yahoo!)` | 58801 |
+| 21103 | `_4. League 4 (Yahoo!)` | 220201 |
+| 21108 | `_5. League 5 (Yahoo!)` | 250501 |
 
-Values are BBM's own league ids (the ones above are made up; the fixtures keep the real
-option values because the tests select by them). The label is BBM's ordinal, the league
+Values are BBM's own league ids (the ones above are the fixtures' synthetic values, which
+the tests select by; see "Fixtures"). The label is BBM's ordinal, the league
 name as BBM spells it (which can differ from Yahoo's, e.g. a Roman `I` for a `1`) and the
 platform. The select has eight more options for other (non-NBA-fantasy-relevant) leagues,
 numbered without the leading `_`; we never switch to them.
@@ -70,7 +70,7 @@ Fixture `yahoo/home.html`.
 
 ### Team page: `GET /nba/{league}/{team}`
 
-Fixtures `yahoo/team_51347.html`, `yahoo/team_57243.html`. Optional params the page
+Fixtures `yahoo/team_52201.html`, `yahoo/team_55501.html`. Optional params the page
 itself uses: `?date=YYYY-MM-DD&week=6` (the date nav links, `#selectlist_nav`).
 Without them you get today's roster.
 
@@ -108,7 +108,7 @@ Without them you get today's roster.
 
 ### Matchup: `GET /nba/{league}/matchup[?week=N]`
 
-Fixture `yahoo/matchup_51347.html`. Week param is `week` (checked on the page's
+Fixture `yahoo/matchup_52201.html`. Week param is `week` (checked on the page's
 own links: `?week=5&module=matchup&mid1=9`, and the week select options
 `?week=1..N&module=matchup&mid1=9`). With no `week` the current week loads;
 `mid1`/`mid2` pick the two teams and default to me and my opponent. Day views
@@ -139,7 +139,7 @@ add `date=YYYY-MM-DD` (`?week=6&date=2026-11-25&mid1=9&mid2=13`) and
 
 ### Settings: `GET /nba/{league}/settings`
 
-Fixtures `yahoo/settings_<id>.html` for 51347, 211727, 259619, 57243, 59422.
+Fixtures `yahoo/settings_<id>.html` for 52201, 220201, 250501, 55501, 58801.
 
 - `table#settings-table`: each `tr` has `td` (label, with a trailing colon) and `td`
   (value). Labels used: `League ID#:`, `League Name:`, `Scoring Type:`
@@ -152,7 +152,7 @@ Fixtures `yahoo/settings_<id>.html` for 51347, 211727, 259619, 57243, 59422.
 
 ### Players / free agents: `GET /nba/{league}/players`
 
-Fixture `yahoo/players_51347.html` (`status=A`, season average view). The page's
+Fixture `yahoo/players_52201.html` (`status=A`, season average view). The page's
 own filter form is `form[action="/nba/<lg>/players"][method=get]`:
 
 | Param | Meaning | Values seen |
@@ -180,7 +180,7 @@ first. Other params (`stat1`, `sort`, `cut_type`) keep their defaults.
   `data-ys-playerid`, team-position span, injury status span).
   This page's stat cells are per game averages and the makes/attempts columns hold
   decimals (`3.0/5.0`).
-- `status=T` (fixture `yahoo/players_taken_57243.html`): the same table, every rostered player
+- `status=T` (fixture `yahoo/players_taken_55501.html`): the same table, every rostered player
   of the league, 25 per page (16 teams: 9 pages); Roster Status holds the fantasy team's name,
   linked as `/nba/<league>/<team id>` (relative, nothing after the id). The same row also links
   `.../dropplayer` or `.../proposetrade` pages; those are never followed.
@@ -346,9 +346,12 @@ and complete. No BBM POST was blocked.
 ## Fixtures
 
 Produced by `scripts/sanitize_fixture.py` (`uv run python scripts/sanitize_fixture.py
-<yahoo|bbm> SRC DST [--name NAME ...] [--map NAME=LABEL ...]`) from the raw logged-in pages,
-which are not kept. The script is idempotent: the committed fixtures were re-run through it
-in place, with `--map` so that league and own-team labels agree across all pages.
+<yahoo|bbm> SRC DST [--name NAME ...] [--map NAME=LABEL ...] [--map-id ID=SYNTHETIC ...]`)
+from the raw logged-in pages, which are not kept. The script is idempotent as long as it gets
+the same pins: the committed fixtures were re-run through it in place, with `--map` so that
+league and own-team labels agree across all pages, and they keep their league ids only with
+`--map-id` pinning each to itself (`--map-id 52201=52201` and so on for every id listed
+below). Without those pins a re-run renumbers them to `90001`, ... and the tests break.
 
 - Removed: `script`, `style`, `noscript`, `svg`, `iframe`, `link`, `meta`, HTML comments.
   A single `<meta charset="utf-8">` is put back so the files decode on their own.
@@ -368,4 +371,18 @@ in place, with `--map` so that league and own-team labels agree across all pages
   everywhere else on the page, never inside player links. The Yahoo custom league URL becomes
   `.../league/example`. In the fixtures League 1..5 are the leagues in the table above and
   `Team 1` is my team in every league.
-- Player names, stats, option values and other form options are left as captured.
+- League ids become synthetic ids `90001`, `90002`, ... in order of first appearance (Yahoo:
+  `/nba/<id>` URLs, plain and URL-encoded, `nba.l.<id>` keys, `lid` and `league_id`-style
+  fields, the settings table's `League ID#:` cell; BBM: the `pageTitleRowLeague` values), and
+  ids of five or more digits are replaced everywhere else on the page too.
+  `--map-id ID=SYNTHETIC` pins an id so pages agree. The fixtures committed before this rule
+  had their real ids replaced with one fixed mapping: Yahoo leagues are `52201`, `55501`,
+  `58801`, `220201` and `250501` (same order as before), BBM league switch values `703`,
+  `4401`-`4403`, `21101`-`21108` and `30101`. A new page for one of these leagues takes the
+  same id through `--map-id <real id>=<synthetic id>`.
+- Two checks keep real ids out. `tests/test_packaging.py` (in CI) fails on a league id, in the
+  shapes pages, configs, evals and these docs use, that is not one of the synthetic or made-up
+  ids. `mise run lint:private-ids` (the commit hook runs it on the staged files) fails on any
+  whole number equal to a league id or `bbm_league_id` in your local config, naming only the
+  file and line; without a config it checks nothing.
+- Player names, stats, other option values and other form options are left as captured.

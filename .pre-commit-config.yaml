@@ -92,3 +92,7 @@ repos:
         name: lint:ruff-format
         entry: mise run lint:ruff-format --
         language: system
+      - id: lint:private-ids
+        name: lint:private-ids
+        entry: mise run lint:private-ids --
+        language: system

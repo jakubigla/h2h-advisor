@@ -55,7 +55,7 @@ def test_daily_own_status_counts(daily):
 def test_daily_page_state(daily):
     assert daily.game_date == date(2026, 11, 25)
     assert daily.filter_value == "AvailableAndMyPlayers"
-    assert daily.league_value == "30008"
+    assert daily.league_value == "30101"
 
 
 def test_daily_player_line_derives_makes(daily):
@@ -436,7 +436,7 @@ def test_ros_row_count_and_own_counts(ros):
 def test_ros_page_state(ros):
     assert ros.game_date is None
     assert ros.filter_value == "AvailableAndMyPlayers"
-    assert ros.league_value == "30008"
+    assert ros.league_value == "30101"
 
 
 def test_ros_player_line_uses_per_game_columns(ros):
@@ -455,7 +455,7 @@ def test_ros_player_line_uses_per_game_columns(ros):
 
 def test_ros_league_view_has_owner_column_and_no_dollar_column(league_view):
     assert len(league_view.rows) == 107
-    assert league_view.league_value == "602"
+    assert league_view.league_value == "703"
     assert league_view.filter_value == "AvailableAndMyPlayers"
     assert Counter(r.own for r in league_view.rows) == {
         "free_agent": 82,
@@ -479,10 +479,10 @@ def test_ros_rows_positions_from_spaced_text(league_view):
 def test_league_options(daily, league_view):
     for page in (daily, league_view):
         assert len(page.league_options) == 13
-        for value in ("602", "30008", "28681", "26949", "31648"):
+        for value in ("703", "30101", "21106", "21103", "21108"):
             assert value in page.league_options
-    assert daily.league_options["602"] == "_1. League 1 (Yahoo!)"
-    assert daily.league_options["30008"] == "_2. League 2 (Yahoo!)"
+    assert daily.league_options["703"] == "_1. League 1 (Yahoo!)"
+    assert daily.league_options["30101"] == "_2. League 2 (Yahoo!)"
 
 
 def test_league_name_strips_numeric_prefix():

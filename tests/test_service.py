@@ -46,7 +46,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "yahoo"
 BBM_FIXTURES = Path(__file__).parent / "fixtures" / "bbm"
 NOW = datetime(2026, 11, 25, 17, 0, tzinfo=UTC)  # noon US Eastern, Wed 25 Nov
 WEEK_START, WEEK_END = date(2026, 11, 23), date(2026, 11, 29)
-A, B = "51347", "57243"
+A, B = "52201", "55501"
 SLOTS = {"G": 1, "F": 1, "C": 1, "Util": 1, "BN": 2, "IL": 1}
 SCHEDULE = {
     date(2026, 11, 25): frozenset({"LAL", "BOS", "MIA", "NYK", "DEN", "PHX"}),
@@ -602,8 +602,8 @@ def test_settings_week_comes_from_matchup_ttl_data(make):
 def test_settings_and_week_share_matchup_page_with_real_yahoo_source(tmp_path):
     pages = {
         yahoo_urls.home(): "home.html",
-        yahoo_urls.league_settings(51347): "settings_51347.html",
-        yahoo_urls.matchup(51347): "matchup_51347.html",
+        yahoo_urls.league_settings(52201): "settings_52201.html",
+        yahoo_urls.matchup(52201): "matchup_52201.html",
     }
     loads: list[str] = []
 
@@ -617,9 +617,9 @@ def test_settings_and_week_share_matchup_page_with_real_yahoo_source(tmp_path):
         yield Session()
 
     advisor = Advisor(Config(), Cache(tmp_path / "c.db"), factory, Clock())
-    env = advisor.league_settings("51347")
+    env = advisor.league_settings("52201")
     assert env.data.current_week == 6
-    assert loads.count(yahoo_urls.matchup(51347)) == 1
+    assert loads.count(yahoo_urls.matchup(52201)) == 1
 
 
 # -- week projections from day pages -----------------------------------------------
@@ -1138,8 +1138,8 @@ def test_match_bbm_leagues_on_the_real_fixture_names():
     bbm = parse_page((BBM_FIXTURES / "ros.html").read_text("utf-8"), "ros")
     yahoo = {r.league_id: r.name for r in parse_league_list((FIXTURES / "home.html").read_text("utf-8"))}
     assert match_bbm_leagues(yahoo, bbm.league_options) == {
-        "51347": "602", "57243": "30008", "59422": "28681", "211727": "26949",
-        "259619": "31648",
+        "52201": "703", "55501": "30101", "58801": "21106", "220201": "21103",
+        "250501": "21108",
     }  # fmt: skip
 
 

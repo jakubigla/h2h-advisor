@@ -7,7 +7,7 @@ build = { strong = ["FT_PCT", "TPM", "PTS", "AST", "STL"], punt = ["FG_PCT", "TO
 
 [league."22222"]
 never_drop = ["Tyrese Haliburton"]
-bbm_league_id = "30008"
+bbm_league_id = "30101"
 
 [league."33333"]
 never_drop = []

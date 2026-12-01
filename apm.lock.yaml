@@ -523,7 +523,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:e059640cd1c86b5aa08431f827396c8428d4bf1061c2e4883b424dcb255afe03
+  content_hash: sha256:842ee7c19260dc2f76763eaa665695e3ee306a057b2e6a01489b19c62549f938
 - kind: project-relative
   target: claude
   value: .claude/commands/release.md
@@ -3169,7 +3169,7 @@ local_deployed_files:
 - .codex/agents/guard-reviewer.toml
 local_deployed_file_hashes:
   .claude/agents/guard-reviewer.md: sha256:14d2b6eb02b965f6b6905eb59b127db70688438afa8ecbe7caa64f14417bf35d
-  .claude/commands/fixture.md: sha256:e059640cd1c86b5aa08431f827396c8428d4bf1061c2e4883b424dcb255afe03
+  .claude/commands/fixture.md: sha256:842ee7c19260dc2f76763eaa665695e3ee306a057b2e6a01489b19c62549f938
   .claude/commands/release.md: sha256:36ae6729e3871d689affb5ebe01aefa5e27cd8caa77469f43b18cd57b4895c72
   .claude/rules/claude-code.md: sha256:7f1e6044457c520aa10c5dd7d97600c9f7ccbe216f66d9bfb87da4f1384b2071
   .claude/rules/commands.md: sha256:fdac69d25edb229b38391f9846645c4b237c76bff435ea3b0c84bb47112265a6

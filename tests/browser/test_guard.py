@@ -613,7 +613,7 @@ def test_real_projections_league_postback_mixed_case_path_allowed(real):
         real,
         PROJ,
         ("__EVENTTARGET", "pageTitleRowLeague"),
-        ("pageTitleRowLeague", "602"),
+        ("pageTitleRowLeague", "703"),
         *plumbing(),
         ("__VIEWSTATE1", "x"),
     )
@@ -946,7 +946,7 @@ def test_real_bbm_get_unlisted_page_denied(real, path):
         "__EVENTVALIDATION=x",
         "__LASTFOCUS=x",
         "PlayerFilterControl=AllPlayers",
-        "pageTitleRowLeague=602",
+        "pageTitleRowLeague=703",
         "DateNextButton=Next",
         "dcsave_DisplayColumnsId=1",
         "CLEARGAMES=x",

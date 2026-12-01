@@ -14,48 +14,48 @@ def test_yahoo_home():
 
 
 def test_yahoo_league_settings():
-    assert yahoo.league_settings(51347) == f"{YAHOO}/nba/51347/settings"
+    assert yahoo.league_settings(52201) == f"{YAHOO}/nba/52201/settings"
 
 
 def test_yahoo_matchup_current_week():
-    assert yahoo.matchup(51347) == f"{YAHOO}/nba/51347/matchup"
+    assert yahoo.matchup(52201) == f"{YAHOO}/nba/52201/matchup"
 
 
 def test_yahoo_matchup_given_week():
-    assert yahoo.matchup(51347, 6) == f"{YAHOO}/nba/51347/matchup?week=6"
-    assert yahoo.matchup(51347, week=12) == f"{YAHOO}/nba/51347/matchup?week=12"
+    assert yahoo.matchup(52201, 6) == f"{YAHOO}/nba/52201/matchup?week=6"
+    assert yahoo.matchup(52201, week=12) == f"{YAHOO}/nba/52201/matchup?week=12"
 
 
 def test_yahoo_team():
-    assert yahoo.team(51347, 9) == f"{YAHOO}/nba/51347/9"
+    assert yahoo.team(52201, 9) == f"{YAHOO}/nba/52201/9"
 
 
 def test_yahoo_free_agents_first_page_is_all_available():
-    assert yahoo.free_agents(51347) == f"{YAHOO}/nba/51347/players?status=A"
+    assert yahoo.free_agents(52201) == f"{YAHOO}/nba/52201/players?status=A"
 
 
 def test_yahoo_free_agents_paging_uses_count_offset():
-    assert yahoo.free_agents(51347, start=25) == f"{YAHOO}/nba/51347/players?status=A&count=25"
+    assert yahoo.free_agents(52201, start=25) == f"{YAHOO}/nba/52201/players?status=A&count=25"
 
 
 def test_yahoo_free_agents_position_filter():
-    assert yahoo.free_agents(51347, start=50, position="PG") == f"{YAHOO}/nba/51347/players?status=A&pos=PG&count=50"
-    assert yahoo.free_agents(51347, position="Util") == f"{YAHOO}/nba/51347/players?status=A&pos=Util"
+    assert yahoo.free_agents(52201, start=50, position="PG") == f"{YAHOO}/nba/52201/players?status=A&pos=PG&count=50"
+    assert yahoo.free_agents(52201, position="Util") == f"{YAHOO}/nba/52201/players?status=A&pos=Util"
 
 
 def test_yahoo_free_agents_status_filter():
-    assert yahoo.free_agents(51347, status="W") == f"{YAHOO}/nba/51347/players?status=W"
-    assert yahoo.free_agents(51347, status="T") == f"{YAHOO}/nba/51347/players?status=T"
-    assert yahoo.free_agents(51347, start=25, status="W") == f"{YAHOO}/nba/51347/players?status=W&count=25"
+    assert yahoo.free_agents(52201, status="W") == f"{YAHOO}/nba/52201/players?status=W"
+    assert yahoo.free_agents(52201, status="T") == f"{YAHOO}/nba/52201/players?status=T"
+    assert yahoo.free_agents(52201, start=25, status="W") == f"{YAHOO}/nba/52201/players?status=W&count=25"
 
 
 @pytest.mark.parametrize("bad", ["", "w", "t", "K", "ALL", None])
 def test_yahoo_free_agents_invalid_status_raises(bad):
     with pytest.raises(ValueError):
-        yahoo.free_agents(51347, status=bad)
+        yahoo.free_agents(52201, status=bad)
 
 
-@pytest.mark.parametrize("bad", [0, -1, True, 1.5, "51347", None])
+@pytest.mark.parametrize("bad", [0, -1, True, 1.5, "52201", None])
 def test_yahoo_invalid_league_id_raises(bad):
     for build in (
         yahoo.league_settings,
@@ -70,35 +70,35 @@ def test_yahoo_invalid_league_id_raises(bad):
 @pytest.mark.parametrize("bad", [0, -3, False, 2.0, "9", None])
 def test_yahoo_invalid_team_id_raises(bad):
     with pytest.raises(ValueError):
-        yahoo.team(51347, bad)
+        yahoo.team(52201, bad)
 
 
 @pytest.mark.parametrize("bad", [0, -1, 1.0, "6"])
 def test_yahoo_invalid_week_raises(bad):
     with pytest.raises(ValueError):
-        yahoo.matchup(51347, bad)
+        yahoo.matchup(52201, bad)
 
 
 @pytest.mark.parametrize("bad", [-25, 10, True, 25.0, "25"])
 def test_yahoo_invalid_start_raises(bad):
     with pytest.raises(ValueError):
-        yahoo.free_agents(51347, start=bad)
+        yahoo.free_agents(52201, start=bad)
 
 
 @pytest.mark.parametrize("bad", ["pg", "P", "X", ""])
 def test_yahoo_invalid_position_raises(bad):
     with pytest.raises(ValueError):
-        yahoo.free_agents(51347, position=bad)
+        yahoo.free_agents(52201, position=bad)
 
 
 def test_yahoo_urls_are_allowed_by_the_guard():
     rules = GuardRules.load()
     for url in (
         yahoo.home(),
-        yahoo.league_settings(51347),
-        yahoo.matchup(51347, 6),
-        yahoo.team(51347, 9),
-        yahoo.free_agents(51347, start=25, position="C"),
+        yahoo.league_settings(52201),
+        yahoo.matchup(52201, 6),
+        yahoo.team(52201, 9),
+        yahoo.free_agents(52201, start=25, position="C"),
     ):
         verdict = decide(RequestInfo("GET", url, "document", True), rules)
         assert verdict.allowed, (url, verdict.reason)

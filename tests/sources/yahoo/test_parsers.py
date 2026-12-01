@@ -20,34 +20,34 @@ def load(name: str) -> str:
 def test_parse_league_list():
     leagues = parsers.parse_league_list(load("home.html"))
     assert [(x.league_id, x.name) for x in leagues] == [
-        ("51347", "League 1"),
-        ("57243", "League 2"),
-        ("59422", "League 3"),
-        ("211727", "League 4"),
-        ("259619", "League 5"),
+        ("52201", "League 1"),
+        ("55501", "League 2"),
+        ("58801", "League 3"),
+        ("220201", "League 4"),
+        ("250501", "League 5"),
     ]
     assert {x.league_id: x.team_id for x in leagues} == {
-        "51347": "9",
-        "57243": "6",
-        "59422": "7",
-        "211727": "9",
-        "259619": "9",
+        "52201": "9",
+        "55501": "6",
+        "58801": "7",
+        "220201": "9",
+        "250501": "9",
     }
     assert {x.team_name for x in leagues} == {"Team 1"}
 
 
 def test_parse_week():
-    assert parsers.parse_week(load("matchup_51347.html")) == WEEK6
+    assert parsers.parse_week(load("matchup_52201.html")) == WEEK6
 
 
 @pytest.mark.parametrize(
     ("league_id", "max_adds", "scoring_type", "faab"),
     [
-        ("51347", 5, "one_win", True),
-        ("211727", 5, "categories", False),
-        ("259619", 5, "categories", False),
-        ("57243", 7, "categories", True),
-        ("59422", 5, "categories", False),
+        ("52201", 5, "one_win", True),
+        ("220201", 5, "categories", False),
+        ("250501", 5, "categories", False),
+        ("55501", 7, "categories", True),
+        ("58801", 5, "categories", False),
     ],
 )
 def test_parse_settings_per_league(league_id, max_adds, scoring_type, faab):
@@ -76,14 +76,14 @@ def test_parse_settings_per_league(league_id, max_adds, scoring_type, faab):
 
 
 def test_parse_settings_details():
-    s = parsers.parse_settings(load("settings_51347.html"), "51347", WEEK6)
+    s = parsers.parse_settings(load("settings_52201.html"), "52201", WEEK6)
     assert s.name == "League 1"
     assert s.waiver_type == "FAB w/ Continual rolling list tiebreak"
     assert s.roster_slots == {
         "PG": 1, "SG": 1, "G": 1, "SF": 1, "PF": 1, "F": 1, "C": 1,
         "Util": 3, "BN": 3, "IL": 1,
     }  # fmt: skip
-    snake = parsers.parse_settings(load("settings_59422.html"), "59422", WEEK6)
+    snake = parsers.parse_settings(load("settings_58801.html"), "58801", WEEK6)
     assert snake.roster_slots["Util"] == 1
     assert snake.roster_slots["BN"] == 5
     assert snake.waiver_type is not None
@@ -93,11 +93,11 @@ def test_parse_settings_details():
 @pytest.mark.parametrize(
     ("league_id", "statuses", "direct"),
     [
-        ("51347", ("INJ", "O", "OFS"), True),
-        ("211727", ("INJ", "O", "OFS"), True),
-        ("259619", ("INJ", "O", "OFS"), True),
-        ("57243", ("INJ", "O", "OFS", "Q", "D"), False),
-        ("59422", ("INJ", "O", "OFS", "Q", "D"), False),
+        ("52201", ("INJ", "O", "OFS"), True),
+        ("220201", ("INJ", "O", "OFS"), True),
+        ("250501", ("INJ", "O", "OFS"), True),
+        ("55501", ("INJ", "O", "OFS", "Q", "D"), False),
+        ("58801", ("INJ", "O", "OFS", "Q", "D"), False),
     ],
 )
 def test_parse_settings_reads_the_il_rules(league_id, statuses, direct):
@@ -106,41 +106,41 @@ def test_parse_settings_reads_the_il_rules(league_id, statuses, direct):
 
 
 def test_parse_settings_il_rules_missing_or_unknown():
-    original = load("settings_57243.html")
-    unknown = parsers.parse_settings(original.replace("Doubtful", "Tired"), "57243", WEEK6)
+    original = load("settings_55501.html")
+    unknown = parsers.parse_settings(original.replace("Doubtful", "Tired"), "55501", WEEK6)
     assert unknown.il_statuses == ("INJ", "O", "OFS", "Q")
     assert unknown.il_unknown == ("Tired",)
     without = original.replace("IL-eligible statuses:", "Something else:").replace(
         "Allow injured players from waivers", "Something more"
     )
-    s = parsers.parse_settings(without, "57243", WEEK6)
+    s = parsers.parse_settings(without, "55501", WEEK6)
     assert (s.il_statuses, s.il_unknown, s.il_direct_add) == (None, (), None)
 
 
 def test_parse_settings_rejects_other_scoring_type():
-    html = load("settings_51347.html").replace("Head-to-Head - One Win", "Season Points")
+    html = load("settings_52201.html").replace("Head-to-Head - One Win", "Season Points")
     with pytest.raises(ParseError, match="Scoring Type"):
-        parsers.parse_settings(html, "51347", WEEK6)
+        parsers.parse_settings(html, "52201", WEEK6)
 
 
 def test_parse_settings_lineup_effective_tomorrow():
-    html = load("settings_51347.html").replace("Daily - Today", "Daily - Tomorrow")
-    s = parsers.parse_settings(html, "51347", WEEK6)
+    html = load("settings_52201.html").replace("Daily - Today", "Daily - Tomorrow")
+    s = parsers.parse_settings(html, "52201", WEEK6)
     assert s.lineup_effective == "tomorrow"
 
 
 def test_parse_settings_max_adds_not_a_number_is_an_error():
-    original = load("settings_51347.html")
+    original = load("settings_52201.html")
     head, label, tail = original.partition("Max Acquisitions per Week:")
     html = head + label + tail.replace("<b>5</b>", "<b>No maximum</b>", 1)
     assert html != original  # the replacement hit its target
     with pytest.raises(ParseError, match="Max Acquisitions per Week"):
-        parsers.parse_settings(html, "51347", WEEK6)
+        parsers.parse_settings(html, "52201", WEEK6)
 
 
 def test_parse_matchup():
-    m = parsers.parse_matchup(load("matchup_51347.html"), "51347", moves_used=2)
-    assert m.league_id == "51347"
+    m = parsers.parse_matchup(load("matchup_52201.html"), "52201", moves_used=2)
+    assert m.league_id == "52201"
     assert m.week == 6
     assert m.opponent_team_id == "13"
     assert m.opponent_name == "Team 2"
@@ -175,7 +175,7 @@ def test_parse_matchup():
 
 
 def test_parse_matchup_games_remaining():
-    m = parsers.parse_matchup(load("matchup_51347.html"), "51347", moves_used=0)
+    m = parsers.parse_matchup(load("matchup_52201.html"), "52201", moves_used=0)
     assert (m.my_games_played, m.my_games_total, m.my_games_remaining) == (11, 38, 27)
     assert (m.opp_games_played, m.opp_games_total, m.opp_games_remaining) == (
         10,
@@ -197,8 +197,8 @@ def _without_score_row(html: str) -> str:
 
 
 def test_parse_matchup_past_week_without_extras_leaves_them_unset():
-    html = _without_score_row(_without_remaining_games(load("matchup_51347.html")))
-    m = parsers.parse_matchup(html, "51347", moves_used=0, current=False)
+    html = _without_score_row(_without_remaining_games(load("matchup_52201.html")))
+    m = parsers.parse_matchup(html, "52201", moves_used=0, current=False)
     assert m.my_games_remaining is None
     assert m.opp_games_total is None
     assert (m.cats_won, m.cats_lost) == (None, None)
@@ -206,22 +206,22 @@ def test_parse_matchup_past_week_without_extras_leaves_them_unset():
 
 
 def test_parse_matchup_current_week_requires_remaining_games():
-    html = _without_remaining_games(load("matchup_51347.html"))
+    html = _without_remaining_games(load("matchup_52201.html"))
     with pytest.raises(ParseError, match="remaining-games"):
-        parsers.parse_matchup(html, "51347", moves_used=0)
+        parsers.parse_matchup(html, "52201", moves_used=0)
 
 
 def test_parse_matchup_current_week_requires_score_row():
-    html = _without_score_row(load("matchup_51347.html"))
-    assert html != load("matchup_51347.html")
+    html = _without_score_row(load("matchup_52201.html"))
+    assert html != load("matchup_52201.html")
     with pytest.raises(ParseError, match="score"):
-        parsers.parse_matchup(html, "51347", moves_used=0)
+        parsers.parse_matchup(html, "52201", moves_used=0)
 
 
 def test_parse_matchup_future_week_reads_dashes_as_zero():
     # Before a week starts Yahoo shows "-" and "-/-" for every stat; the page
     # still names the opponent and counts each side's games for the week.
-    m = parsers.parse_matchup(load("matchup_57243_future.html"), "57243", moves_used=0, current=False)
+    m = parsers.parse_matchup(load("matchup_55501_future.html"), "55501", moves_used=0, current=False)
     assert m.week == 7
     assert (m.opponent_team_id, m.opponent_name) == ("3", "Team 2")
     zero = StatLine(fgm=0, fga=0, ftm=0, fta=0, tpm=0, pts=0, reb=0, ast=0, stl=0, blk=0, to=0)
@@ -237,42 +237,42 @@ def test_parse_matchup_future_week_reads_dashes_as_zero():
 
 
 def test_parse_matchup_rejects_text_that_is_not_a_dash():
-    original = load("matchup_57243_future.html")
+    original = load("matchup_55501_future.html")
     html = original.replace(">-/-<", ">n/a<", 1)
     assert html != original  # the replacement hit its target
     with pytest.raises(ParseError, match="FGM/A"):
-        parsers.parse_matchup(html, "57243", moves_used=0, current=False)
+        parsers.parse_matchup(html, "55501", moves_used=0, current=False)
 
 
 def test_parse_matchup_week():
-    assert parsers.parse_matchup_week(load("matchup_51347.html")) == 6
+    assert parsers.parse_matchup_week(load("matchup_52201.html")) == 6
 
 
-@pytest.mark.parametrize("name", ["51347", "57243"])
+@pytest.mark.parametrize("name", ["52201", "55501"])
 def test_parse_team_week(name):
     assert parsers.parse_team_week(load(f"team_{name}.html")) == 6
 
 
 def test_parse_settings_empty_league_name_is_an_error():
-    original = load("settings_51347.html")
+    original = load("settings_52201.html")
     head, label, tail = original.partition("League Name:")
     html = head + label + tail.replace("League 1", "&nbsp;", 1)
     assert html != original
     with pytest.raises(ParseError, match="League Name"):
-        parsers.parse_settings(html, "51347", WEEK6)
+        parsers.parse_settings(html, "52201", WEEK6)
 
 
-@pytest.mark.parametrize(("name", "used", "cap"), [("51347", 2, 5), ("57243", 3, 7)])
+@pytest.mark.parametrize(("name", "used", "cap"), [("52201", 2, 5), ("55501", 3, 7)])
 def test_parse_adds_used(name, used, cap):
     assert parsers.parse_adds_used(load(f"team_{name}.html")) == (used, cap)
 
 
 def test_parse_my_team_id():
-    assert parsers.parse_my_team_id(load("matchup_51347.html"), "51347") == "9"
+    assert parsers.parse_my_team_id(load("matchup_52201.html"), "52201") == "9"
 
 
 def test_parse_roster():
-    roster = parsers.parse_roster(load("team_51347.html"))
+    roster = parsers.parse_roster(load("team_52201.html"))
     assert len(roster) == 14
     assert [e.slot for e in roster] == [
         "PG", "SG", "G", "SF", "PF", "F", "C", "Util", "Util", "Util",
@@ -296,7 +296,7 @@ def test_parse_roster():
 
 def test_parse_roster_skips_an_empty_slot():
     # Yahoo labels an unfilled slot "(Empty)" in a div.emptyplayer, with no name link.
-    roster = parsers.parse_roster(load("team_57243_empty_slot.html"))
+    roster = parsers.parse_roster(load("team_55501_empty_slot.html"))
     assert len(roster) == 14
     assert "G" not in [e.slot for e in roster]
     assert roster[0].player.name == "Darius Acuff Jr."
@@ -304,7 +304,7 @@ def test_parse_roster_skips_an_empty_slot():
 
 
 def test_parse_free_agents():
-    fas = parsers.parse_free_agents(load("players_51347.html"), TODAY)
+    fas = parsers.parse_free_agents(load("players_52201.html"), TODAY)
     assert len(fas) == 25
     first = fas[0]
     assert first.player.name == "Justin Champagnie"
@@ -322,23 +322,23 @@ def test_parse_free_agents():
 
 
 def test_parse_free_agents_waiver_date_rolls_into_next_year():
-    html = load("players_51347.html").replace("W (Nov 26)", "W (Jan 2)")
+    html = load("players_52201.html").replace("W (Nov 26)", "W (Jan 2)")
     fas = parsers.parse_free_agents(html, date(2026, 12, 30))
     clears = {f.waiver_clear for f in fas if f.on_waivers}
     assert date(2027, 1, 2) in clears
 
 
 def test_parse_taken_players():
-    rostered = parsers.parse_taken_players(load("players_taken_57243.html"))
+    rostered = parsers.parse_taken_players(load("players_taken_55501.html"))
     assert len(rostered) == 25
     first = rostered[0]
     assert (first.player.name, first.player.nba_team, first.player.positions) == ("Victor Wembanyama", "SAS", ("C",))
     assert first.player.yahoo_id == "10094"
-    assert parsers.has_next_page(load("players_taken_57243.html"))
+    assert parsers.has_next_page(load("players_taken_55501.html"))
 
 
 def test_parse_taken_players_reads_each_players_fantasy_team():
-    rostered = parsers.parse_taken_players(load("players_taken_57243.html"))
+    rostered = parsers.parse_taken_players(load("players_taken_55501.html"))
     # The Roster Status link, not the drop or trade links beside it.
     assert (rostered[0].team_id, rostered[0].team_name) == ("6", "Team 6")
     assert (rostered[1].team_id, rostered[1].team_name) == ("4", "Team 7")
@@ -349,18 +349,18 @@ def test_parse_taken_players_reads_each_players_fantasy_team():
     "cell",
     [
         "Team 6",  # no link
-        '<a href="/nba/57243/6">Team 6</a><a href="/nba/57243/4">Team 7</a>',  # two teams
-        '<a href="/nba/57243/6"> </a>',  # no name
+        '<a href="/nba/55501/6">Team 6</a><a href="/nba/55501/4">Team 7</a>',  # two teams
+        '<a href="/nba/55501/6"> </a>',  # no name
     ],
 )
 def test_parse_taken_players_needs_one_named_fantasy_team_link_per_row(cell):
-    html = load("players_taken_57243.html").replace('<a href="/nba/57243/6">Team 6</a>', cell, 1)
+    html = load("players_taken_55501.html").replace('<a href="/nba/55501/6">Team 6</a>', cell, 1)
     with pytest.raises(ParseError, match="fantasy team link"):
         parsers.parse_taken_players(html)
 
 
 def test_parse_taken_players_needs_rows_and_the_roster_status_column():
-    html = load("players_taken_57243.html")
+    html = load("players_taken_55501.html")
     with pytest.raises(ParseError, match="Roster Status"):
         parsers.parse_taken_players(html.replace("Roster Status", "Owner"))
     with pytest.raises(ParseError, match="no rows"):
@@ -368,7 +368,7 @@ def test_parse_taken_players_needs_rows_and_the_roster_status_column():
 
 
 def test_has_next_page():
-    html = load("players_51347.html")
+    html = load("players_52201.html")
     assert parsers.has_next_page(html)
     last = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", html)
     assert last != html
@@ -380,10 +380,10 @@ def test_has_next_page():
     [
         lambda h: parsers.parse_league_list(h),
         lambda h: parsers.parse_week(h),
-        lambda h: parsers.parse_settings(h, "51347", WEEK6),
-        lambda h: parsers.parse_matchup(h, "51347", moves_used=0),
+        lambda h: parsers.parse_settings(h, "52201", WEEK6),
+        lambda h: parsers.parse_matchup(h, "52201", moves_used=0),
         lambda h: parsers.parse_adds_used(h),
-        lambda h: parsers.parse_my_team_id(h, "51347"),
+        lambda h: parsers.parse_my_team_id(h, "52201"),
         lambda h: parsers.parse_matchup_week(h),
         lambda h: parsers.parse_team_week(h),
         lambda h: parsers.parse_roster(h),
@@ -410,33 +410,33 @@ def _without_player_rows(html: str) -> str:
 
 
 def test_empty_waivers_page_is_an_empty_list():
-    html = _without_player_rows(load("players_51347.html"))
+    html = _without_player_rows(load("players_52201.html"))
     assert parsers.parse_free_agents(html, TODAY, allow_empty=True) == []
     with pytest.raises(ParseError, match="no rows"):
         parsers.parse_free_agents(html, TODAY)
 
 
 def test_empty_table_without_filter_form_is_still_a_parse_error():
-    html = _without_player_rows(load("players_51347.html"))
+    html = _without_player_rows(load("players_52201.html"))
     html = html.replace('name="status"', 'name="other"')
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY, allow_empty=True)
 
 
 def test_live_empty_waivers_page_is_an_empty_list():
-    html = load("waivers_empty_211727.html")
+    html = load("waivers_empty_220201.html")
     assert parsers.parse_free_agents(html, TODAY, allow_empty=True) == []
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY)
 
 
 def test_no_table_and_no_empty_state_text_is_a_parse_error():
-    html = load("waivers_empty_211727.html").replace("No players found", "Oops")
+    html = load("waivers_empty_220201.html").replace("No players found", "Oops")
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY, allow_empty=True)
 
 
 def test_empty_state_text_outside_the_players_table_container_is_not_enough():
-    html = load("waivers_empty_211727.html").replace('id="players-table"', 'id="other-table"')
+    html = load("waivers_empty_220201.html").replace('id="players-table"', 'id="other-table"')
     with pytest.raises(ParseError):
         parsers.parse_free_agents(html, TODAY, allow_empty=True)
