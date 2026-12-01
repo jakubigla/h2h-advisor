@@ -71,6 +71,7 @@ def test_readme_badge_and_uv_lock_carry_the_version():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     badges = re.findall(r'<img alt="version ([^"]+)" src="https://img\.shields\.io/badge/version-([^-"]+)-', readme)
     assert badges == [(version, version)]
+    assert readme.count("img.shields.io/badge/version-") == 1  # no second badge, in Markdown form either
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     assert [p["version"] for p in lock["package"] if p["name"] == "h2h-advisor"] == [version]
 
