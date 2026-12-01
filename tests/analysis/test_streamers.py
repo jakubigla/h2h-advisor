@@ -174,6 +174,11 @@ def test_pool_size_adapts():
     pool = drop_pool(deep, churn_ros, fas, set(), 0.5, None)
     assert [e.player.key for e in pool] == ["p0", "p1", "p2"]  # capped at MAX_POOL
 
+    # position-blind (long-term upgrades): the best free agent not on waivers (2.0) + margin
+    blind = {f"p{i}": 20.0 + i for i in range(8)} | {"p0": 1.0, "p1": 2.2} | ros_fa
+    pool = drop_pool(deep, blind, fas, set(), 0.5, None, positional=False)
+    assert [e.player.key for e in pool] == ["p0", "p1"]  # 2.2 is inside the margin; 20.0 is not
+
 
 def _thin_guards_deep_centres():
     """Free centres are good (3.0 at depth), free guards poor (0.5): the any-position best is a centre."""
