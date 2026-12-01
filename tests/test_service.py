@@ -2440,6 +2440,24 @@ def test_a_ruled_out_player_keeps_his_games_after_the_first_week_of_a_two_week_m
     assert plays == {days[8], days[10], days[12]}
 
 
+def test_a_cached_yahoo_list_without_the_read_flag_counts_as_unread_not_as_no_games(make):
+    rig = yahoo_rig(make)
+    rig.advisor.projections("ros", league=A)
+    for key in (f"rostered_proj:{A}", f"free_agents_proj:{A}"):
+        item = rig.cache.get(key)
+        rig.cache.put(
+            key, [{k: v for k, v in e.items() if k != "projection_read"} for e in item.value], now=item.fetched_at
+        )
+    rig.clock.advance(minutes=5)
+    env = rig.advisor.projections("ros", league=A)
+    assert env.data.rows == []
+    names = [p.name for p in ROSTERED[:5]]
+    assert (
+        f"Hoops League: could not read Yahoo's projections for 12 player(s), left out: {', '.join(names)} and 7 more"
+        in env.notices
+    )
+
+
 def test_yahoo_mode_values_are_scored_in_the_leagues_categories_only(make):
     world = World()
     cats = (Category.PTS, Category.REB, Category.TO)
