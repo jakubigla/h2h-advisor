@@ -57,7 +57,8 @@ class Config:
     aliases: dict[str, str] = field(default_factory=dict)
     light_day_max_games: int = 4
     rotation_mpg: float = 20.0  # recent minutes a night below which nobody counts as a rotation player
-    rotation_gain_mpg: float = 3.0  # minutes above BBM's projection that show a role it has not caught up with
+    # minutes above the baseline (BBM's projection; in Yahoo mode the season average) that show a new role
+    rotation_gain_mpg: float = 3.0
     projections: Literal["yahoo", "bbm"] = "yahoo"
 
     def never_drop_for(self, league_id: str) -> set[str]:

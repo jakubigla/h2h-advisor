@@ -81,6 +81,13 @@ def test_plugin_contacts_only_yahoo_and_basketball_monster():
     assert hosts == ["basketball.fantasysports.yahoo.com", "basketballmonster.com"]
 
 
+def test_manifests_do_not_say_basketball_monster_is_required():
+    plugin = load_json(".claude-plugin/plugin.json")["description"]
+    market = load_json(".claude-plugin/marketplace.json")["plugins"][0]["description"]
+    assert "Yahoo's projections, or Basketball Monster's for subscribers" in plugin
+    assert "optional Basketball Monster" in market
+
+
 def test_marketplace_lists_the_plugin_from_repo_root():
     market = load_json(".claude-plugin/marketplace.json")
     assert market["name"] == "h2h-advisor"
@@ -175,6 +182,26 @@ def test_setup_skill_never_logs_in_through_tools():
     assert "Victor Wembanyama" in body
 
 
+def test_setup_skill_asks_the_projection_source_before_any_login():
+    _, body = skill("setup")
+    assert body.index("## Source") < body.index("## Login") < body.index("## Choices")
+    assert '| First run, or "set it up" | Source → Login' in body
+    for line in ('projections = "yahoo"', 'projections = "bbm"', "skip every BBM step below"):
+        assert line in body, line
+    assert "BBM mode only; skip it in Yahoo mode" in body  # the bbm_league_id step
+
+
+@pytest.mark.parametrize("name", ["streaming-advisor", "trade-advisor"])
+def test_advisor_skills_do_not_assume_basketball_monster(name):
+    fields, body = skill(name)
+    text = " ".join(body.split())
+    assert "Basketball Monster" not in fields["description"]
+    assert "+ Basketball Monster" not in text  # the title
+    assert re.search(r"Yahoo(?:\*\*|'s)? \(the default", text)
+    assert "ask the user to log in to" in text  # ... BBM in Yahoo mode: never
+    assert "in Yahoo mode" in text
+
+
 def readme() -> str:
     return (ROOT / "README.md").read_text(encoding="utf-8")
 
@@ -188,10 +215,26 @@ def test_readme_config_example_loads(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(blocks[0], encoding="utf-8")
     config = load_config(path)
+    assert config.projections == "yahoo"
     assert config.never_drop
     assert config.leagues
     for league in config.leagues.values():
         build_from_config(league.build)
+
+
+def test_readme_says_basketball_monster_is_optional_and_what_yahoo_mode_gives_up():
+    text = readme()
+    assert "A Basketball Monster membership: optional" in text
+    section = text.split("## Yahoo or Basketball Monster\n", 1)[1].split("\n## ", 1)[0]
+    for phrase in (
+        '`projections = "yahoo"`, the default',
+        "No Basketball Monster tags",
+        "No projected minutes",
+        "A coarser value scale",
+        "The ESPN schedule",
+        "Per-game lines from season totals",
+    ):
+        assert phrase in section, phrase
 
 
 def test_readme_links_point_to_repo_files():

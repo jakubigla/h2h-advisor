@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when setting up or repairing h2h-advisor - log in to Yahoo Fantasy and Basketball Monster, find the leagues, and write or edit the h2h-advisor config (never-drop players, league builds with punt/strong categories, stream slots, the Basketball Monster league id). Use for a first run, a "needs login" or "set bbm_league_id" notice, h2h-advisor tools that are missing or fail with a config error, a newly joined league, or any change to a league's season-long settings, even when the user never says "setup". Short-lived guidance on a player ("keep him while the starter is out") is a note for streaming-advisor, not config.
+description: Use when setting up or repairing h2h-advisor - choose the projection source (Yahoo, the default, or Basketball Monster for subscribers), log in to Yahoo Fantasy (and Basketball Monster when it is the source), find the leagues, and write or edit the h2h-advisor config (projection source, never-drop players, league builds with punt/strong categories, stream slots, the Basketball Monster league id). Use for a first run, a "needs login" or "set bbm_league_id" notice, h2h-advisor tools that are missing or fail with a config error, a newly joined league, or any change to a league's season-long settings, even when the user never says "setup". Short-lived guidance on a player ("keep him while the starter is out") is a note for streaming-advisor, not config.
 ---
 
 # h2h-advisor setup
@@ -19,12 +19,12 @@ Two things never bend:
 ## What things cost
 
 Uncached tool calls load real pages, 4-9 s each, against daily caps (Yahoo 250, Basketball
-Monster 80), and every result lands in context. Spend both on purpose:
+Monster 80 when it is the source), and every result lands in context. Spend both on purpose:
 
 - `status()` loads nothing. `list_leagues` is 1 Yahoo page; `get_league_settings` 1 Yahoo page
   per league (cached 7 days).
-- `get_free_agents(league, limit=1)` shows whether a league needs a Basketball Monster (BBM)
-  match at all; about ten Yahoo pages for a 16-team league (its rostered players), cached an
+- BBM mode only: `get_free_agents(league, limit=1)` shows whether a league needs a Basketball
+  Monster (BBM) match at all; about ten Yahoo pages for a 16-team league (its rostered players), cached an
   hour, and the check-up brief reuses them. `limit=1`: only its notices matter.
 - Do not call `get_projections(scope="ros")` here: it returns ~240K characters of projections.
   The "set bbm_league_id" notice already lists every BBM league with its option value.
@@ -39,16 +39,19 @@ First, both free:
 
 1. Read `~/.config/h2h-advisor/config.toml` (under `$H2H_ADVISOR_HOME` instead of `~` when that
    is set). No file means a first run.
-2. Call `status()`. `sites.<site>.logged_in` is `true`, `false` (needs login) or `null` (not
-   checked yet).
+2. Call `status()`. `projections` is the source the server runs on (`yahoo` or `bbm`).
+   `sites.<site>.logged_in` is `true`, `false` (needs login) or `null` (not checked yet). In Yahoo
+   mode `sites.bbm.used` is `false`: Basketball Monster is never read, so it has no login state
+   and needs none.
 
 If the h2h-advisor tools are missing, or every call fails, go to **Diagnose** before anything
 else. Otherwise go only where the trigger leads:
 
 | What brought you here | Do |
 |---|---|
-| First run, or "set it up" | Login (if not both `true`) → Leagues → Choices → Write → Check |
+| First run, or "set it up" | Source → Login (unless every site in use is `true`) → Leagues → Choices → Write → Check |
 | "<site> needs login", or `logged_in: false` | Login → Verify. The config is not touched. |
+| Switch to or from Basketball Monster | Source → Write → Check (BBM: Login first, as Source says) |
 | "set bbm_league_id for <league> (BBM leagues: …)" | Choices step 1 for that league → Write → Check |
 | Change never-drop, a build or stream slots | that choice → Write → Check |
 | A league the config lacks (`list_leagues` shows it) | Leagues and Choices for that league only |
@@ -76,13 +79,40 @@ user raises it.
   `h2h-advisor` server that fails while the plugin's one works is a duplicate registration (a
   project `.mcp.json`, say); use the plugin's tools.
 
+## Source
+
+Ask this first on a first run or when the user wants to switch, and skip it when the user already
+said ("I don't have Basketball Monster", "I use my BBM subscription"). A config without
+`[global] projections` runs on Yahoo; if it pins a `bbm_league_id`, it was written for Basketball
+Monster: whatever brought you here, mention that once at the end and offer to set `bbm`.
+
+> Do you have a Basketball Monster subscription you want h2h-advisor to use? If not, it uses
+> Yahoo's own projections, which are free.
+
+- **No subscription, or no view: `projections = "yahoo"`** (the default). Every tool works on
+  Yahoo's rest-of-season projections and ESPN's public schedule. It gives up Basketball Monster's
+  analysts' tags (Buy Low, Sell High) and projected minutes, and its value scale is coarser.
+  Basketball Monster is never opened, logged in to or fetched, so skip every BBM step below:
+  no BBM login, no BBM league, no `bbm_league_id`.
+- **A subscription: `projections = "bbm"`.** Today's Basketball Monster projections, tags and
+  minutes. The login command opens Basketball Monster only once the config says `bbm`, and the
+  server reads it only after a reconnect, so when the file does not say `bbm` yet, write
+  `[global] projections = "bbm"` first (Write, then the reconnect from Check), and only then go
+  to Login.
+
+Write the answer as `[global] projections` either way, `"yahoo"` included, so the choice is on
+record. Changing it later changes every league.
+
 ## Login
 
-Explain, then ask before launching anything:
+Explain, then ask before launching anything. In Yahoo mode:
 
-> A plain Google Chrome window will open with Yahoo Fantasy and Basketball Monster. Log in to both
-> by hand (Google sign-in works there), then quit that Chrome with **Cmd+Q** (closing the window
-> is not enough on macOS). The cookies stay in h2h-advisor's own Chrome profile.
+> A plain Google Chrome window will open with Yahoo Fantasy. Log in by hand (Google sign-in works
+> there), then quit that Chrome with **Cmd+Q** (closing the window is not enough on macOS). The
+> cookies stay in h2h-advisor's own Chrome profile.
+
+With `projections = "bbm"` the window opens Yahoo Fantasy and Basketball Monster: say so, and
+ask the user to log in to both.
 
 The user picks one of two ways:
 
@@ -96,8 +126,8 @@ Without Bash (Claude Desktop chat), give the command without the `!` for a termi
 rerun. "browser busy": another session's server holds the browser; retry when it is idle.
 
 **Verify** once Chrome has quit: `list_leagues(refresh=true)` (one Yahoo page), then `status()`;
-`sites.yahoo.logged_in` must be `true`. BBM is checked by the first BBM page (Choices step 1 or
-the check-up brief); a "bbm needs login" notice there sends you back here.
+`sites.yahoo.logged_in` must be `true`. In BBM mode, BBM is checked by the first BBM page
+(Choices step 1 or the check-up brief); a "bbm needs login" notice there sends you back here.
 
 ## Leagues
 
@@ -110,8 +140,8 @@ per week, FAB waivers or not.
 Gather what you need for every new league first, then ask about all of them in one round.
 Where the user has no view, the default is a fine answer; offer it as one.
 
-1. **BBM league.** Only a fallback: who is free comes from Yahoo's rosters, and the BBM league
-   view is read only when that list fails to load. So `get_free_agents(league, limit=1)` normally
+1. **BBM league** (BBM mode only; skip it in Yahoo mode). Only a fallback: who is free comes from
+   Yahoo's rosters, and the BBM league view is read only when that list fails to load. So `get_free_agents(league, limit=1)` normally
    carries neither notice below and there is nothing to ask. If one shows:
    - "matched <league> ↔ BBM <name>": matched by name, nothing to write. Mention it.
    - "set bbm_league_id for <league> (BBM leagues: 24680 = _2. I Liga Hoops (Yahoo!); …)":
@@ -138,7 +168,7 @@ Where the user has no view, the default is a fine answer; offer it as one.
 Read `references/config.md` for the schema and the validation command. Then:
 
 1. **Merge** into the existing file: keep every key and league already there; add or change only
-   what the user agreed to.
+   what the user agreed to. The file always carries `[global] projections`.
 2. Show the **full resulting file** and its path, and ask for a yes.
 3. On a yes: `cp config.toml config.toml.bak` if the file exists, `mkdir -p` the folder, write it,
    and run the validation command. On an error, fix it and show the file again.
@@ -158,9 +188,11 @@ Then check in proportion to the change:
   minutes.
 - One league's BBM pin: `get_free_agents(league, limit=1)`; no "set bbm_league_id" notice means
   it took.
+- A projection source switch: `status()` shows the new `projections`; for `bbm`, Login comes next
+  if Basketball Monster is not logged in yet.
 - Never-drop, build or stream slots: `analyze_week(league)` shows the build in use; nothing more
   is needed for a never-drop edit beyond a valid config.
 - Login only: Verify above is the check.
 
-A remaining "needs login" or "set bbm_league_id" notice points to the step still undone. End with
+A remaining "needs login" or (BBM mode) "set bbm_league_id" notice points to the step still undone. End with
 a short summary: what changed, what was left as default, anything still open.

@@ -26,6 +26,8 @@ Objective: <one-win: 62% to win the week. Safe: PTS, TPM. You need 3 of the swin
 Data: Yahoo 8 min old, BBM 1 h old.
 ```
 
+The data line names the sources in `ages`: in Yahoo mode, "Data: Yahoo 8 min old, ESPN schedule 3 h old."
+
 **(b) Moves**
 
 ```markdown
