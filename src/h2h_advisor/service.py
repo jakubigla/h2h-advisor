@@ -63,6 +63,7 @@ from h2h_advisor.analysis.streamers import (
     first_play_day,
     il_slots,
     park_candidates,
+    pool_exhausted,
 )
 from h2h_advisor.analysis.streamers import long_term_upgrades as long_term_upgrades_ctx
 from h2h_advisor.analysis.streamers import plan_adds as plan_adds_ctx
@@ -1796,13 +1797,23 @@ class Advisor:
         if fas is not None:
             options, reason = self._streamers(lid, week, fas, horizon, build, BRIEF_STREAMERS)
             upgrades = self._upgrades(lid, week, fas, self._build_for(call, lid, week, season_only=True), 5)
+            pool = self._pool(lid, week, fas)
+            drop_first = self._drop_first(lid, week.ctx.my_roster)
+            if not any(e.player.key in drop_first for e in pool) and pool_exhausted(
+                pool, week.ctx.ros_values, fas, self._config.drop_margin
+            ):
+                brief["facts"].append(
+                    f"Only {', '.join(e.player.name for e in pool)} can be dropped, worth more than a free "
+                    "agent at his position: everyone else is protected (keep notes, never-drop, minutes). "
+                    "A drop_first note on a player the user calls droppable opens the streams"
+                )
             brief["potential"] = plan_adds_ctx(
                 week.ctx,
                 fas,
-                self._pool(lid, week, fas),
+                pool,
                 self._config.drop_margin,
                 build=build,
-                drop_first=self._drop_first(lid, week.ctx.my_roster),
+                drop_first=drop_first,
                 parks=week.parks,
                 il_open=week.il_open,
             )

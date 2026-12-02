@@ -162,6 +162,10 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   to call out (see `references/plan-adds.md`).
 - **When there are no options, keep the list heading, write "none qualify" and explain the
   `reason` / `streamer_reason`.**
+- **With the "Only <names> can be dropped" fact and no stream or plan move, the protections are
+  the blocker: name each protected player and why (keep note, never-drop, minutes rule) and ask
+  which can go.** Never blame the free agents or the projection source. On the user's word,
+  store a `drop_first` note and re-read the week.
 
 **Waivers**
 - **A player in `claims` is on waivers: never present him as an immediate add.** Label him "on

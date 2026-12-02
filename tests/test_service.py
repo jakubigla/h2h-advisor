@@ -879,6 +879,31 @@ def test_rank_streamers_never_suggests_never_drop(make, monkeypatch):
     assert all(o.follow_up is None or o.follow_up.drop.key != WING.key for o in options)
 
 
+def test_brief_names_a_drop_pool_the_protections_exhausted(make):
+    # Every cheap player protected: the pool falls back to a starter worth more than any free agent.
+    config = Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm")
+    league = make(config=config).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    exhausted = [f for f in league["facts"] if f.startswith("Only ")]
+    assert exhausted == [
+        (
+            f"Only {BIG.name} can be dropped, worth more than a free agent at his position: everyone else is "
+            "protected (keep notes, never-drop, minutes). A drop_first note on a player the user calls droppable "
+            "opens the streams"
+        )
+    ]
+
+
+def test_brief_names_no_exhausted_pool_with_a_throwaway_or_a_drop_first_note(make):
+    rig = make()
+    league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert not any(f.startswith("Only ") for f in league["facts"])
+    # the user's own drop-first pick above replacement is a decision, not an exhausted pool
+    rig = make(config=Config(never_drop=[WING.name, SPARE.name], projections="bbm"))
+    rig.advisor.add_note("drop_first", MID.name, A)
+    league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert not any(f.startswith("Only ") for f in league["facts"])
+
+
 def test_rank_streamers_without_never_drop_may_drop_lowest(make):
     env = make().advisor.rank_streamers(A, "rest_of_week")
     assert any(o.drop.key == WING.key for o in env.data["options"])

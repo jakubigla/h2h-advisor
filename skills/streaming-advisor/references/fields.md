@@ -34,7 +34,9 @@
   win probability; `gain` in probability).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
   usable games me vs opponent, light days, no-game days, close categories, kept-off-drop-list players,
-  "Your notes" - the user's active notes and week build with `#id`, until when and why).
+  "Your notes" - the user's active notes and week build with `#id`, until when and why, and "Only <names>
+  can be dropped..." when the protections left no throwaway: the pool fell back to players worth more
+  than a free agent, so a stream rarely pays until the user frees one).
 
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
@@ -64,8 +66,9 @@
   when one applies, and an IL return shows "<player> (O) moved to IL in his place: no drop".
 - `follow_up`: a second stream later in the week with one more add; part of the same option.
 - `reason` instead of options: "no adds left this week", "drop pool is empty" (everyone droppable is
-  protected or too valuable: a `drop_first` note opens it), "no eligible free agent", "no move
-  improves this week's outlook".
+  protected or too valuable: a `drop_first` note opens it), "no eligible free agent" (none has a game
+  he is projected to play in the horizon), "no add fits an open lineup slot" (free agents play, but
+  no drop in the pool frees a slot on their days), "no move improves this week's outlook".
 
 ## Notes (`add_note(`, `list_notes(`, `remove_note(`)
 - A note: `id`, `kind` (`keep` | `drop_first`), `player`, `league` (id or `all`), `reason`,
