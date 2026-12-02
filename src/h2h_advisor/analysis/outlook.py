@@ -81,8 +81,9 @@ class WeekContext:
     schedule: Schedule
     today: date
     active_days: dict[str, set[date]] | None = None
-    # Lineup values for MY roster only, weighted by my build; the opponent's lineup is
-    # chosen on `values` (we do not know, or share, their build).
+    # Lineup values for MY roster only, weighted by `lineup_weights` (what can still move
+    # this week, by the league objective); the opponent's lineup is chosen on `values`
+    # (we do not know, or share, their build).
     my_values: dict[str, float] | None = None
 
     @property
