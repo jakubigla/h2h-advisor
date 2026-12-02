@@ -325,6 +325,35 @@ def test_a_page_whose_projection_columns_cannot_be_read_still_lists_its_players(
     for listed in (source.taken(52201), source.free_agents("52201", limit=25), source.waivers("52201")):
         assert len(listed) == 25
         assert all(p.projection is None for p in listed)
+        assert not any(p.projection_read for p in listed)  # unknown, not "no games"
+
+
+def test_rows_of_a_page_whose_projections_were_read_say_so():
+    page = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load("projections_ros_taken_52201.html"))
+    fas = re.sub(r'<a href="[^"]*">(Next 25)</a>', r"\1", load("projections_ros_52201.html"))
+    _, source = make(
+        {
+            urls.free_agents(52201, 0, status="T", stat="S_PSR"): page,
+            urls.free_agents(52201, 0, stat="S_PSR"): fas,
+            urls.free_agents(52201, 0, status="W", stat="S_PSR"): fas,
+        }
+    )
+    for listed in (source.taken(52201), source.free_agents("52201", limit=25), source.waivers("52201")):
+        assert listed and all(p.projection_read for p in listed)
+
+
+def test_a_taken_list_whose_second_page_cannot_be_read_marks_only_that_pages_players_unread():
+    page = load("projections_ros_taken_52201.html")
+    _, source = make(
+        {
+            urls.free_agents(52201, 0, status="T", stat="S_PSR"): page,
+            urls.free_agents(52201, 25, status="T", stat="S_PSR"): _no_projection_columns(
+                "projections_ros_taken_52201.html"
+            ),
+        }
+    )
+    taken = source.taken(52201)
+    assert [p.projection_read for p in taken] == [True] * 25 + [False] * 25
 
 
 def test_players_url_sends_a_known_stat_view_as_stat1_and_none_by_default():

@@ -85,6 +85,9 @@ class RecentMinutes:
     mpg: float  # mean minutes over them
     last: list[float]  # minutes, newest first
     last_game: date | None
+    # mean minutes over every regular-season game he played this season; None when
+    # not known (no game, or cached before it was read)
+    season_mpg: float | None = None
 
 
 def fetch_json(url: str) -> Any:
@@ -129,7 +132,8 @@ def pick_athlete(candidates: list[tuple[str, str, str]], name: str, team: str) -
 
 
 def parse_gamelog(data: Any, games: int = RECENT_GAMES) -> RecentMinutes | None:
-    """Minutes of the latest `games` regular-season games of the current season.
+    """Minutes of the latest `games` regular-season games of the current season, and
+    the mean over all of them played (`season_mpg`).
 
     None when the log has no played game yet. Anything that is not the documented
     shape is an `EspnError`: the caller must not read silence as "does not play".
@@ -155,7 +159,8 @@ def parse_gamelog(data: Any, games: int = RECENT_GAMES) -> RecentMinutes | None:
         return None
     recent = sorted(played, key=lambda g: g[0], reverse=True)[:games]
     last = [m for _, m in recent]
-    return RecentMinutes(len(last), sum(last) / len(last), last, recent[0][0])
+    season = sum(m for _, m in played) / len(played)
+    return RecentMinutes(len(last), sum(last) / len(last), last, recent[0][0], season)
 
 
 def parse_scoreboard(data: Any) -> frozenset[str]:

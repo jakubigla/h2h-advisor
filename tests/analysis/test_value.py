@@ -77,3 +77,26 @@ def test_a_pool_that_does_not_vary_scores_zero_even_with_no_attempts():
 
 def test_an_empty_pool_has_no_values():
     assert z_values({}, (Category.PTS,)) == {}
+
+
+def test_players_outside_the_pool_are_scored_against_it_without_moving_it():
+    pool = {
+        "a": StatLine(fgm=5, fga=10, to=1),
+        "b": StatLine(fgm=3, fga=10, to=2),
+        "c": StatLine(fgm=10, fga=20, to=3),
+    }
+    alone = z_values(pool, (Category.FG_PCT, Category.TO))
+    values = z_values(pool, (Category.FG_PCT, Category.TO), others={"fa": StatLine(fgm=6, fga=10, to=0)})
+
+    for key in pool:
+        assert values[key] == alone[key]  # the free agent changes nobody's numbers
+    # FG%: 6 - .45 x 10 = 1.5 over the pool's mean 0 and sd sqrt(3.5 / 3);
+    # TO: -0 against the pool's mean -2 and sd sqrt(2 / 3).
+    fg, to = 1.5 / math.sqrt(3.5 / 3), 2 / math.sqrt(2 / 3)
+    assert values["fa"].cat_values == {Category.FG_PCT: pytest.approx(fg), Category.TO: pytest.approx(to)}
+    assert values["fa"].value == pytest.approx((fg + to) / 2)
+
+
+def test_others_against_an_empty_pool_score_zero():
+    values = z_values({}, (Category.PTS,), others={"fa": StatLine(pts=10)})
+    assert values == {"fa": PlayerValue(0.0, {Category.PTS: 0.0})}

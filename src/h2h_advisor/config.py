@@ -3,10 +3,14 @@
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from typing import Literal
 
 from h2h_advisor import paths
 from h2h_advisor.identity import normalize_name
 
+# Where the rest-of-season projections and the schedule come from: Yahoo's players pages
+# and ESPN's scoreboard, or Basketball Monster. One source for every league.
+PROJECTION_SOURCES = ("yahoo", "bbm")
 HOUR = 3600
 DAY = 24 * HOUR
 
@@ -53,6 +57,7 @@ class Config:
     light_day_max_games: int = 4
     rotation_mpg: float = 20.0  # recent minutes a night below which nobody counts as a rotation player
     rotation_gain_mpg: float = 3.0  # minutes above BBM's projection that show a role it has not caught up with
+    projections: Literal["yahoo", "bbm"] = "bbm"
 
     def never_drop_for(self, league_id: str) -> set[str]:
         names = list(self.never_drop)
@@ -75,6 +80,12 @@ def load_config(path: Path | None = None) -> Config:
     defaults = Config()
     leagues = data.get("league", {})
     _check_never_drop(global_section, "[global]", path)
+    projections = global_section.get("projections", defaults.projections)
+    if projections not in PROJECTION_SOURCES:
+        raise ValueError(
+            f"[global] projections must be one of {', '.join(map(repr, PROJECTION_SOURCES))}, "
+            f"got {projections!r}, in {path}"
+        )
     for league_id, section in leagues.items():
         _check_never_drop(section, f"[league.{league_id}]", path)
     return Config(
@@ -90,6 +101,7 @@ def load_config(path: Path | None = None) -> Config:
         light_day_max_games=global_section.get("light_day_max_games", defaults.light_day_max_games),
         rotation_mpg=global_section.get("rotation_mpg", defaults.rotation_mpg),
         rotation_gain_mpg=global_section.get("rotation_gain_mpg", defaults.rotation_gain_mpg),
+        projections=projections,
     )
 
 

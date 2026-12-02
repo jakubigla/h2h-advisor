@@ -28,6 +28,16 @@ def test_gamelog_gives_latest_five_regular_season_games():
     assert 20 <= recent.mpg <= 30  # a rotation player
 
 
+def test_gamelog_gives_the_season_mean_over_every_game_played():
+    data = load("gamelog_reed.json")
+    every = parse_gamelog(data, games=1000)  # each of his 17 games this season
+    assert every.games == 17
+    recent = parse_gamelog(data)
+    assert recent.season_mpg == pytest.approx(every.mpg)
+    assert recent.season_mpg == pytest.approx(26.0)
+    assert recent.season_mpg != pytest.approx(recent.mpg)  # 24.2 over the last five
+
+
 def test_gamelog_ignores_preseason_and_dnp():
     data = load("gamelog_reed.json")
     data["seasonTypes"].insert(

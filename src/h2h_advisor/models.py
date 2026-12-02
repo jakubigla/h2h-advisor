@@ -112,6 +112,9 @@ class RosteredPlayer:
     # Yahoo's rest-of-season projection from the same players page; None when Yahoo
     # projects him no games or the page's projection columns could not be read.
     projection: YahooProjection | None = None
+    # True when his row's projection columns were read, so a None projection means no
+    # games; False when they could not be (or the list predates the flag): unknown.
+    projection_read: bool = False
 
 
 @dataclass(frozen=True)
@@ -169,6 +172,9 @@ class FreeAgent:
     # when Yahoo projects him no games, the page's projection columns could not be
     # read, or the list came from elsewhere.
     projection: YahooProjection | None = None
+    # True when his row's projection columns were read, so a None projection means no
+    # games; False when they could not be, or the list came from elsewhere: unknown.
+    projection_read: bool = False
 
 
 @dataclass(frozen=True)

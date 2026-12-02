@@ -5,6 +5,12 @@ tools wrap them one-to-one. One public call is one "call": it opens at most one
 browser session, lazily, the first time something stale must be fetched, and loads
 each Yahoo URL at most once (pages are memoised for the call). Failures degrade to
 cached data plus a notice; nothing is retried within a call.
+
+``config.projections`` picks where the rest-of-season projections and the schedule
+come from, for every call: Basketball Monster (its ROS and day pages), or Yahoo's
+players pages (taken, available and waivers, in the Remaining Games view) with the
+schedule from ESPN's scoreboard. In Yahoo mode no BBM page is ever loaded: the
+Yahoo players are turned into the rows the analysis reads (``_yahoo_ros``).
 """
 
 from __future__ import annotations
@@ -64,6 +70,7 @@ from h2h_advisor.analysis.streamers import rank_streamers as rank_streamers_ctx
 from h2h_advisor.analysis.trades import MIN_GAIN as MIN_TRADE_GAIN
 from h2h_advisor.analysis.trades import Available, Candidate, replacement_levels, send_block
 from h2h_advisor.analysis.trades import find_trades as find_trades_ctx
+from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import (
     BrowserBusy,
@@ -81,11 +88,12 @@ from h2h_advisor.models import (
     LeagueSettings,
     Matchup,
     Player,
+    Projection,
     RosteredPlayer,
     RosterEntry,
     StatLine,
 )
-from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow
+from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, OwnStatus
 from h2h_advisor.sources.bbm.source import BbmSource, BbmStateError
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, EspnSource, RecentMinutes
@@ -102,7 +110,12 @@ LOGIN_HINT = (
     "run /h2h-advisor:setup, or in a terminal: uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
 )
 BROWSER_SITES = frozenset({"yahoo", "bbm"})
-MAX_SCHEDULE_DAYS = 14  # a schedule query loads one BBM day page per day
+MAX_SCHEDULE_DAYS = 14  # a schedule query loads one BBM day page (or one ESPN scoreboard) per day
+# How notices name the projection source of each mode.
+SOURCE_NAME = {"bbm": "BBM", "yahoo": "Yahoo"}
+SHOWN_UNREAD = 5  # players named in the "could not read Yahoo's projections" notice
+# Yahoo mode: a ruled-out player misses the effective start and the 6 days after it.
+OUT_WEEK = timedelta(days=6)
 BRIEF_STREAMERS = 3
 ROTATION_CHECKED = 8  # weakest players looked up for recent minutes
 ROTATION_MIN_GAMES = 3  # games a minutes sample needs to count
@@ -252,11 +265,11 @@ class _Week:
     matchup: Matchup
     ctx: WeekContext
     ros_cats: dict[str, dict[Category, float]]
-    ros_games: dict[str, float]  # BBM ROS games remaining
+    ros_games: dict[str, float]  # ROS games remaining (BBM's g, Yahoo's GP*)
     il_moves: list[IlMove] = field(default_factory=list)  # my IL returns and who makes room
     il_skipped: list[IlMove] = field(default_factory=list)  # not worth the drop (or park)
     rotation: dict[str, RecentMinutes] = field(default_factory=dict)  # rotation players by ESPN minutes
-    proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game
+    proj_minutes: dict[str, float] = field(default_factory=dict)  # BBM projected minutes per game (none by Yahoo)
     parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
     il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
     on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
@@ -331,13 +344,38 @@ class Advisor:
             }
             return self._envelope(call, data)
 
-    def projections(self, scope: str, day: date | None = None, refresh: bool = False) -> Envelope:
+    def projections(
+        self,
+        scope: str,
+        day: date | None = None,
+        refresh: bool = False,
+        league: str | None = None,
+    ) -> Envelope:
+        """BBM's ROS or day page; in Yahoo mode, one league's Yahoo ROS lines (``league``,
+        default the first league), for ``day`` those of players whose team plays then."""
         if scope not in ("day", "ros"):
             raise ValueError(f"scope must be 'day' or 'ros', got {scope!r}")
         with self._calling() as call:
-            if scope == "ros":
-                return self._envelope(call, self._ros(call, refresh))
-            return self._envelope(call, self._day(call, day or self._today(), refresh))
+            if not self._yahoo_mode():
+                if scope == "ros":
+                    return self._envelope(call, self._ros(call, "", refresh))
+                return self._envelope(call, self._day(call, day or self._today(), refresh))
+            if league is not None:
+                lid = self._resolve(call, league)
+            else:
+                refs = self._leagues(call, refresh)
+                if not refs:
+                    return self._envelope(call, None)
+                lid = refs[0].league_id
+            ros = self._ros(call, lid, refresh)
+            if ros is None or scope == "ros":
+                return self._envelope(call, ros)
+            wanted = day or self._today()
+            teams = self._espn_schedule(call, [wanted], refresh).get(wanted)
+            if teams is None:
+                return self._envelope(call, None)
+            rows = [r for r in ros.rows if r.games > 0 and r.projection.nba_team in teams]
+            return self._envelope(call, replace(ros, rows=rows, game_date=wanted))
 
     def schedule(self, start: date, end: date, refresh: bool = False) -> Envelope:
         with self._calling() as call:
@@ -347,7 +385,7 @@ class Advisor:
             if span > MAX_SCHEDULE_DAYS:
                 raise ValueError(
                     f"schedule range is capped at {MAX_SCHEDULE_DAYS} days "
-                    f"(one BBM page load per day); asked for {span}"
+                    f"(one {'ESPN request' if self._yahoo_mode() else 'BBM page load'} per day); asked for {span}"
                 )
             days = [start + timedelta(days=i) for i in range(span)]
             schedule = self._schedule(call, days, refresh)
@@ -382,8 +420,13 @@ class Advisor:
             ("yahoo", limits.yahoo_daily_pages),
             ("bbm", limits.bbm_daily_pages),
         ):
+            if site == "bbm" and self._yahoo_mode():
+                # nothing here asks for a BBM login, nor counts against BBM's cap
+                sites[site] = {"used": False, "reason": 'projections = "yahoo": Basketball Monster is never read'}
+                continue
             item = self._cache.get(f"login:{site}")
             sites[site] = {
+                "used": True,
                 "logged_in": None if item is None else not item.value["needs_login"],
                 "login_reason": None if item is None else item.value["reason"],
                 "login_checked_at": None if item is None else item.fetched_at,
@@ -401,6 +444,7 @@ class Advisor:
             entry["newest"] = max(entry["newest"], fetched_at)
             entry["oldest"] = min(entry["oldest"], fetched_at)
         data = {
+            "projections": self._config.projections,
             "sites": sites,
             "cache": by_type,
             "recent_blocked": self._cache.recent_blocked(10),
@@ -536,16 +580,10 @@ class Advisor:
             settings = self._settings(call, lid, refresh)
             matchup = self._matchup(call, lid, None, refresh)
             mine = self._roster(call, lid, "me", refresh)
-            ros = self._ros(call, refresh)
+            ros = self._ros(call, lid, refresh)
             if settings is None or matchup is None or mine is None or ros is None:
                 return self._envelope(call, None)
-            ros_cats = _ros_cats(
-                ros,
-                _bbm_to_yahoo_keys(
-                    (e.player.key for e in mine),
-                    (r.projection.player_key for r in ros.rows),
-                ),
-            )
+            ros_cats = _ros_cats(ros, self._to_yahoo((e.player.key for e in mine), ros.rows))
             return self._envelope(call, self._build(call, lid, settings, matchup, mine, ros_cats))
 
     def long_term_upgrades(self, league: str, max_results: int = 5, refresh: bool = False) -> Envelope:
@@ -645,6 +683,20 @@ class Advisor:
         if call.bbm is None:
             call.bbm = self._bbm_factory(call.proxy, self._index)
         return call.bbm
+
+    def _yahoo_mode(self) -> bool:
+        return self._config.projections == "yahoo"
+
+    def _source_name(self) -> str:
+        """The projection source as notices name it: BBM or Yahoo."""
+        return SOURCE_NAME[self._config.projections]
+
+    def _to_yahoo(self, yahoo_keys: Iterable[str], rows: Iterable[BbmRow]) -> dict[str, str]:
+        """BBM key -> Yahoo key of the ROS rows; none in Yahoo mode, whose rows are
+        keyed by Yahoo already (reconciling them would pair distinct Yahoo players)."""
+        if self._yahoo_mode():
+            return {}
+        return _bbm_to_yahoo_keys(yahoo_keys, (r.projection.player_key for r in rows))
 
     def _record_login(self, call: _Call) -> None:
         now = self._clock()
@@ -854,12 +906,65 @@ class Advisor:
             lambda: self._yahoo(call).roster(lid, team_id), _as(list[RosterEntry]), refresh,
         )  # fmt: skip
 
-    def _ros(self, call: _Call, refresh: bool) -> BbmPage | None:
+    def _ros(self, call: _Call, lid: str, refresh: bool) -> BbmPage | None:
+        """The rest-of-season rows: BBM's ROS page (every league's), or in Yahoo mode
+        league ``lid``'s Yahoo players as rows (``_yahoo_ros``)."""
+        if self._yahoo_mode():
+            return self._yahoo_ros(call, lid, refresh)
         return self._get(
             # The key names the cached shape: rows with BBM's Rank and the analysts' tags.
             call, "bbm:ros:tags", "bbm_ros", "bbm", "bbm:ros",
             lambda: self._bbm(call).ros(), _as(BbmPage), refresh,
         )  # fmt: skip
+
+    def _yahoo_ros(self, call: _Call, lid: str, refresh: bool) -> BbmPage | None:
+        """League ``lid``'s players with Yahoo's rest-of-season projection, as the rows
+        BBM's ROS page gives: the taken list (the z-score pool), then the waivers and
+        the available list, scored against that pool.
+
+        Per game is Yahoo's ROS line and games left its ``GP*``. Value and category
+        values are the z-scores (``analysis.value``) over the rostered players'
+        lines, in the league's categories; a player Yahoo projects no games scores a
+        line of zeros. No rank, tags or minutes: Yahoo has none. A player whose
+        projection could not be read has no row and is named in a notice, so he is
+        neither in the pool nor valued as a player with no games. None without the
+        settings or the taken list.
+        """
+        settings = self._settings(call, lid, refresh)
+        taken = self._taken(call, lid, refresh)
+        if settings is None or taken is None:
+            return None
+        listed = self._yahoo_free_agents(call, lid, refresh) or []
+        rostered = {r.player.key: r for r in taken}
+        entries: dict[str, RosteredPlayer | FreeAgent] = dict(rostered)
+        for fa in listed:
+            entries.setdefault(fa.player.key, fa)  # a player on both lists is rostered
+        unread = [e.player.name for e in entries.values() if not e.projection_read]
+        if unread:
+            shown = ", ".join(unread[:SHOWN_UNREAD]) + (
+                f" and {len(unread) - SHOWN_UNREAD} more" if len(unread) > SHOWN_UNREAD else ""
+            )
+            call.notice(
+                f"{settings.name}: could not read Yahoo's projections for {len(unread)} player(s), left out: {shown}"
+            )
+        read = {key: e for key, e in entries.items() if e.projection_read}
+        lines = {key: e.projection.per_game if e.projection else StatLine() for key, e in read.items()}
+        pool = {key: lines[key] for key, e in read.items() if key in rostered and e.projection}
+        values = z_values(pool, settings.categories, {k: v for k, v in lines.items() if k not in pool})
+        rows = [
+            BbmRow(
+                Projection(
+                    key, e.player.name, e.player.nba_team, lines[key], values[key].value, values[key].cat_values
+                ),
+                own=_own(e),
+                bbm_id=e.player.yahoo_id or "",
+                games=e.projection.games if e.projection else 0.0,
+                positions=e.player.positions,
+                status=e.player.status,
+            )
+            for key, e in sorted(read.items(), key=lambda item: (-values[item[0]].value, item[0]))  # rank by value
+        ]
+        return BbmPage(rows, None, "All", None, {})
 
     def _day(self, call: _Call, day: date, refresh: bool) -> BbmPage | None:
         iso = day.isoformat()
@@ -897,8 +1002,54 @@ class Advisor:
         return pages
 
     def _schedule(self, call: _Call, days: list[date], refresh: bool) -> Schedule:
-        """Teams playing on each of ``days`` that has a BBM day page, from its games."""
+        """Teams playing on each of ``days`` that has a BBM day page, from its games;
+        in Yahoo mode, on each day ESPN's scoreboard gives."""
+        if self._yahoo_mode():
+            return self._espn_schedule(call, days, refresh)
         return _schedule_of(self._day_pages(call, days, refresh))
+
+    def _espn_schedule(self, call: _Call, days: list[date], refresh: bool) -> Schedule:
+        """Teams playing on each of ``days`` from ESPN's scoreboard, one GET per day,
+        each day cached for the ``espn_schedule`` TTL and loaded once per call.
+
+        A day ESPN cannot give is its cached teams when there are any (stale), else it
+        is left out, with a notice: an unknown day, never a day without games.
+        """
+        if self._espn is None:
+            call.notice("ESPN is not available here: the NBA schedule is unknown")
+            return {}
+        # day -> (teams, None when unknown; fetched at; stale), for every day of the call
+        memo: dict[date, tuple[frozenset[str] | None, datetime | None, bool]] = call.values.setdefault(
+            "espn:schedule", {}
+        )
+        now = self._clock()
+        ttl = self._config.ttl_s["espn_schedule"]
+        for day in days:
+            if day in memo:
+                continue
+            key = f"espn_schedule:{day.isoformat()}"
+            item = self._cache.get(key)
+            fresh = item is not None and Cache.is_fresh(item, ttl, now)
+            if item is not None and ((fresh and not refresh) or Cache.is_fresh(item, REFRESH_FLOOR_S, now)):
+                memo[day] = (frozenset(item.value), item.fetched_at, False)
+                continue
+            try:
+                teams = self._espn.teams_playing(day)
+            except EspnError as exc:
+                if item is None:
+                    call.notice(f"ESPN schedule for {day.isoformat()} unavailable ({exc}): no games known for that day")
+                    memo[day] = (None, None, True)
+                else:
+                    call.notice(f"ESPN schedule for {day.isoformat()} unavailable ({exc}); showing cached data")
+                    memo[day] = (frozenset(item.value), item.fetched_at, True)
+                continue
+            self._cache.put(key, sorted(teams), now=now)
+            memo[day] = (teams, now, False)
+        if memo:
+            times = [t for _, t, _ in memo.values() if t is not None]
+            stale = any(s for _, _, s in memo.values())
+            call.ages["espn:schedule"] = SourceAge("espn:schedule", min(times, default=None), stale)
+        return {d: teams for d in days if (teams := memo[d][0]) is not None}
 
     def _waivers(self, call: _Call, lid: str, refresh: bool) -> list[FreeAgent] | None:
         # The key names the cached shape: a list of FreeAgent with Yahoo's projection.
@@ -912,7 +1063,7 @@ class Advisor:
         league_cfg = self._config.leagues.get(lid)
         if league_cfg and league_cfg.bbm_league_id is not None:
             return league_cfg.bbm_league_id
-        ros = self._ros(call, refresh)
+        ros = self._ros(call, lid, refresh)
         options = ros.league_options if ros is not None else {}
         names = {r.league_id: r.name for r in self._leagues(call) or []}
         names.setdefault(lid, settings.name)
@@ -944,11 +1095,14 @@ class Advisor:
 
         BBM's own league view only follows Yahoo when someone syncs it there by hand,
         so it is the fallback (with a notice) when Yahoo's list of rostered players
-        cannot be read; Yahoo's players pages when BBM has nothing either.
+        cannot be read; Yahoo's players pages when BBM has nothing either. In Yahoo
+        mode those pages are the list, with no BBM page loaded.
         """
+        if self._yahoo_mode():
+            return self._yahoo_free_agents(call, lid, refresh)
         taken = self._taken(call, lid, refresh)
         if taken is not None:
-            ros = self._ros(call, refresh)
+            ros = self._ros(call, lid, refresh)
             if ros is not None:
                 rows = self._not_taken(ros.rows, [r.player for r in taken])
                 return self._merge_bbm_free_agents(call, lid, settings, rows, refresh)
@@ -966,6 +1120,11 @@ class Advisor:
             if page is not None:
                 rows = [r for r in page.rows if r.own in ("free_agent", "waivers")]
                 return self._merge_bbm_free_agents(call, lid, settings, rows, refresh)
+        return self._yahoo_free_agents(call, lid, refresh)
+
+    def _yahoo_free_agents(self, call: _Call, lid: str, refresh: bool) -> list[FreeAgent] | None:
+        """Yahoo's available players (the top 50 by Yahoo's rank), with anyone on the
+        waivers list it does not reach; None when the available list is unavailable."""
         fas = self._get(  # key: a list of FreeAgent with Yahoo's projection
             call, f"free_agents_proj:{lid}", "free_agents", "yahoo", f"yahoo:free_agents:{lid}",
             lambda: self._yahoo(call).free_agents(lid, limit=50), _as(list[FreeAgent]), refresh,
@@ -1135,6 +1294,12 @@ class Advisor:
         without a page, nor a locked day before the effective start. Per-game
         stats are the mean of his playing days' rows, else his ROS per-game line.
 
+        Yahoo mode has no day pages: ESPN's scoreboard gives the schedule, per-game
+        stats are his Yahoo ROS line, and his active days are his team's game days,
+        but for one Yahoo projects no games left (only the locked days before the
+        effective start) and a ruled-out one (no day through the effective start's
+        week; a later day of a longer matchup stays to the schedule).
+
         The week info and the matchup are cached separately: if their weeks differ
         (a Sunday boundary), both are re-fetched once whatever their age (the matchup
         page is memoised per call, so this costs at most the team page); still
@@ -1157,7 +1322,7 @@ class Advisor:
                 return None
         mine = self._roster(call, lid, "me", refresh)
         opp = self._roster(call, lid, matchup.opponent_team_id, refresh)
-        ros = self._ros(call, refresh)
+        ros = self._ros(call, lid, refresh)
         if mine is None or opp is None or ros is None:
             return None
 
@@ -1165,13 +1330,16 @@ class Advisor:
         probe = WeekContext(settings, matchup, mine, opp, {}, {}, {}, {}, today)
         days = remaining_days(probe)
         start = effective_start(settings, today)
+        yahoo = self._yahoo_mode()
         # Every remaining day's page gives the schedule (today's too, even when
-        # lineups take effect tomorrow); only some also give projections.
-        pages = self._day_pages(call, days, refresh)
-        if days and not pages:
-            call.notice(f"league {lid}: no BBM day page available; week analysis unavailable")
+        # lineups take effect tomorrow); only some also give projections. Yahoo mode
+        # has no day pages: ESPN gives the schedule and the ROS line every day.
+        pages = {} if yahoo else self._day_pages(call, days, refresh)
+        schedule = self._espn_schedule(call, days, refresh) if yahoo else _schedule_of(pages)
+        if days and not schedule:
+            missing = "ESPN schedule" if yahoo else "BBM day page"
+            call.notice(f"league {lid}: no {missing} available; week analysis unavailable")
             return None
-        schedule = _schedule_of(pages)
         probe = replace(probe, schedule=schedule)
         to_load = [d for d in days if d >= start]
         if horizon == "today":
@@ -1181,11 +1349,8 @@ class Advisor:
         # BBM rows are keyed in Yahoo's key space for the rostered players, so the
         # rest of the build (per game, active days, values, ROS cats) stays keyed by
         # Yahoo's player.key even when Yahoo shortens a first name.
-        bbm_keys = {r.projection.player_key for r in ros.rows}
-        for d in to_load:
-            if d in pages:
-                bbm_keys.update(r.projection.player_key for r in pages[d].rows)
-        to_yahoo = _bbm_to_yahoo_keys([e.player.key for e in [*mine, *opp]], bbm_keys)
+        bbm_rows = [*ros.rows, *(r for d in to_load if d in pages for r in pages[d].rows)]
+        to_yahoo = self._to_yahoo([e.player.key for e in [*mine, *opp]], bbm_rows)
         rows_by_day: dict[date, dict[str, Any]] = {
             d: _rows_by_key(pages[d].rows, to_yahoo) for d in to_load if d in pages
         }
@@ -1208,9 +1373,11 @@ class Advisor:
             elif key in ros_rows:
                 per_game[key] = ros_rows[key].projection.per_game
             listed = [rows[key] for rows in rows_by_day.values() if key in rows]
-            if listed and not playing and not unloaded_ahead:
-                # projected not to play on any loaded day: only the locked days
-                # before the effective start (never loaded) stay to the schedule
+            no_games = yahoo and key in ros_rows and ros_rows[key].games <= 0  # Yahoo: GP* 0
+            if no_games or (listed and not playing and not unloaded_ahead):
+                # projected not to play on any loaded day (or, by Yahoo, any game
+                # left): only the locked days before the effective start (never
+                # loaded) stay to the schedule
                 active[key] = {d for d in days if d < start}
             else:
                 active[key] = {
@@ -1226,10 +1393,13 @@ class Advisor:
         # ruled-out player plays the days a loaded BBM day page lists him with a game,
         # and no other day, since on a day without a page only the schedule would speak
         # for him, and a locked day before the effective start is the game he is out of.
+        # Yahoo mode has no day pages: he is out through the effective start's week
+        # (OUT_WEEK), and a later day of a longer matchup stays to the schedule.
+        back = start + OUT_WEEK
         for entry in [*mine, *opp]:
             key = entry.player.key
             if entry.player.status in OUT_STATUSES and key in active:
-                active[key] = {d for d in active[key] if d in rows_by_day}
+                active[key] = {d for d in active[key] if (d > back if yahoo else d in rows_by_day)}
 
         # A drop-first note says the player is useless: the user will not start him,
         # so from the effective start his games count for nothing, as is or when an
@@ -1239,7 +1409,7 @@ class Advisor:
 
         unknown = [e.player.name for e in [*mine, *opp] if e.player.key not in per_game]
         if unknown:
-            call.notice(f"{settings.name}: no BBM projection for {', '.join(unknown)}")
+            call.notice(f"{settings.name}: no {self._source_name()} projection for {', '.join(unknown)}")
         ctx = replace(
             probe,
             per_game=per_game,
@@ -1308,12 +1478,14 @@ class Advisor:
         proj_minutes: dict[str, float],
         refresh: bool,
     ) -> dict[str, RecentMinutes]:
-        """Players among my weakest by ROS value playing well above their projected minutes.
+        """Players among my weakest by ROS value playing well above their baseline minutes.
 
-        Basketball Monster's projection lags a role change: a player it rates a throwaway
-        can be playing 25 minutes a night. A player counts as a rotation player when his
-        last games average at least `rotation_mpg` and exceed BBM's projected minutes by
-        `rotation_gain_mpg` (projection unknown: minutes alone decide, the cautious way).
+        A rest-of-season projection lags a role change: a player it rates a throwaway can
+        be playing 25 minutes a night. A player counts as a rotation player when his last
+        games average at least `rotation_mpg` and exceed his baseline by
+        `rotation_gain_mpg`. The baseline is BBM's projected minutes (``proj_minutes``),
+        or in Yahoo mode, which projects no minutes, his season minutes per game from
+        the same ESPN game log. Baseline unknown: minutes alone decide, the cautious way.
         Only the few players that could be offered as a drop are looked up; results are
         cached per player. Fail-soft: an unreachable ESPN leaves the check out with a
         notice and never stops the brief.
@@ -1336,7 +1508,9 @@ class Advisor:
         fetched_at: list[datetime] = []
         todo: list[Player] = []
         for player in weakest:
-            item = self._cache.get(f"espn_min:{player.key}")
+            # The key names the cached shape: recent minutes with the season mean, which
+            # Yahoo mode measures them against (an entry without it would keep everyone).
+            item = self._cache.get(f"espn_min_season:{player.key}")
             if item is not None and (
                 (Cache.is_fresh(item, ttl, now) and not refresh) or Cache.is_fresh(item, REFRESH_FLOOR_S, now)
             ):
@@ -1351,12 +1525,12 @@ class Advisor:
             for player, outcome in zip(todo, outcomes, strict=True):
                 if isinstance(outcome, EspnError):
                     failed.append(player.name)
-                    old = self._cache.get(f"espn_min:{player.key}")
+                    old = self._cache.get(f"espn_min_season:{player.key}")
                     if old is not None:  # stale beats nothing
                         found[player.key] = _decode(RecentMinutes, old.value)
                         fetched_at.append(old.fetched_at)
                     continue
-                self._cache.put(f"espn_min:{player.key}", outcome, now=now)
+                self._cache.put(f"espn_min_season:{player.key}", outcome, now=now)
                 found[player.key] = outcome
                 fetched_at.append(now)
         if failed:
@@ -1364,12 +1538,17 @@ class Advisor:
         if fetched_at:
             call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed))
         floor, gain = self._config.rotation_mpg, self._config.rotation_gain_mpg
+        baseline = (
+            {key: m.season_mpg for key, m in found.items() if m.season_mpg is not None}
+            if self._yahoo_mode()
+            else proj_minutes
+        )
         return {
             key: m
             for key, m in found.items()
             if m.games >= ROTATION_MIN_GAMES
             and m.mpg >= floor
-            and (key not in proj_minutes or m.mpg - proj_minutes[key] >= gain)
+            and (key not in baseline or m.mpg - baseline[key] >= gain)
         }
 
     def _minutes_of(self, player: Player) -> RecentMinutes | EspnError:
@@ -1518,7 +1697,7 @@ class Advisor:
         matchup = self._matchup(call, lid, None, refresh)
         mine = self._roster(call, lid, "me", refresh)
         rostered = self._taken(call, lid, refresh)
-        ros = self._ros(call, refresh)
+        ros = self._ros(call, lid, refresh)
         if settings is None or matchup is None or mine is None or rostered is None or ros is None:
             return None
         # The taken list holds every rostered player; my team comes from my roster page,
@@ -1528,17 +1707,20 @@ class Advisor:
         rostered = [r for r in rostered if r.team_id != ref.team_id and r.player.key not in on_mine] + [
             RosteredPlayer(e.player, ref.team_id, ref.team_name) for e in mine
         ]
-        to_yahoo = _bbm_to_yahoo_keys([r.player.key for r in rostered], {r.projection.player_key for r in ros.rows})
+        to_yahoo = self._to_yahoo([r.player.key for r in rostered], ros.rows)
         rows = _rows_by_key(ros.rows, to_yahoo)
         build = self._build(call, lid, settings, matchup, mine, _ros_cats(ros, to_yahoo), season_only=True)
         players, unmatched = _trade_candidates(rostered, rows)
+        source = self._source_name()
         if unmatched:
             shown = ", ".join(unmatched[:5]) + (f" and {len(unmatched) - 5} more" if len(unmatched) > 5 else "")
-            call.notice(f"{settings.name}: no BBM projection for {len(unmatched)} rostered players, left out: {shown}")
+            call.notice(
+                f"{settings.name}: no {source} projection for {len(unmatched)} rostered players, left out: {shown}"
+            )
         my_players = [p for p in players if p.team_id == ref.team_id]
         names = self._protected(lid)
         protected = frozenset(p.player.key for p in my_players if normalize_name(p.player.name) in names)
-        sent = None if give is None else _pick_player(give, my_players)
+        sent = None if give is None else _pick_player(give, my_players, source)
         team_id = None if team is None else _pick_team(team, [p for p in players if p.team_id != ref.team_id])
         # The free-agent pool sets each position's replacement level: a center the waiver
         # wire is full of is worth less in a trade than a guard nobody free can match. A
@@ -1550,7 +1732,7 @@ class Advisor:
         ]
         if not pool:
             call.notice(
-                f"{settings.name}: no free agents with BBM numbers, so trade gains are raw build value, "
+                f"{settings.name}: no free agents with {source} numbers, so trade gains are raw build value, "
                 "not measured against what the waiver wire offers at each position"
             )
         proposals = find_trades_ctx(
@@ -1572,7 +1754,7 @@ class Advisor:
             # + 0.0 turns round's -0.0 into 0.0
             "replacement": {pos: round(v, 2) + 0.0 for pos, v in replacement_levels(pool, build.punt).items()},
             "proposals": proposals,
-            "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked),
+            "reason": None if proposals else _no_trades_reason(sent is not None, team_id is not None, blocked, source),
         }
 
     def _upgrades(
@@ -1656,10 +1838,11 @@ class Advisor:
             )
             if sitting:
                 facts.append(
-                    f"Projected to sit though their team plays (BBM), {label}: "
+                    f"Projected to sit though their team plays ({self._source_name()}), {label}: "
                     + ", ".join(f"{p.name} ({', '.join(d.strftime('%a') for d in days)})" for p, days in sitting)
                 )
         if week.rotation:
+            yahoo = self._yahoo_mode()
             by_key = {e.player.key: e.player for e in ctx.my_roster}
             games = [d for d in analysis.days_left if d >= start]
             parts = []
@@ -1671,14 +1854,16 @@ class Advisor:
                     if player.nba_team in ctx.schedule.get(d, frozenset())
                     and d in (ctx.active_days or {}).get(key, set(games))
                 ]
-                projected = week.proj_minutes.get(key)
-                against = f" vs {projected:.0f} projected" if projected is not None else ""
+                baseline, label = (m.season_mpg, "this season") if yahoo else (week.proj_minutes.get(key), "projected")
+                against = f" vs {baseline:.0f} {label}" if baseline is not None else ""
                 plays = f", plays {', '.join(days)}" if days else ", no game left this week"
                 parts.append(f"{player.name} {m.mpg:.0f} mpg{against}{plays}")
-            facts.append(
-                "Kept off the drop list, playing more than Basketball Monster projects "
-                "(ESPN, last games): " + "; ".join(parts)
+            why = (
+                "playing more minutes in their last games than over the season"
+                if yahoo
+                else "playing more than Basketball Monster projects"
             )
+            facts.append(f"Kept off the drop list, {why} (ESPN, last games): " + "; ".join(parts))
         for m in week.il_skipped:
             room = f"moving {_with_status(m.released)} to IL" if m.parked else f"dropping {m.released.name}"
             facts.append(
@@ -1799,6 +1984,13 @@ def match_bbm_leagues(names: dict[str, str], options: dict[str, str]) -> dict[st
     return {lid: found[0] for lid, found in candidates.items() if len(found) == 1 and claims[found[0]] == 1}
 
 
+def _own(entry: RosteredPlayer | FreeAgent) -> OwnStatus | None:
+    """A Yahoo player's availability as a row's ``own``: None for a rostered one."""
+    if isinstance(entry, RosteredPlayer):
+        return None
+    return "waivers" if entry.on_waivers else "free_agent"
+
+
 def _status(bbm_status: str | None) -> str | None:
     """A BBM injury label as Player.status (OUT -> O, INJ -> INJ, others as shown)."""
     if bbm_status is None:
@@ -1839,7 +2031,7 @@ def _trade_candidates(rostered: list[RosteredPlayer], rows: dict[str, BbmRow]) -
     return players, unmatched
 
 
-def _pick_player(wanted: str, players: list[Candidate]) -> Candidate:
+def _pick_player(wanted: str, players: list[Candidate], source: str = "BBM") -> Candidate:
     """The one player whose name contains ``wanted`` (case-insensitive)."""
     needle = normalize_name(wanted)
     matches = [p for p in players if needle and needle in normalize_name(p.player.name)]
@@ -1847,7 +2039,7 @@ def _pick_player(wanted: str, players: list[Candidate]) -> Candidate:
         return matches[0]
     listing = ", ".join(sorted(p.player.name for p in players))
     problem = "matches several of your players" if matches else "matches none of your players"
-    raise ValueError(f"{wanted!r} {problem}; your players with BBM numbers: {listing}")
+    raise ValueError(f"{wanted!r} {problem}; your players with {source} numbers: {listing}")
 
 
 def _pick_team(wanted: str, players: list[Candidate]) -> str:
@@ -1864,14 +2056,14 @@ def _pick_team(wanted: str, players: list[Candidate]) -> str:
     raise ValueError(f"{wanted!r} {problem}; teams: {listing}")
 
 
-def _no_trades_reason(give: bool, team: bool, blocked: str | None) -> str:
+def _no_trades_reason(give: bool, team: bool, blocked: str | None, source: str = "BBM") -> str:
     """Why ``find_trades`` has nothing: the named player's own block, else every rule."""
     if blocked is not None:
         return f"none qualify: {blocked}"
     scope = " for that player" if give else ""
     scope += " with that team" if team else ""
     return (
-        f"none qualify{scope}: no 1-for-1 swap passes every rule: the same BBM band (rank, value and "
+        f"none qualify{scope}: no 1-for-1 swap passes every rule: the same {source} band (rank, value and "
         f"games left), a gain for your build of at least {MIN_TRADE_GAIN} per game, neither player at "
         "waiver level, no protected player of yours (never_drop or a keep note) sent, no Buy Low or Must Add "
         "player of yours sent, no Sell High or Droppable player received, no player received with no games left"
@@ -1918,9 +2110,10 @@ def _build_ros(
     ros_cats: dict[str, dict[Category, float]],
     punt: frozenset[Category],
 ) -> dict[str, float]:
-    """Rest-of-season value for this build: the mean of a player's BBM category values
-    over the categories not punted (BBM's own Value is the mean over all nine, so the
-    scale, and `drop_margin`, stay the same). No category values: his plain value.
+    """Rest-of-season value for this build: the mean of a player's category values (BBM's,
+    or Yahoo mode's z-scores) over the categories not punted (the plain value is the mean
+    over all of them, so the scale, and `drop_margin`, stay the same). No category
+    values: his plain value.
     """
     out: dict[str, float] = {}
     for key, value in values.items():
@@ -1934,7 +2127,8 @@ def _build_values(
     ros_cats: dict[str, dict[Category, float]],
     weights: dict[Category, float],
 ) -> dict[str, float]:
-    """Lineup value per player: his BBM category values weighted by the build.
+    """Lineup value per player: his category values (BBM's, or Yahoo mode's z-scores)
+    weighted by the build.
 
     A player without category values keeps his plain overall value.
     """
