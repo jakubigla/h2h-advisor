@@ -41,3 +41,6 @@ build/
 .coverage
 coverage.xml
 htmlcov/
+
+# claude plugin eval output (local runs: paths into the home directory, never committed)
+skills/*/evals/results/

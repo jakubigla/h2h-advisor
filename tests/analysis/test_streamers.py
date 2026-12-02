@@ -29,6 +29,7 @@ from h2h_advisor.analysis.streamers import (
     long_term_upgrades,
     park_candidates,
     plan_adds,
+    pool_exhausted,
     rank_streamers,
     swap_context,
 )
@@ -354,6 +355,23 @@ def test_empty_pool_and_no_eligible_reasons():
     ctx, fas, pool = streaming_ctx({"a": WEEK_DAYS})
     assert rank_streamers(ctx, fas, [], "rest_of_week", NO_BUILD) == ([], "drop pool is empty")
     assert rank_streamers(ctx, [], pool, "rest_of_week", NO_BUILD) == ([], "no eligible free agent")
+
+
+def test_free_agents_who_play_but_fit_no_open_slot_are_not_called_ineligible():
+    # one lineup slot, held every day by M1: the free agent plays, but never starts
+    ctx, fas, pool = streaming_ctx({"fa": [day(0)]}, roster_slots={"PG": 1, "BN": 2})
+    assert rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD) == ([], "no add fits an open lineup slot")
+
+
+def test_pool_exhausted_when_every_drop_is_above_his_line():
+    fas = [fa(f"f{i}", "FFF") for i in range(3)]
+    ros = {f"f{i}": 1.0 for i in range(3)}  # replacement 1.0, line 1.5 with the margin
+    star, throwaway, edge = entry("star", "SSS"), entry("cheap", "CCC"), entry("edge", "EEE")
+    assert pool_exhausted([star], ros | {"star": 5.0}, fas, 0.5)
+    assert not pool_exhausted([star, throwaway], ros | {"star": 5.0, "cheap": 0.2}, fas, 0.5)
+    assert not pool_exhausted([edge], ros | {"edge": 1.5}, fas, 0.5)  # at the line is a throwaway
+    assert not pool_exhausted([], ros, fas, 0.5)  # an empty pool has its own reason
+    assert not pool_exhausted([star], {"star": 5.0}, [], 0.5)  # no free agent to measure against
 
 
 def test_more_games_wins_when_cats_are_close():

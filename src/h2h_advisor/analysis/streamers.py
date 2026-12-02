@@ -264,6 +264,18 @@ def drop_pool(
     return [*chosen, *pool][: max(MAX_POOL, len(chosen))]
 
 
+def pool_exhausted(
+    pool: list[RosterEntry], ros_values: dict[str, float], free_agents: list[FreeAgent], margin: float
+) -> bool:
+    """Whether `drop_pool` fell back to players worth more than replacement: every one is
+    above his `drop_line`, so the protections (notes, never-drop, minutes) left no
+    throwaway. False for an empty pool (its own reason) or no free agent to measure by."""
+    levels = drop_levels(ros_values, free_agents)
+    return bool(pool and levels) and all(
+        _ros(ros_values, e.player.key) > drop_line(e.player, levels, margin) for e in pool
+    )
+
+
 def drop_levels(ros_values: dict[str, float], free_agents: list[FreeAgent]) -> dict[str, float]:
     """Replacement level per position: what free agents not on waivers give there, by the
     rule trades use (`levels_by_position`). Empty without such free agents."""
@@ -604,7 +616,8 @@ def rank_streamers(
         if f.player.status in OUT_STATUSES:
             continue
         window = _allowed_days(f, horizon, horizon_days)
-        if _games(ctx, f.player.nba_team, window):
+        active = (ctx.active_days or {}).get(f.player.key)
+        if [d for d in _games(ctx, f.player.nba_team, window) if active is None or d in active]:
             windows[f.player.key] = window
             release[f.player.key] = max(start, f.waiver_clear) if f.on_waivers else start
             eligible.append(f)
@@ -635,7 +648,7 @@ def rank_streamers(
             if swap is not None:
                 swaps.append(swap)
     if not swaps:
-        return [], "no eligible free agent"
+        return [], "no add fits an open lineup slot" if eligible else "no eligible free agent"
     swaps = [s for s in swaps if s.option.delta_objective > _min_gain(scoring.objective)]
     if not swaps:
         return [], "no move improves this week's outlook"

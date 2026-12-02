@@ -879,6 +879,104 @@ def test_rank_streamers_never_suggests_never_drop(make, monkeypatch):
     assert all(o.follow_up is None or o.follow_up.drop.key != WING.key for o in options)
 
 
+def test_brief_names_a_drop_pool_the_protections_exhausted(make):
+    # Every cheap player protected: the pool falls back to a starter worth more than any free agent.
+    config = Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm")
+    league = make(config=config).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    exhausted = [f for f in league["facts"] if f.startswith("Only ")]
+    assert exhausted == [
+        (
+            f"Only {BIG.name} can be dropped, worth more than a free agent at his position. Held back: "
+            f"{STAR.name} (worth more); {MID.name} (never-drop); {WING.name} (never-drop); {SPARE.name} "
+            "(never-drop). A drop_first note on a player the user calls droppable opens the streams"
+        )
+    ]
+
+
+def test_an_exhausted_pool_says_why_each_player_is_held_back(make):
+    # a keep note, a never-drop and a player kept for his minutes: each named with its reason
+    espn = FakeEspn(mpg=lambda athlete: 28.0 if athlete == f"id-{SPARE.name}" else 5.0)
+    rig = make(config=Config(never_drop=[WING.name], projections="bbm"), espn=espn)
+    rig.advisor.add_note("keep", MID.name, A)
+    (fact,) = _exhausted_facts(rig)
+    held = f"Held back: {STAR.name} (worth more); {MID.name} (keep note); {WING.name} (never-drop); {SPARE.name} (minutes)."
+    assert held in fact
+
+
+def test_an_exhausted_pool_names_out_and_il_return_players(make):
+    # Big Center returns from IL on the 28th and Bench Wing is dropped for him then; Spare Guard is out
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O", SPARE.name: "O"},
+        day_games={(BIG.name, date(2026, 11, 25)): 0.0, (BIG.name, date(2026, 11, 26)): 0.0},
+    )
+    (fact,) = _exhausted_facts(make(world, config=Config(never_drop=[MID.name], projections="bbm")))
+    assert f"{BIG.name} (back from IL)" in fact
+    assert f"{WING.name} (makes room for {BIG.name} from IL)" in fact
+    assert f"{SPARE.name} (out)" in fact
+
+
+def test_an_exhausted_pool_leaves_out_a_player_who_stays_in_il(make):
+    # Big Center (O) has no game left: he stays in his IL slot, no stream's price
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O"},
+        day_games={(BIG.name, d): 0.0 for d in _OUT_ALL_WEEK},
+    )
+    rig = make(world, config=Config(never_drop=[MID.name, WING.name, SPARE.name], projections="bbm"))
+    (fact,) = _exhausted_facts(rig)
+    assert fact.startswith(f"Only {STAR.name} can be dropped,")
+    assert BIG.name not in fact
+
+
+def _exhausted_facts(rig) -> list[str]:
+    league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    return [f for f in league["facts"] if f.startswith("Only ")]
+
+
+def test_brief_names_no_exhausted_pool_with_a_throwaway(make):
+    assert _exhausted_facts(make()) == []
+
+
+def test_a_drop_first_pick_above_replacement_is_no_exhausted_pool(make):
+    # the user named Big Center (worth more than any free agent) as the drop: their decision
+    rig = make(config=Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm"))
+    rig.advisor.add_note("drop_first", BIG.name, A)
+    assert _exhausted_facts(rig) == []
+
+
+def test_an_il_park_is_no_exhausted_pool(make):
+    # Big Center (Q, IL-eligible here, one IL slot open) is a park, not a drop
+    world = World(yahoo_status={BIG.name: "Q"})
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("Q", "O", "INJ"))
+    rig = make(world, config=Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm"))
+    with rig.advisor._calling() as call:
+        assert [e.player.name for e in rig.advisor._week(call, A, "rest_of_week", False).parks] == [BIG.name]
+    assert _exhausted_facts(rig) == []
+
+
+def _parked_big_with_stream_slots(make):
+    # stream_slots=2: the pool is Big Center (Q, a park here) and Star Guard, both above their lines
+    world = World(yahoo_status={BIG.name: "Q"})
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("Q", "O", "INJ"))
+    config = Config(
+        never_drop=[WING.name, SPARE.name, MID.name], leagues={A: LeagueConfig(stream_slots=2)}, projections="bbm"
+    )
+    return make(world, config=config)
+
+
+def test_an_exhausted_pool_names_only_its_drops_not_its_parks(make):
+    (fact,) = _exhausted_facts(_parked_big_with_stream_slots(make))
+    assert fact.startswith(f"Only {STAR.name} can be dropped,")
+    assert f"{BIG.name} (IL park)" in fact
+
+
+def test_a_parked_drop_first_pick_is_no_exhausted_pool(make):
+    rig = _parked_big_with_stream_slots(make)
+    rig.advisor.add_note("drop_first", BIG.name, A)
+    assert _exhausted_facts(rig) == []
+
+
 def test_rank_streamers_without_never_drop_may_drop_lowest(make):
     env = make().advisor.rank_streamers(A, "rest_of_week")
     assert any(o.drop.key == WING.key for o in env.data["options"])
