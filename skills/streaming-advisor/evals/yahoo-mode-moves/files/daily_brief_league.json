@@ -1,0 +1,536 @@
+{
+ "data": {
+  "leagues": {
+   "61001": {
+    "analysis": {
+     "analysis": {
+      "categories": [
+       {
+        "category": "FG_PCT",
+        "my_now": 0.481,
+        "opp_now": 0.463,
+        "my_proj": 0.478,
+        "opp_proj": 0.466,
+        "win_prob": 0.71,
+        "status": "swing"
+       },
+       {
+        "category": "FT_PCT",
+        "my_now": 0.742,
+        "opp_now": 0.808,
+        "my_proj": 0.748,
+        "opp_proj": 0.801,
+        "win_prob": 0.07,
+        "status": "likely_loss"
+       },
+       {
+        "category": "TPM",
+        "my_now": 41.0,
+        "opp_now": 49.0,
+        "my_proj": 66.0,
+        "opp_proj": 77.0,
+        "win_prob": 0.17,
+        "status": "swing"
+       },
+       {
+        "category": "PTS",
+        "my_now": 548.0,
+        "opp_now": 531.0,
+        "my_proj": 872.0,
+        "opp_proj": 861.0,
+        "win_prob": 0.58,
+        "status": "swing"
+       },
+       {
+        "category": "REB",
+        "my_now": 226.0,
+        "opp_now": 188.0,
+        "my_proj": 352.0,
+        "opp_proj": 309.0,
+        "win_prob": 0.95,
+        "status": "likely_win"
+       },
+       {
+        "category": "AST",
+        "my_now": 118.0,
+        "opp_now": 124.0,
+        "my_proj": 186.0,
+        "opp_proj": 194.0,
+        "win_prob": 0.33,
+        "status": "swing"
+       },
+       {
+        "category": "STL",
+        "my_now": 31.0,
+        "opp_now": 28.0,
+        "my_proj": 49.0,
+        "opp_proj": 46.0,
+        "win_prob": 0.62,
+        "status": "swing"
+       },
+       {
+        "category": "BLK",
+        "my_now": 25.0,
+        "opp_now": 24.0,
+        "my_proj": 39.0,
+        "opp_proj": 40.0,
+        "win_prob": 0.46,
+        "status": "swing"
+       },
+       {
+        "category": "TO",
+        "my_now": 62.0,
+        "opp_now": 57.0,
+        "my_proj": 99.0,
+        "opp_proj": 92.0,
+        "win_prob": 0.29,
+        "status": "swing"
+       }
+      ],
+      "expected_cats_won": 4.18,
+      "my_proj": {
+       "fgm": 334.6,
+       "fga": 700.0,
+       "ftm": 119.7,
+       "fta": 160.0,
+       "tpm": 66.0,
+       "pts": 872.0,
+       "reb": 352.0,
+       "ast": 186.0,
+       "stl": 49.0,
+       "blk": 39.0,
+       "to": 99.0
+      },
+      "opp_proj": {
+       "fgm": 335.5,
+       "fga": 720.0,
+       "ftm": 140.2,
+       "fta": 175.0,
+       "tpm": 77.0,
+       "pts": 861.0,
+       "reb": 309.0,
+       "ast": 194.0,
+       "stl": 46.0,
+       "blk": 40.0,
+       "to": 92.0
+      },
+      "adds_left": 2,
+      "days_left": [
+       "2026-11-26",
+       "2026-11-27",
+       "2026-11-28",
+       "2026-11-29"
+      ],
+      "matchup_win_prob": 0.374,
+      "objective": "categories"
+     },
+     "objective": "categories",
+     "expected_cats_won": 4.18,
+     "matchup_win_prob": 0.374,
+     "build": {
+      "strong": [
+       "BLK",
+       "REB"
+      ],
+      "punt": [
+       "FT_PCT"
+      ],
+      "weak": [],
+      "source": "pinned"
+     },
+     "at_risk_strong": [
+      "BLK"
+     ]
+    },
+    "streamers": [
+     {
+      "add": {
+       "key": "rim runner|SAC",
+       "name": "Rim Runner",
+       "nba_team": "SAC",
+       "positions": [
+        "PF",
+        "C"
+       ],
+       "status": null,
+       "yahoo_id": "y-Rim Runner"
+      },
+      "drop": {
+       "key": "spare guard|NYK",
+       "name": "Spare Guard",
+       "nba_team": "NYK",
+       "positions": [
+        "SG"
+       ],
+       "status": null,
+       "yahoo_id": null
+      },
+      "start_days": [
+       "2026-11-27",
+       "2026-11-29"
+      ],
+      "usable_days": [
+       "2026-11-27",
+       "2026-11-29"
+      ],
+      "slot_by_day": {
+       "2026-11-27": "C",
+       "2026-11-29": "Util"
+      },
+      "raw_games": 2,
+      "light_days": [],
+      "delta_expected_cats": 0.17,
+      "per_cat_delta": {
+       "FG_PCT": 0.03,
+       "FT_PCT": -0.01,
+       "TPM": -0.02,
+       "PTS": 0.02,
+       "REB": 0.01,
+       "AST": -0.01,
+       "STL": 0.0,
+       "BLK": 0.17,
+       "TO": -0.02
+      },
+      "adds_left_after": 1,
+      "objective": "categories",
+      "delta_objective": 0.17,
+      "drop_ros_value": -0.62,
+      "add_ros_value": 0.21,
+      "ros_cost_flag": false,
+      "follow_up": null,
+      "park": false
+     },
+     {
+      "add": {
+       "key": "corner three|ORL",
+       "name": "Corner Three",
+       "nba_team": "ORL",
+       "positions": [
+        "SG",
+        "SF"
+       ],
+       "status": null,
+       "yahoo_id": "y-Corner Three"
+      },
+      "drop": {
+       "key": "bench wing|MIA",
+       "name": "Bench Wing",
+       "nba_team": "MIA",
+       "positions": [
+        "SF"
+       ],
+       "status": null,
+       "yahoo_id": null
+      },
+      "start_days": [
+       "2026-11-27",
+       "2026-11-28",
+       "2026-11-29"
+      ],
+      "usable_days": [
+       "2026-11-27",
+       "2026-11-28",
+       "2026-11-29"
+      ],
+      "slot_by_day": {
+       "2026-11-27": "G",
+       "2026-11-28": "SF",
+       "2026-11-29": "Util"
+      },
+      "raw_games": 3,
+      "light_days": [
+       "2026-11-28"
+      ],
+      "delta_expected_cats": 0.11,
+      "per_cat_delta": {
+       "FG_PCT": -0.02,
+       "FT_PCT": 0.01,
+       "TPM": 0.09,
+       "PTS": 0.03,
+       "REB": 0.0,
+       "AST": 0.01,
+       "STL": 0.02,
+       "BLK": -0.01,
+       "TO": -0.01
+      },
+      "adds_left_after": 1,
+      "objective": "categories",
+      "delta_objective": 0.11,
+      "drop_ros_value": -0.55,
+      "add_ros_value": -0.12,
+      "ros_cost_flag": false,
+      "follow_up": null,
+      "park": false
+     },
+     {
+      "add": {
+       "key": "hustle forward|UTA",
+       "name": "Hustle Forward",
+       "nba_team": "UTA",
+       "positions": [
+        "PF"
+       ],
+       "status": null,
+       "yahoo_id": "y-Hustle Forward"
+      },
+      "drop": {
+       "key": "spare guard|NYK",
+       "name": "Spare Guard",
+       "nba_team": "NYK",
+       "positions": [
+        "SG"
+       ],
+       "status": null,
+       "yahoo_id": null
+      },
+      "start_days": [
+       "2026-11-28"
+      ],
+      "usable_days": [
+       "2026-11-28"
+      ],
+      "slot_by_day": {
+       "2026-11-28": "F"
+      },
+      "raw_games": 1,
+      "light_days": [
+       "2026-11-28"
+      ],
+      "delta_expected_cats": 0.03,
+      "per_cat_delta": {
+       "FG_PCT": 0.0,
+       "FT_PCT": 0.0,
+       "TPM": 0.0,
+       "PTS": 0.0,
+       "REB": 0.0,
+       "AST": 0.0,
+       "STL": 0.02,
+       "BLK": 0.01,
+       "TO": 0.0
+      },
+      "adds_left_after": 1,
+      "objective": "categories",
+      "delta_objective": 0.03,
+      "drop_ros_value": -0.62,
+      "add_ros_value": -0.3,
+      "ros_cost_flag": false,
+      "follow_up": null,
+      "park": false
+     }
+    ],
+    "streamer_reason": null,
+    "upgrades": [
+     {
+      "add": {
+       "key": "steady big|ATL",
+       "name": "Steady Big",
+       "nba_team": "ATL",
+       "positions": [
+        "C"
+       ],
+       "status": null,
+       "yahoo_id": "y-Steady Big"
+      },
+      "drop": {
+       "key": "bench wing|MIA",
+       "name": "Bench Wing",
+       "nba_team": "MIA",
+       "positions": [
+        "SF"
+       ],
+       "status": null,
+       "yahoo_id": null
+      },
+      "ros_value_gain": 0.84,
+      "per_cat_ros_delta": {
+       "FG_PCT": 0.6,
+       "FT_PCT": -0.4,
+       "TPM": -0.5,
+       "PTS": 0.2,
+       "REB": 1.1,
+       "AST": 0.1,
+       "STL": 0.0,
+       "BLK": 1.4,
+       "TO": -0.2
+      },
+      "usable_days_this_week": [
+       "2026-11-27",
+       "2026-11-29"
+      ],
+      "ros_games": 58.0
+     }
+    ],
+    "claims": {},
+    "facts": [
+     "Light days left: 2026-11-28 (4 games)",
+     "No NBA games: 2026-11-26",
+     "Close categories: PTS (58%), BLK (46%)",
+     "Kept off the drop list, playing more minutes in their last games than over the season (ESPN, last games): Paint Patrol 31 mpg vs 22 this season, plays Fri, Sun",
+     "Usable games left: me 17, opponent 18 (-1)"
+    ],
+    "potential": {
+     "base_win_prob": 0.374,
+     "base_expected_cats": 4.18,
+     "matchup_win_prob": 0.468,
+     "expected_cats_won": 4.45,
+     "adds_left": 2,
+     "adds_used": 2,
+     "moves": [
+      {
+       "on": "2026-11-27",
+       "add": {
+        "key": "rim runner|SAC",
+        "name": "Rim Runner",
+        "nba_team": "SAC",
+        "positions": [
+         "PF",
+         "C"
+        ],
+        "status": null,
+        "yahoo_id": "y-Rim Runner"
+       },
+       "drop": {
+        "key": "spare guard|NYK",
+        "name": "Spare Guard",
+        "nba_team": "NYK",
+        "positions": [
+         "SG"
+        ],
+        "status": null,
+        "yahoo_id": null
+       },
+       "usable_days": [
+        "2026-11-27",
+        "2026-11-29"
+       ],
+       "slot_by_day": {
+        "2026-11-27": "C",
+        "2026-11-29": "Util"
+       },
+       "drop_days_given_up": [
+        "2026-11-28"
+       ],
+       "gain": 0.17,
+       "adds_left_after": 1,
+       "ros_cost_flag": false,
+       "claim": false,
+       "park": false
+      },
+      {
+       "on": "2026-11-28",
+       "add": {
+        "key": "corner three|ORL",
+        "name": "Corner Three",
+        "nba_team": "ORL",
+        "positions": [
+         "SG",
+         "SF"
+        ],
+        "status": null,
+        "yahoo_id": "y-Corner Three"
+       },
+       "drop": {
+        "key": "bench wing|MIA",
+        "name": "Bench Wing",
+        "nba_team": "MIA",
+        "positions": [
+         "SF"
+        ],
+        "status": null,
+        "yahoo_id": null
+       },
+       "usable_days": [
+        "2026-11-28",
+        "2026-11-29"
+       ],
+       "slot_by_day": {
+        "2026-11-28": "SF",
+        "2026-11-29": "Util"
+       },
+       "drop_days_given_up": [
+        "2026-11-29"
+       ],
+       "gain": 0.1,
+       "adds_left_after": 0,
+       "ros_cost_flag": false,
+       "claim": false,
+       "park": false
+      }
+     ],
+     "reason": null,
+     "target_cats": null,
+     "base_target_prob": null,
+     "target_prob": null,
+     "objective": "categories"
+    },
+    "name": "Hoops League A"
+   }
+  }
+ },
+ "ages": [
+  {
+   "source": "yahoo:leagues",
+   "fetched_at": "2026-11-26T15:38:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:settings:61001",
+   "fetched_at": "2026-11-26T15:38:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:week:61001",
+   "fetched_at": "2026-11-26T15:38:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:matchup:61001",
+   "fetched_at": "2026-11-26T15:39:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:roster:61001:9",
+   "fetched_at": "2026-11-26T15:39:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:roster:61001:4",
+   "fetched_at": "2026-11-26T15:39:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:taken:61001",
+   "fetched_at": "2026-11-26T15:39:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:free_agents:61001",
+   "fetched_at": "2026-11-26T15:40:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:waivers:61001",
+   "fetched_at": "2026-11-26T15:40:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "espn:schedule",
+   "fetched_at": "2026-11-26T12:10:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "yahoo:history:61001",
+   "fetched_at": "2026-11-26T15:40:00+00:00",
+   "stale": false
+  },
+  {
+   "source": "espn:minutes",
+   "fetched_at": "2026-11-26T15:41:00+00:00",
+   "stale": false
+  }
+ ],
+ "notices": [
+  "Hoops League A: could not read Yahoo's projections for 1 player(s), left out: Two Way Rookie",
+  "Hoops League A: no Yahoo projection for Two Way Rookie"
+ ]
+}

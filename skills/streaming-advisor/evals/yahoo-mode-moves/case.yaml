@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: yahoo-mode-moves
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  In Yahoo mode (no bbm source in ages, ESPN for the schedule and minutes), gives the moves answer from the recorded brief without naming or inventing any analyst tag or asking for a Basketball Monster login, and ends with a data line that names Yahoo and ESPN only.
