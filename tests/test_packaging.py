@@ -11,6 +11,7 @@ import pytest
 from selectolax.lexbor import LexborHTMLParser
 
 from h2h_advisor import server
+from h2h_advisor.sources import espn
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ("streaming-advisor", "setup", "trade-advisor")
@@ -76,9 +77,9 @@ def test_readme_badge_and_uv_lock_carry_the_version():
     assert [p["version"] for p in lock["package"] if p["name"] == "h2h-advisor"] == [version]
 
 
-def test_plugin_contacts_only_yahoo_and_basketball_monster():
+def test_plugin_declares_every_host_it_contacts():
     hosts = load_json(".claude-plugin/plugin.json")["network"]["hosts"]
-    assert hosts == ["basketball.fantasysports.yahoo.com", "basketballmonster.com"]
+    assert hosts == ["basketball.fantasysports.yahoo.com", "basketballmonster.com", espn.HOST]
 
 
 def test_manifests_do_not_say_basketball_monster_is_required():

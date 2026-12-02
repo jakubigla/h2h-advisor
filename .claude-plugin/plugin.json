@@ -17,7 +17,8 @@
   "network": {
     "hosts": [
       "basketball.fantasysports.yahoo.com",
-      "basketballmonster.com"
+      "basketballmonster.com",
+      "site.web.api.espn.com"
     ]
   }
 }
