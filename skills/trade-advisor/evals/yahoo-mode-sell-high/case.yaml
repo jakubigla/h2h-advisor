@@ -3,4 +3,4 @@ name: yahoo-mode-sell-high
 context:
   scaffold_script: place-files.sh
 expected_outcome: |
-  In Yahoo mode (no bbm source in ages, empty tags), answers a sell-high question without naming or inventing any analyst tag, with no Tags column and no Basketball Monster login, orders the ideas by gain and fit, and ends with a data line that names Yahoo only.
+  In Yahoo mode (no bbm source in ages, empty tags), answers a sell-high question without naming or inventing any analyst tag, with no Tags column and no Basketball Monster login, says Yahoo's projections carry no sell-high signal, still gives the band's ideas, and ends with a data line that names Yahoo only.
