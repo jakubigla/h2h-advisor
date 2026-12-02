@@ -47,7 +47,7 @@
           "Close categories: FG_PCT (43%)",
           "Kept off the drop list, playing more than Basketball Monster projects (ESPN, last games): Swing Forward 31 mpg vs 18 projected, plays Wed, Sat; Wing Shooter 31 mpg vs 27 projected, plays Wed, Mon",
           "Your notes (the engine follows them): #16 week build: punt TO; strong AST, PTS (until 2026-12-07); #11 keep Rookie Point (until 2026-12-07, lock AST this matchup); #8 keep Bench Guard (until 2026-12-14, not droppable)",
-          "Only Two-Way Wing can be dropped, worth more than a free agent at his position: everyone else is protected, out or worth more still (keep notes, never-drop, minutes, injuries). A drop_first note on a player the user calls droppable opens the streams",
+          "Only Two-Way Wing can be dropped, worth more than a free agent at his position. Held back: Franchise Big (never-drop); Rookie Point (keep note); Swing Forward (minutes); Wing Shooter (minutes); Bench Guard (keep note); Core Forward (worth more). A drop_first note on a player the user calls droppable opens the streams",
           "Usable games left: me 48, opponent 44 (+4)"
         ]
       }

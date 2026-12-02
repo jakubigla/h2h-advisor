@@ -35,9 +35,9 @@
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
   usable games me vs opponent, light days, no-game days, close categories, kept-off-drop-list players,
   "Your notes" - the user's active notes and week build with `#id`, until when and why, and "Only <names>
-  can be dropped..." when protections, injuries or a roster that beats the free agents left no
-  throwaway: the pool fell back to players worth more than a free agent, so a stream rarely pays until
-  the user frees one).
+  can be dropped..." when the pool fell back to players worth more than a free agent, so a stream
+  rarely pays until the user frees one; its "Held back:" list names every other active player with
+  his reason: keep note, never-drop, minutes, out, IL return, IL park or worth more).
 
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
