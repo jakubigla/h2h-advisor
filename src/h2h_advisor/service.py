@@ -1656,11 +1656,13 @@ class Advisor:
 
     def _held_back(self, lid: str, week: _Week, drops: list[RosterEntry]) -> list[tuple[str, str]]:
         """Each active roster player outside `drops`, with why no stream may drop him: the
-        first that holds of keep note, never-drop (config), minutes, out, IL return, park,
-        else worth more (above the pool's fallback)."""
+        first that holds of an IL move (the returning player, or the one making room for
+        him), keep note, never-drop (config), minutes, out, park, else worth more (above the
+        pool's fallback). IL-slot players are no drop's price and are left out."""
         notes = {n.name_key for n in self._notes(lid) if n.kind == "keep"}
         config = self._config.never_drop_for(lid)
-        returning = {m.released.key for m in week.il_moves}
+        returning = {m.activated.key for m in week.il_moves}
+        room = {m.released.key: m.activated.name for m in week.il_moves}
         parked = {e.player.key for e in week.parks}
         skip = {e.player.key for e in drops}
         held = []
@@ -1669,11 +1671,12 @@ class Advisor:
                 continue
             name = normalize_name(e.player.name)
             why = (
-                "keep note" if name in notes
+                "back from IL" if e.player.key in returning
+                else f"makes room for {room[e.player.key]} from IL" if e.player.key in room
+                else "keep note" if name in notes
                 else "never-drop" if name in config
                 else "minutes" if e.player.key in week.rotation
                 else "out" if e.player.status in OUT_STATUSES
-                else "IL return" if e.player.key in returning
                 else "IL park" if e.player.key in parked
                 else "worth more"
             )  # fmt: skip

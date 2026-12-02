@@ -911,7 +911,22 @@ def test_an_exhausted_pool_names_out_and_il_return_players(make):
         day_games={(BIG.name, date(2026, 11, 25)): 0.0, (BIG.name, date(2026, 11, 26)): 0.0},
     )
     (fact,) = _exhausted_facts(make(world, config=Config(never_drop=[MID.name], projections="bbm")))
-    assert f"{WING.name} (IL return)" in fact and f"{SPARE.name} (out)" in fact
+    assert f"{BIG.name} (back from IL)" in fact
+    assert f"{WING.name} (makes room for {BIG.name} from IL)" in fact
+    assert f"{SPARE.name} (out)" in fact
+
+
+def test_an_exhausted_pool_leaves_out_a_player_who_stays_in_il(make):
+    # Big Center (O) has no game left: he stays in his IL slot, no stream's price
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O"},
+        day_games={(BIG.name, d): 0.0 for d in _OUT_ALL_WEEK},
+    )
+    rig = make(world, config=Config(never_drop=[MID.name, WING.name, SPARE.name], projections="bbm"))
+    (fact,) = _exhausted_facts(rig)
+    assert fact.startswith(f"Only {STAR.name} can be dropped,")
+    assert BIG.name not in fact
 
 
 def _exhausted_facts(rig) -> list[str]:

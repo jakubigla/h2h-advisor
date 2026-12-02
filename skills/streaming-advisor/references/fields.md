@@ -37,7 +37,8 @@
   "Your notes" - the user's active notes and week build with `#id`, until when and why, and "Only <names>
   can be dropped..." when the pool fell back to players worth more than a free agent, so a stream
   rarely pays until the user frees one; its "Held back:" list names every other active player with
-  his reason: keep note, never-drop, minutes, out, IL return, IL park or worth more).
+  his reason: back from IL (the plan counts him), makes room for <player> from IL (dropped for that
+  return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out).
 
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
