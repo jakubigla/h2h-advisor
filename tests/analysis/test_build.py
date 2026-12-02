@@ -234,9 +234,10 @@ def test_lineup_weights_follow_how_far_a_category_can_still_move():
 
 
 def test_lineup_weights_drop_a_conceded_punt_but_not_a_punt_projected_won():
-    build = Build(punt=frozenset({C.TO, C.PTS}), source="inferred")
-    w = lineup_weights(build, [_at(C.TO, 0.4), _at(C.PTS, 0.77)], "categories")
+    build = Build(punt=frozenset({C.TO, C.PTS, C.BLK}), source="inferred")
+    w = lineup_weights(build, [_at(C.TO, 0.4), _at(C.BLK, 0.5), _at(C.PTS, 0.77)], "categories")
     assert w[C.TO] == 0.0
+    assert w[C.BLK] == 0.0  # exactly 50% (a locked tie, a zero margin) is conceded too
     assert w[C.PTS] == pytest.approx(0.761, abs=1e-3)
 
 
