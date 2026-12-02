@@ -408,6 +408,16 @@ def test_tool_descriptions_document_parameters():
     assert "default the first league" in tools["get_projections"].description
 
 
+def test_tool_descriptions_lead_with_yahoo_and_name_the_bbm_mode():
+    tools = {t.name: t.description for t in run(server.mcp.list_tools())}
+    for name in ("get_projections", "get_schedule", "find_trades"):
+        assert 'projections = "bbm"' in tools[name], name
+    assert "(scope='ros'; date is ignored): Yahoo's rest-of-season lines" in tools["get_projections"]
+    assert "read from ESPN's public scoreboard, or with" in tools["get_schedule"]
+    assert "same rest-of-season band" in tools["find_trades"]
+    assert "(Yahoo mode has none)" in tools["find_trades"]
+
+
 def test_instructions_explain_the_notices():
     text = server.INSTRUCTIONS
     for phrase in (
