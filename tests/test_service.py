@@ -887,8 +887,8 @@ def test_brief_names_a_drop_pool_the_protections_exhausted(make):
     assert exhausted == [
         (
             f"Only {BIG.name} can be dropped, worth more than a free agent at his position: everyone else is "
-            "protected or out (keep notes, never-drop, minutes, injuries). A drop_first note on a player the "
-            "user calls droppable opens the streams"
+            "protected, out or worth more still (keep notes, never-drop, minutes, injuries). A drop_first note "
+            "on a player the user calls droppable opens the streams"
         )
     ]
 
@@ -916,6 +916,27 @@ def test_an_il_park_is_no_exhausted_pool(make):
     rig = make(world, config=Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm"))
     with rig.advisor._calling() as call:
         assert [e.player.name for e in rig.advisor._week(call, A, "rest_of_week", False).parks] == [BIG.name]
+    assert _exhausted_facts(rig) == []
+
+
+def _parked_big_with_stream_slots(make):
+    # stream_slots=2: the pool is Big Center (Q, a park here) and Star Guard, both above their lines
+    world = World(yahoo_status={BIG.name: "Q"})
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("Q", "O", "INJ"))
+    config = Config(
+        never_drop=[WING.name, SPARE.name, MID.name], leagues={A: LeagueConfig(stream_slots=2)}, projections="bbm"
+    )
+    return make(world, config=config)
+
+
+def test_an_exhausted_pool_names_only_its_drops_not_its_parks(make):
+    (fact,) = _exhausted_facts(_parked_big_with_stream_slots(make))
+    assert fact.startswith(f"Only {STAR.name} can be dropped,")
+
+
+def test_a_parked_drop_first_pick_is_no_exhausted_pool(make):
+    rig = _parked_big_with_stream_slots(make)
+    rig.advisor.add_note("drop_first", BIG.name, A)
     assert _exhausted_facts(rig) == []
 
 

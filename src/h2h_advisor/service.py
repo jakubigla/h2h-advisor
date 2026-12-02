@@ -1799,16 +1799,18 @@ class Advisor:
             upgrades = self._upgrades(lid, week, fas, self._build_for(call, lid, week, season_only=True), 5)
             pool = self._pool(lid, week, fas)
             drop_first = self._drop_first(lid, week.ctx.my_roster)
+            # the user's own drop_first pick (a park too) is their decision, not an exhausted pool;
             # a park (IL-eligible today, an IL slot open) is no drop: an add takes his place for free
-            parked = {e.player.key for e in week.parks} if week.il_open else set()
+            parked = {e.player.key for e in week.parks}
             drops = [e for e in pool if e.player.key not in parked]
-            if not any(e.player.key in drop_first for e in drops) and pool_exhausted(
+            if not any(e.player.key in drop_first for e in pool) and pool_exhausted(
                 drops, week.ctx.ros_values, fas, self._config.drop_margin
             ):
                 brief["facts"].append(
                     f"Only {', '.join(e.player.name for e in drops)} can be dropped, worth more than a free "
-                    "agent at his position: everyone else is protected or out (keep notes, never-drop, "
-                    "minutes, injuries). A drop_first note on a player the user calls droppable opens the streams"
+                    "agent at his position: everyone else is protected, out or worth more still (keep notes, "
+                    "never-drop, minutes, injuries). A drop_first note on a player the user calls droppable "
+                    "opens the streams"
                 )
             brief["potential"] = plan_adds_ctx(
                 week.ctx,
