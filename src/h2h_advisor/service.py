@@ -7,9 +7,9 @@ each Yahoo URL at most once (pages are memoised for the call). Failures degrade 
 cached data plus a notice; nothing is retried within a call.
 
 ``config.projections`` picks where the rest-of-season projections and the schedule
-come from, for every call: Basketball Monster (its ROS and day pages), or Yahoo's
-players pages (taken, available and waivers, in the Remaining Games view) with the
-schedule from ESPN's scoreboard. In Yahoo mode no BBM page is ever loaded: the
+come from, for every call: Yahoo's players pages (taken, available and waivers, in
+the Remaining Games view) with the schedule from ESPN's scoreboard, the default, or
+Basketball Monster (its ROS and day pages). In Yahoo mode no BBM page is ever loaded: the
 Yahoo players are turned into the rows the analysis reads (``_yahoo_ros``).
 """
 

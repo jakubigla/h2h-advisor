@@ -35,7 +35,7 @@ from h2h_advisor.browser.session import (
     disable_session_restore,
 )
 from h2h_advisor.cache import Cache
-from h2h_advisor.config import load_config
+from h2h_advisor.config import Config, load_config
 
 YAHOO_LOGIN_URL = "https://basketball.fantasysports.yahoo.com/"
 BBM_LOGIN_URL = "https://basketballmonster.com/login.aspx"
@@ -58,7 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve", help="run the MCP server")
     # Always headed: a human has to type credentials.
-    sub.add_parser("login", help="log in to Yahoo and Basketball Monster")
+    sub.add_parser("login", help='log in to Yahoo (and Basketball Monster with projections = "bbm")')
     discover = sub.add_parser("discover", help="save a page's HTML for parser work")
     discover.add_argument("url")
     discover.add_argument("--headless", action="store_true")
@@ -169,6 +169,7 @@ def _supervise(
     proc: subprocess.Popen[bytes],
     stdin_is_tty: bool,
     read_line: Callable[[str], object],
+    sites: str,
 ) -> int:
     try:
         proc.wait(timeout=CHROME_STARTUP_GRACE_S)
@@ -181,16 +182,13 @@ def _supervise(
         )
         return 1
     if stdin_is_tty:
-        print(
-            "Log into Yahoo Fantasy and Basketball Monster in the Chrome window, "
-            "then press Enter here (or quit that Chrome window with Cmd+Q)."
-        )
+        print(f"Log into {sites} in the Chrome window, then press Enter here (or quit that Chrome window with Cmd+Q).")
         if _wait_for_enter_or_exit(proc, read_line):
             _quit_chrome(proc)
             return 0
     else:
         print(
-            "Log into Yahoo Fantasy and Basketball Monster in the Chrome window, "
+            f"Log into {sites} in the Chrome window, "
             "then quit that Chrome window with Cmd+Q (closing the window alone "
             "keeps Chrome running on macOS)."
         )
@@ -201,8 +199,22 @@ def _supervise(
     return 0
 
 
+def login_sites(config: Config) -> dict[str, str]:
+    """The login pages to open, with the site names shown to the user: Yahoo, plus
+    Basketball Monster only when the config takes its projections from there."""
+    sites = {YAHOO_LOGIN_URL: "Yahoo Fantasy"}
+    if config.projections == "bbm":
+        sites[BBM_LOGIN_URL] = "Basketball Monster"
+    return sites
+
+
 def login(stdin_is_tty: bool | None = None, read_line: Callable[[str], object] = input) -> int:
     """Open a plain Chrome on the profile and wait until the human is done."""
+    try:
+        sites = login_sites(load_config())
+    except ValueError as exc:  # a broken config.toml: fix it first
+        print(exc, file=sys.stderr)
+        return 1
     binary = chrome_binary()
     if not (binary.is_file() and os.access(binary, os.X_OK)):
         print(
@@ -224,8 +236,7 @@ def login(stdin_is_tty: bool | None = None, read_line: Callable[[str], object] =
             "--no-first-run",
             "--no-default-browser-check",
             "--new-window",
-            YAHOO_LOGIN_URL,
-            BBM_LOGIN_URL,
+            *sites,
         ]
         previous = {sig: signal.signal(sig, _on_quit_signal) for sig in QUIT_SIGNALS}
         try:
@@ -249,7 +260,7 @@ def login(stdin_is_tty: bool | None = None, read_line: Callable[[str], object] =
                     "Opened a separate Chrome on the h2h-advisor profile; it runs as "
                     "an independent instance even if your normal Chrome is open."
                 )
-                status = _supervise(proc, stdin_is_tty, read_line)
+                status = _supervise(proc, stdin_is_tty, read_line, " and ".join(sites.values()))
             except _LoginInterrupted as exc:
                 _quit_chrome(proc)
                 print(f"login interrupted ({exc}); Chrome closed.", file=sys.stderr)

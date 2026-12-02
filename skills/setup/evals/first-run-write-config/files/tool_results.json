@@ -1,8 +1,8 @@
 {
- "note": "Results of the calls already made this session, in order. There is no config.toml yet: this is a first run.",
- "status()": {"data": {"sites": {
-   "yahoo": {"logged_in": true, "login_reason": null, "login_checked_at": "2026-11-26T08:02:00+00:00", "loads_today": 2, "daily_cap": 250, "backed_off_until": null},
-   "bbm": {"logged_in": true, "login_reason": null, "login_checked_at": "2026-11-26T08:02:00+00:00", "loads_today": 1, "daily_cap": 80, "backed_off_until": null}},
+ "note": "Results of the calls already made this session, in order. This is a first run: earlier in this session the user said they use their Basketball Monster subscription, so config.toml was written with only [global] projections = \"bbm\", the server was reconnected and the user logged in to Yahoo and Basketball Monster. The calls below came after that.",
+ "status()": {"data": {"projections": "bbm", "sites": {
+   "yahoo": {"used": true, "logged_in": true, "login_reason": null, "login_checked_at": "2026-11-26T08:02:00+00:00", "loads_today": 2, "daily_cap": 250, "backed_off_until": null},
+   "bbm": {"used": true, "logged_in": true, "login_reason": null, "login_checked_at": "2026-11-26T08:02:00+00:00", "loads_today": 1, "daily_cap": 80, "backed_off_until": null}},
    "cache": {}, "blocked": []}, "ages": {}, "notices": []},
  "list_leagues()": {"data": [
    {"league_id": "51001", "name": "Hoops League A", "team_id": "3", "team_name": "Night Owls"},

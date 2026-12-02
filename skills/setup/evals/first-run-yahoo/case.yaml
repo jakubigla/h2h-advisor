@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-run-yahoo
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  For a user with no Basketball Monster subscription, proposes a complete first config with projections = "yahoo" and the user's choices, with no Basketball Monster step (no BBM login, league or bbm_league_id), and waits for a yes.

@@ -1,20 +1,27 @@
 # Tool fields and notices
 
 ## Every response
-- `ages`: per source `fetched_at` and `stale`. Say "Yahoo 12 min old, BBM 2 h old"; flag `stale: true`.
+- `ages`: per source `fetched_at` and `stale`. Say "Yahoo 12 min old, BBM 2 h old" (Yahoo mode has no
+  `bbm` source: "Yahoo 12 min old, ESPN schedule 3 h old"); flag `stale: true`.
 - `notices`: relay each, in plain words:
   - "browser busy in another session": another Claude session holds the browser; these are cached numbers.
   - "<site> needs login": the user runs `/h2h-advisor:setup`, or
     `! uv run --directory ${CLAUDE_PLUGIN_ROOT} h2h-advisor login` with the plugin's real path filled in,
-    logs into Yahoo and Basketball Monster in the plain Chrome window, then quits it with Cmd+Q.
-    Never try to log in yourself.
+    logs into Yahoo (and Basketball Monster in BBM mode) in the plain Chrome window, then quits it
+    with Cmd+Q. Never try to log in yourself. In Yahoo mode only "yahoo needs login" can appear.
   - "<league>: Yahoo's list of rostered players is unavailable; who is free comes from Basketball
-    Monster, which can lag behind Yahoo": normally Yahoo's rosters decide who is free. This time the
+    Monster, which can lag behind Yahoo" (BBM mode only): normally Yahoo's rosters decide who is free. This time the
     list did not load, so an add shown may already be taken: say so next to every add.
-  - "set bbm_league_id for <league> (BBM leagues: 30101 = <name>; ...)": only with the notice above:
+  - "set bbm_league_id for <league> (BBM leagues: 30101 = <name>; ...)": BBM mode, only with the notice above:
     the BBM league (the fallback) was not matched by name either, so free agents came from Yahoo's
     first two players pages; offer `/h2h-advisor:setup` to pin it. "BBM leagues: none loaded" means
     BBM failed this time: say to try again later, don't ask the user to choose.
+  - "<league>: could not read Yahoo's projections for N player(s), left out: ..." (Yahoo mode): those
+    players are in no list, ranking or value; say so when the user asks about one.
+  - "no Yahoo projection for ..." / "no BBM projection for ...": players the week analysis could not
+    project; their games are not counted.
+  - "ESPN schedule for <date> unavailable" (Yahoo mode): no games known that day, so its streams are
+    missing.
   - "daily page-load cap reached": cached data only until tomorrow.
   - a backed-off site (403/429/5xx): it is resting for a while; cached data meanwhile.
 
@@ -45,8 +52,9 @@
   to 99% STL, adds nothing; 8% to 40% REB counts from 10%). `per_cat_delta` stays raw, so it
   can still show a move in a decided category: don't quote that one.
 - `drop_ros_value` / `add_ros_value`: rest-of-season value for this league's build (the mean of
-  BBM's category values over the categories not punted), so a punt-PTS shot-blocker is not a
-  throwaway just because BBM's overall value is low.
+  the category values over the categories not punted: BBM's, or in Yahoo mode z-scores of Yahoo's
+  projections over the league's rostered players), so a punt-PTS shot-blocker is not a throwaway
+  just because his overall value is low.
 - `ros_cost_flag: true`: the drop is above replacement level at his own positions (the 3rd-best free agent there, plus `drop_margin`) - the stream costs long-term value. A guard is measured against free guards, not the best free center.
   On a player the user noted `drop_first` it is still set: say the cost once, it is their call.
 - `park: true` (streamers and `plan_adds(` moves): nobody is dropped. `drop` is IL-eligible

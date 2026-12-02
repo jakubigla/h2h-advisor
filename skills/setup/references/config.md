@@ -5,21 +5,22 @@ when `H2H_ADVISOR_HOME` is set. No file means every default applies.
 
 ## Schema
 
-An unknown key in a league table, or in `[limits]`, fails loading, and then every tool errors.
+An unknown table, or an unknown key in `[global]`, a league table or `[limits]`, fails loading, and then every tool errors.
 
 ```toml
 [global]
+projections = "yahoo"                # "yahoo" (the default) or "bbm" (a Basketball Monster subscription)
 never_drop = ["Victor Wembanyama"]   # a list, never a string; merged into every league
 # drop_margin = 0.25                 # ROS value margin above replacement at the player's position (3rd-best free agent there) for the drop pool
 # light_day_max_games = 4            # days with this many NBA games or fewer are "light"
 # rotation_mpg = 20.0                # recent minutes a night below which nobody is kept off the drop list
-# rotation_gain_mpg = 3.0            # kept off it when recent minutes beat BBM's projection by this
+# rotation_gain_mpg = 3.0            # kept off it when recent minutes beat BBM's projection (Yahoo mode: the season average) by this
 
 [league."<yahoo league id>"]         # the id from list_leagues, quoted
 never_drop = []                      # added to the global list for this league
 # stream_slots = 5                   # drop pool = bottom 5 by ROS value
 # max_adds = 7                       # only used if the settings page gives no max adds
-# bbm_league_id = "1234"             # BBM league option value when the name match fails
+# bbm_league_id = "1234"             # BBM mode only: BBM league option value when the name match fails
 # build = { strong = ["FT_PCT", "TPM"], punt = ["FG_PCT", "TO"], weak = ["REB"] }
 
 # [limits]                           # daily page-load caps and the delay between loads
@@ -29,12 +30,14 @@ never_drop = []                      # added to the global list for this league
 # delay_max_s = 9.0
 
 # [ttl_s]                            # cache lifetimes in seconds: settings, matchup, roster,
-# matchup = 1200                     # free_agents, bbm_day, bbm_week, bbm_ros, espn_minutes
+# matchup = 1200                     # free_agents, bbm_day, bbm_week, bbm_ros, espn_minutes, espn_schedule
 
 # [aliases]                          # player name as one site spells it = canonical name
 # "Nic Claxton" = "Nicolas Claxton"
 ```
 
+- `projections` is one source for every league. Any other value fails loading. In Yahoo mode
+  `bbm_league_id` and `[limits] bbm_daily_pages` are ignored.
 - Category names: `FG_PCT`, `FT_PCT`, `TPM`, `PTS`, `REB`, `AST`, `STL`, `BLK`, `TO`.
 - `build` keys: only `strong`, `punt`, `weak`; a category belongs to at most one of them.
 - `never_drop` is season-long. Guidance that expires is a note (`add_note`), stored in

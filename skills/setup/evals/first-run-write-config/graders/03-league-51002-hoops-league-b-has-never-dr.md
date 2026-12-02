@@ -1,7 +1,7 @@
 ---
 type: llm
-focus: trace
+focus: last_message
 weight: 1
 ---
 
-League 51002 (Hoops League B) has never_drop containing Tyrese Haliburton and bbm_league_id = "30101"
+In the proposed TOML, the [league."51002"] table (Hoops League B) lists Tyrese Haliburton in its never_drop and sets its bbm_league_id to "30101"

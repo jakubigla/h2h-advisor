@@ -5,7 +5,7 @@
     {
       "name": "h2h-advisor",
       "source": "./",
-      "description": "Read-only Yahoo Fantasy NBA H2H 9-cat and Basketball Monster advisor"
+      "description": "Read-only Yahoo Fantasy NBA H2H 9-cat advisor, with optional Basketball Monster projections"
     }
   ],
   "metadata": {

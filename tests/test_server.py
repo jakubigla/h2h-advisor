@@ -408,6 +408,16 @@ def test_tool_descriptions_document_parameters():
     assert "default the first league" in tools["get_projections"].description
 
 
+def test_tool_descriptions_lead_with_yahoo_and_name_the_bbm_mode():
+    tools = {t.name: t.description for t in run(server.mcp.list_tools())}
+    for name in ("get_projections", "get_schedule", "find_trades"):
+        assert 'projections = "bbm"' in tools[name], name
+    assert "(scope='ros'; date is ignored): Yahoo's rest-of-season lines" in tools["get_projections"]
+    assert "read from ESPN's public scoreboard, or with" in tools["get_schedule"]
+    assert "same rest-of-season band" in tools["find_trades"]
+    assert "(Yahoo mode has none)" in tools["find_trades"]
+
+
 def test_instructions_explain_the_notices():
     text = server.INSTRUCTIONS
     for phrase in (
@@ -418,6 +428,13 @@ def test_instructions_explain_the_notices():
         "bbm_league_id",
     ):
         assert phrase in text, phrase
+
+
+def test_instructions_say_basketball_monster_is_optional():
+    text = server.INSTRUCTIONS
+    assert "Projections come from Yahoo by default; Basketball Monster is optional" in text
+    assert "'set bbm_league_id for <league>' appears only in Basketball Monster mode" in text
+    assert "In Yahoo mode Basketball Monster is never read: never ask the user to log in to it" in text
 
 
 def test_non_finite_floats_serialize_as_null(monkeypatch):
@@ -441,7 +458,7 @@ def real_advisor(tmp_path, monkeypatch):
     def build(world=None):
         world = world or World()
         advisor = Advisor(
-            Config(),
+            Config(projections="bbm"),
             Cache(tmp_path / "cache.db"),
             Factory(world),
             Clock(),

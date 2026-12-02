@@ -3,12 +3,19 @@ name: streaming-advisor
 description: Use when the user asks about their Yahoo fantasy basketball (NBA) leagues - "how am I doing", "what should I do", who to add, drop, stream, start or pick up, waiver claims, matchup or category outlook, punting, adds left, planning the week's adds, or a daily brief across all leagues.
 ---
 
-# Streaming advisor (Yahoo H2H 9-cat + Basketball Monster)
+# Streaming advisor (Yahoo H2H 9-cat)
 
 You advise the user on their Yahoo Fantasy NBA head-to-head leagues with the read-only
 `h2h-advisor` MCP tools. You lay out options with their trade-offs; the user decides and
 makes every move by hand. The tools do the maths; your job is to read the numbers with the
 user's eyes, check them against common sense, and say plainly what they mean.
+
+The projections come from one source, set in config: **Yahoo** (the default, free) or **Basketball
+Monster** (BBM, for subscribers). `ages` tells which: a `bbm` source appears only in BBM mode;
+`status()` names it as `projections`. In Yahoo mode the tools read Yahoo's rest-of-season lines
+and ESPN's schedule, there are no BBM analysts' tags or projected minutes, and values are Yahoo-based
+z-scores (a coarser scale). Never name BBM as the source, promise its tags or minutes, or ask the
+user to log in to it in Yahoo mode.
 
 Lookups, read when you need them:
 - `references/templates.md` - the answer layout for each mode. Read it before writing the answer.
@@ -125,7 +132,8 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   eligible slot scores nothing.
 - **Be conservative: stream only by dropping a throwaway.** The season is long. Never propose
   dropping an injured or useful player (a star on a short absence looks free to cut; he is not),
-  nor anyone the brief lists as "Kept off the drop list, playing more than projected". If asked
+  nor anyone the brief lists as "Kept off the drop list" (playing more minutes lately than BBM
+  projects, or in Yahoo mode than over the season). If asked
   to drop someone valuable, give the rest-of-season cost first. Warn on `ros_cost_flag`.
 - **A move with `park: true` drops nobody: write it as "move X to IL, add Y".** An open IL slot
   takes a player IL-eligible today, which is roster room the user has for free; never call it a

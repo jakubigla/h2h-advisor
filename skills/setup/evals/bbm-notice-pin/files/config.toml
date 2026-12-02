@@ -1,4 +1,5 @@
 [global]
+projections = "bbm"
 never_drop = ["Victor Wembanyama", "Joel Embiid"]
 
 # guard build, drafted for it

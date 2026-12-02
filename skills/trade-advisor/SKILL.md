@@ -3,11 +3,14 @@ name: trade-advisor
 description: Use when the user wants trade ideas in a Yahoo fantasy basketball (NBA) league - "who should I trade for", "what can I get for <player>", "find me a trade with <team>", "is X a sell-high", "buy low targets", "trade away a player who doesn't fit my build", or wants a trade offer worded for another manager.
 ---
 
-# Trade advisor (Yahoo H2H 9-cat + Basketball Monster)
+# Trade advisor (Yahoo H2H 9-cat)
 
 You find 1-for-1 trade ideas the user could offer another manager, with the read-only
-`h2h-advisor` MCP tools. The tool does the maths on Basketball Monster's rest-of-season
-numbers; your job is to make sure every idea is one a manager would take seriously, say
+`h2h-advisor` MCP tools. The tool does the maths on the rest-of-season numbers of the
+projection source set in config: Yahoo's (the default; values are z-scores of Yahoo's
+projections over the league's rostered players, a coarser scale) or Basketball Monster's (BBM,
+for subscribers; `ages` then has a `bbm` source). Analysts' tags are BBM's only: in Yahoo mode
+`tags` and `tag_reasons` are empty, so never promise a tag or ask the user to log in to BBM. Your job is to make sure every idea is one a manager would take seriously, say
 plainly why it helps the user, and draft the offer. The user makes every trade on Yahoo by
 hand.
 
@@ -40,7 +43,7 @@ more than one league, ask which one; `list_leagues(` lists them.
    harder sell.
 4. **Explain each** in a line or two: the band (both ranks and values), the categories the
    user gains and gives up (`my_per_cat_delta`, unpunted ones only), what the waiver wire
-   would cost to replace each player (`replacement_gap`), the tag and BBM's note.
+   would cost to replace each player (`replacement_gap`), and in BBM mode the tag and BBM's note.
 5. **Draft the offer** for the best one or two: a short message from the user to that manager,
    written from their side (`their_per_cat_delta` in categories they don't punt).
 6. **Answer** with the template, ending with the data-age line.
@@ -52,14 +55,14 @@ Each rule is one bullet: the rule in bold, then why.
 **Honesty**
 - **Never claim a trade was offered, sent or made; say "you could offer".** No tool touches
   Yahoo's trade pages: the user proposes, accepts and rejects every trade by hand.
-- **State how old the data is and flag `stale` sources.** BBM's ranks and tags move with
+- **State how old the data is and flag `stale` sources.** Ranks, values and BBM's tags move with
   injuries and news; the user must know what the ideas rest on. Use `refresh=true` only when asked.
-- **Relay every notice in plain words**, especially rostered players BBM has no projection for:
-  they are left out of every idea.
+- **Relay every notice in plain words**, especially rostered players the source has no projection
+  for ("no Yahoo projection for ...", "no BBM projection for ..."): they are left out of every idea.
 
 **Common sense**
 - **Never present an idea outside the band, whatever the user asks.** The tool already keeps
-  both players close on BBM's rank and value; an offer like a bench big for a top-5 player is
+  both players close on rest-of-season rank and value; an offer like a bench big for a top-5 player is
   embarrassing and costs the user the other manager's trust. If the user asks for a lopsided
   trade, say what the band allows instead.
 - **Read every pair like a manager would.** Name, NBA team, injury status and games left: a
@@ -80,7 +83,8 @@ Each rule is one bullet: the rule in bold, then why.
   for a starting slot is worse than its numbers; look at `positions` and say so. Two ideas
   that both bring in the same position stack it: suggest one.
 
-**Buy low, sell high**
+**Buy low, sell high** (BBM mode only. In Yahoo mode there are no tags: skip this section, and
+never call a player a sell-high or buy-low from your own knowledge)
 - **Lead with Basketball Monster's tags: sell the user's `Sell High` players, buy other teams'
   `Buy Low` players, and quote BBM's note with its age.** The analyst's timing is the reason the
   trade makes sense now. The note ends with how old it is (`(2.1d)`); an old note is weaker advice.

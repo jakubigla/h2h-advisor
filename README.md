@@ -15,14 +15,15 @@
 
 <p align="center">
   Ask Claude how your Yahoo Fantasy NBA head-to-head leagues are going and who to stream.<br>
-  h2h-advisor reads your matchups, rosters and free agents, adds Basketball Monster projections,<br>
-  and lays out the options. <b>It never changes anything: every move stays yours.</b>
+  h2h-advisor reads your matchups, rosters, free agents and Yahoo's projections (or Basketball<br>
+  Monster's, if you subscribe), and lays out the options. <b>It never changes anything: every move stays yours.</b>
 </p>
 
 <p align="center">
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#install-in-claude-code">Claude Code</a> ·
   <a href="#install-in-claude-desktop">Claude Desktop</a> ·
+  <a href="#yahoo-or-basketball-monster">Yahoo or Basketball Monster</a> ·
   <a href="#what-you-can-ask">What you can ask</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#what-it-will-never-do">What it will never do</a>
@@ -41,8 +42,9 @@ claude plugin marketplace add ~/Code/h2h-advisor
 claude plugin install h2h-advisor@h2h-advisor
 ```
 
-**3.** In Claude Code, run `/h2h-advisor:setup`. It walks you through logging in to Yahoo and
-Basketball Monster, finds your leagues and writes your config, asking before each step.
+**3.** In Claude Code, run `/h2h-advisor:setup`. It asks whether you use Basketball Monster, walks
+you through logging in to Yahoo (and Basketball Monster if you use it), finds your leagues and
+writes your config, asking before each step.
 
 **4.** Ask: *"how am I doing in all my leagues?"*
 
@@ -56,7 +58,32 @@ Using Claude Desktop instead? See [Install in Claude Desktop](#install-in-claude
 - **[uv](https://docs.astral.sh/uv/).** It installs Python 3.12 and the dependencies the first
   time the server or a command runs.
 - **A Yahoo Fantasy NBA account** with one or more head-to-head category leagues.
-- **A Basketball Monster membership.** The daily projections need one.
+- **A Basketball Monster membership: optional.** Without one, h2h-advisor uses Yahoo's own
+  projections, the default. See [Yahoo or Basketball Monster](#yahoo-or-basketball-monster).
+
+## Yahoo or Basketball Monster
+
+The projections come from one source for all your leagues, set by `projections` in the config
+(setup asks you):
+
+- **Yahoo** (`projections = "yahoo"`, the default, free). Yahoo's rest-of-season projections from
+  the players pages h2h-advisor already reads, and the NBA schedule from ESPN's public scoreboard.
+  Basketball Monster is never opened, logged in to or loaded.
+- **Basketball Monster** (`projections = "bbm"`, needs a membership). Its rest-of-season and daily
+  projections, and the schedule from its daily pages.
+
+What Yahoo mode gives up:
+
+- **No Basketball Monster tags.** Trade ideas are not steered by its analysts' Buy Low and Sell
+  High calls.
+- **No projected minutes.** The check that keeps a player in a new, bigger role off the drop list
+  compares his recent minutes with his season average instead.
+- **A coarser value scale.** Yahoo gives no player value, so h2h-advisor computes one: the mean
+  of each category's z-score over the league's rostered players.
+- **The ESPN schedule.** Game days come from ESPN's public scoreboard; a day it cannot give has no
+  games, with a notice.
+- **Per-game lines from season totals.** Yahoo projects totals for the games left, so a per-game
+  line is the total divided by the projected games, with no day-to-day changes for rest or matchups.
 
 ## Install in Claude Code
 
@@ -86,12 +113,13 @@ Once the repository is published on GitHub, use its `owner/repo` in place of the
 /h2h-advisor:setup
 ```
 
-The setup skill checks uv and Chrome, opens the login window (only after you agree), lists your
-leagues, asks about never-drop players, builds and stream slots, and shows you the whole config
+The setup skill checks uv and Chrome, asks whether you use Basketball Monster, opens the login
+window (only after you agree), lists your leagues, asks about never-drop players, builds and
+stream slots, and shows you the whole config
 file before it writes anything. Run it again any time to change something.
 
 **Check it works:** ask *"how am I doing in all my leagues?"*. You should get a status table for
-each league, with how old the Yahoo and Basketball Monster data is.
+each league, with how old the data from each source is.
 
 ## Install in Claude Desktop
 
@@ -160,7 +188,8 @@ uv run --directory /absolute/path/to/h2h-advisor h2h-advisor login
 ```
 
 This opens an ordinary Google Chrome window on h2h-advisor's own profile, separate from your
-everyday Chrome, with Yahoo Fantasy and Basketball Monster. Log in to both by hand. Then quit
+everyday Chrome, with Yahoo Fantasy, plus Basketball Monster when your config says
+`projections = "bbm"` (so set that first if you use it). Log in by hand. Then quit
 that Chrome with **Cmd+Q**, or press **Enter** in the terminal. Closing the window is not
 enough, because Chrome keeps running on macOS.
 
@@ -185,7 +214,7 @@ Run `login` again whenever Claude says a site **needs login**.
   </tr>
   <tr>
     <td valign="top"><b>⏳ Waivers labelled</b><br><sub>A waiver player is never shown as an immediate add: "on waivers, clears &lt;date&gt;", a claim or bid in FAB leagues, next to the best free agent you can add now.</sub></td>
-    <td valign="top"><b>🕒 Honest about data age</b><br><sub>Every answer says how old the Yahoo and Basketball Monster numbers are and flags stale ones.</sub></td>
+    <td valign="top"><b>🕒 Honest about data age</b><br><sub>Every answer says how old the numbers from each source are and flags stale ones.</sub></td>
     <td valign="top"><b>🏠 Local</b><br><sub>Runs on your Mac. Your cookies, cache and config stay there.</sub></td>
   </tr>
 </table>
@@ -203,9 +232,9 @@ Run `login` again whenever Claude says a site **needs login**.
 - *"Is anything blocked or stale?"*
 
 Claude answers with options, not verdicts: the add, the drop, which days the pickup plays, the
-categories it moves and the adds you would have left. Trade ideas stay in the same Basketball
-Monster rest-of-season band (no star for a bench player), help your build, say whether they help
-the other team's, and lean on Basketball Monster's Buy Low and Sell High tags. You make every move
+categories it moves and the adds you would have left. Trade ideas stay in the same
+rest-of-season band (no star for a bench player), help your build, say whether they help the
+other team's, and, with Basketball Monster, lean on its Buy Low and Sell High tags. You make every move
 and offer every trade in Yahoo yourself.
 
 ## Tools
@@ -220,13 +249,13 @@ local notes file (your short-lived guidance, see Configuration). None changes an
 | `get_matchup` | Both teams' category totals so far, for this week or a given week |
 | `get_roster` | A roster with slots and injury status: yours, your opponent's or any team's |
 | `get_free_agents` | Best available free agents and waiver claims, optionally for one position |
-| `get_projections` | Basketball Monster projections for one day or the rest of the season |
-| `get_schedule` | Which NBA teams play on each day between two dates (at most 14 days), from Basketball Monster's daily pages |
+| `get_projections` | Rest-of-season projections (Yahoo's for one league, or Basketball Monster's), or those for one day |
+| `get_schedule` | Which NBA teams play on each day between two dates (at most 14 days), from ESPN's scoreboard or Basketball Monster's daily pages |
 | `analyze_week` | Projected category outcome for the rest of the week, with swing categories |
 | `rank_streamers` | Ranked add/drop streaming moves for today or the rest of the week |
 | `plan_adds` | Dated add/drop plan for the rest of the week: the day to make each move; moves dated today are "do now" |
 | `long_term_upgrades` | Free agents whose rest-of-season value beats someone on your roster |
-| `find_trades` | 1-for-1 trade ideas with the other managers: same Basketball Monster rest-of-season band, better for your build, steered by its Buy Low and Sell High tags |
+| `find_trades` | 1-for-1 trade ideas with the other managers: same rest-of-season band, better for your build, steered by Basketball Monster's Buy Low and Sell High tags when it is the source |
 | `get_history` | Results of this season's earlier matchup weeks |
 | `daily_brief` | Status or moves for one or all leagues in one call |
 | `status` | Login state, page loads against the daily caps, cache ages, blocked requests |
@@ -244,24 +273,26 @@ flowchart LR
     advisor <--> cache[("SQLite cache<br>TTLs · page counts")]
     advisor --> chrome["Guarded Chrome<br>read-only guard · 4–9 s · daily caps"]
     chrome --> yahoo["Yahoo Fantasy NBA"]
-    chrome --> bbm["Basketball Monster"]
+    chrome -.->|"projections = bbm"| bbm["Basketball Monster"]
+    advisor -->|"plain GET"| espn["ESPN public API<br>schedule · game logs"]
 ```
 
 Claude calls a tool. The advisor answers from the cache when it is fresh. Otherwise it loads
 the pages it needs in a headless Chrome on h2h-advisor's own profile, where every request goes
-through the read-only guard. The game schedule comes from the games table of Basketball
-Monster's daily pages, which it loads for every day of the week anyway. Then it projects the
-rest of the week from Basketball Monster projections and the games each player has left, and
-ranks the moves. Only one Claude session drives the browser at a time.
+through the read-only guard. In Yahoo mode the projections come from Yahoo's players pages
+and the game schedule from ESPN's public scoreboard; with Basketball Monster, from its
+projection pages and the games table of its daily pages. Then it projects the rest of the week
+from those projections and the games each player has left, and ranks the moves. Only one Claude session drives the browser at a time.
 Other sessions answer from the cache.
 
-One more source, outside the browser: ESPN's public game logs, for one signal only. Basketball
-Monster's projections lag a role change, so a player it rates as a throwaway can be playing
-25 minutes a night. For the few weakest players that could be offered as a drop, the advisor
-reads their last five games' minutes (plain GET to `site.web.api.espn.com`, no login, nothing
-about you, cached 6 h per player) and keeps anyone playing at least `rotation_gain_mpg` above
-Basketball Monster's projected minutes off the drop list. The endpoint is unofficial: if it fails,
-the check is skipped with a notice and everything else works.
+ESPN is read outside the browser, with no login and nothing about you. Besides the Yahoo-mode
+schedule, its public game logs give one signal. Projections lag a role change, so a player
+they rate as a throwaway can be playing 25 minutes a night. For the few weakest players that
+could be offered as a drop, the advisor reads their last five games' minutes (plain GET to
+`site.web.api.espn.com`, cached 6 h per player) and keeps anyone playing at least
+`rotation_gain_mpg` above Basketball Monster's projected minutes (in Yahoo mode, his season
+average) off the drop list. The endpoint is unofficial: if it fails, the check is skipped with
+a notice and everything else works.
 
 <details>
 <summary><b>Configuration</b></summary>
@@ -273,16 +304,17 @@ defaults apply. `/h2h-advisor:setup` writes the file for you. To edit it by hand
 
 ```toml
 [global]
+projections = "yahoo"                # or "bbm" with a Basketball Monster membership
 never_drop = ["Victor Wembanyama"]   # never suggested as a drop, in any league
 drop_margin = 0.25                   # drop pool: rostered players whose ROS value is at most replacement at their position + this
 rotation_mpg = 20.0                  # recent minutes a night below which nobody is kept off the drop list
-rotation_gain_mpg = 3.0              # kept off it when recent minutes beat Basketball Monster's projection by this
+rotation_gain_mpg = 3.0              # kept off it when recent minutes beat the projection (Yahoo mode: season average) by this
 
 [league."12345"]                     # the league id from list_leagues, quoted
 never_drop = ["Tyrese Haliburton"]   # added to the global list for this league
 stream_slots = 5                     # drop pool = your bottom 5 by rest-of-season value
 max_adds = 7                         # used only if the settings page shows no max adds
-bbm_league_id = "1234"               # Basketball Monster league, when the name match fails
+bbm_league_id = "1234"               # Basketball Monster mode: its league, when the name match fails
 build = { strong = ["FT_PCT", "TPM", "PTS", "AST", "STL"], punt = ["FG_PCT", "TO", "BLK"], weak = ["REB"] }
 
 [league."67890"]
@@ -311,8 +343,9 @@ season build is back on its own. It shapes this matchup only: rest-of-season val
 long-term upgrades, trades) keep the season build. It sits in the same notes file and shows with
 the notes. An older install sharing the file drops week builds on its next note write: update both.
 
-Drop candidates are ranked by rest-of-season value **for the league's build**: the mean of
-Basketball Monster's category values over the categories not punted. A shot-blocker who scores
+Drop candidates are ranked by rest-of-season value **for the league's build**: the mean of the
+category values (Basketball Monster's, or z-scores of Yahoo's projections) over the categories
+not punted. A shot-blocker who scores
 little is not a throwaway on a punt-points team.
 
 </details>
@@ -322,13 +355,13 @@ little is not a throwaway on a punt-points team.
 
 | Claude says | What it means and what to do |
 |---|---|
-| **yahoo needs login** / **bbm needs login** | The session expired, or the site asked for a captcha or a check. Run `/h2h-advisor:setup`, or `uv run --directory /absolute/path/to/h2h-advisor h2h-advisor login` in a terminal. |
+| **yahoo needs login** / **bbm needs login** | (**bbm** only with `projections = "bbm"`.) The session expired, or the site asked for a captcha or a check. Run `/h2h-advisor:setup`, or `uv run --directory /absolute/path/to/h2h-advisor h2h-advisor login` in a terminal. |
 | **browser busy in another session** | Another Claude session (Code or Desktop) is using the browser. You get cached data. Ask again when that session is idle. |
 | **&lt;site&gt; answered 403/429/5xx: backing off** / **&lt;site&gt; backed off until** | The site refused or failed a page load. h2h-advisor stops loading from it for 15 minutes and shows cached data meanwhile; `status` shows `backed_off_until`. Ask again later. |
 | A brief takes minutes, other questions wait | A brief holds the advisor (and its one browser) while it loads every league's pages, and other tool calls wait until it ends. `status` still answers. If it is too slow, ask about one league at a time. |
 | **daily page-load cap reached** | The day's 250 Yahoo or 80 Basketball Monster page loads are used up. You get cached data until the next day. |
-| **Yahoo's list of rostered players is unavailable** | Who is free normally comes from Yahoo's rosters (every player on no team). The list did not load this time, so it came from Basketball Monster's league view, which only follows Yahoo when you sync it there. An add shown may already be taken. |
-| **set bbm_league_id for &lt;league&gt;** | Only with the notice above: the league's name did not match a Basketball Monster league either, so free agents came from Yahoo's first two players pages. The notice lists each Basketball Monster league as `<value> = <name>`. Run `/h2h-advisor:setup` to pick it, or set `bbm_league_id` to that value in the config. |
+| **Yahoo's list of rostered players is unavailable** | Basketball Monster mode only. Who is free normally comes from Yahoo's rosters (every player on no team). The list did not load this time, so it came from Basketball Monster's league view, which only follows Yahoo when you sync it there. An add shown may already be taken. |
+| **set bbm_league_id for &lt;league&gt;** | Basketball Monster mode, only with the notice above: the league's name did not match a Basketball Monster league either, so free agents came from Yahoo's first two players pages. The notice lists each Basketball Monster league as `<value> = <name>`. Run `/h2h-advisor:setup` to pick it, or set `bbm_league_id` to that value in the config. |
 | **could not read the &lt;page&gt; page** | The site changed its layout and the parser no longer reads it. That piece of data is missing until the parser is updated. |
 | **That Chrome profile is already open** (from `login`) | The h2h-advisor Chrome is still running. Quit it with Cmd+Q and run `login` again. |
 | The tools do not show up | In Claude Code, run `/mcp` to see the server's error. In Claude Desktop, check that both paths in `claude_desktop_config.json` are absolute, then quit and reopen the app. |
@@ -347,7 +380,8 @@ little is not a throwaway on a punt-points team.
 >   used last;
 > - hide that it is automated or try to get around bot detection: on a login page or captcha it
 >   stops and asks you to log in;
-> - send your data anywhere else. It talks only to Yahoo Fantasy and Basketball Monster.
+> - send your data anywhere else. It talks only to Yahoo Fantasy, Basketball Monster (when it is
+>   your source) and ESPN's public NBA API, which it asks for the schedule and game logs only.
 
 ## Development
 
