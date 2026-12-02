@@ -1654,6 +1654,32 @@ class Advisor:
         dropping = {n.name_key for n in active if n.kind == "drop_first"}
         return (self._config.never_drop_for(lid) | keep) - dropping
 
+    def _held_back(self, lid: str, week: _Week, drops: list[RosterEntry]) -> list[tuple[str, str]]:
+        """Each active roster player outside `drops`, with why no stream may drop him: the
+        first that holds of keep note, never-drop (config), minutes, out, IL return, park,
+        else worth more (above the pool's fallback)."""
+        notes = {n.name_key for n in self._notes(lid) if n.kind == "keep"}
+        config = self._config.never_drop_for(lid)
+        returning = {m.released.key for m in week.il_moves}
+        parked = {e.player.key for e in week.parks}
+        skip = {e.player.key for e in drops}
+        held = []
+        for e in week.ctx.my_roster:
+            if e.slot in INACTIVE_SLOTS or e.player.key in skip:
+                continue
+            name = normalize_name(e.player.name)
+            why = (
+                "keep note" if name in notes
+                else "never-drop" if name in config
+                else "minutes" if e.player.key in week.rotation
+                else "out" if e.player.status in OUT_STATUSES
+                else "IL return" if e.player.key in returning
+                else "IL park" if e.player.key in parked
+                else "worth more"
+            )  # fmt: skip
+            held.append((e.player.name, why))
+        return held
+
     def _drop_first(self, lid: str, roster: list[RosterEntry]) -> frozenset[str]:
         """Player keys on `roster` the user said to drop first."""
         names = {n.name_key for n in self._notes(lid) if n.kind == "drop_first"}
@@ -1806,11 +1832,11 @@ class Advisor:
             if not any(e.player.key in drop_first for e in pool) and pool_exhausted(
                 drops, week.ctx.ros_values, fas, self._config.drop_margin
             ):
+                held = "; ".join(f"{name} ({why})" for name, why in self._held_back(lid, week, drops))
                 brief["facts"].append(
                     f"Only {', '.join(e.player.name for e in drops)} can be dropped, worth more than a free "
-                    "agent at his position: everyone else is protected, out or worth more still (keep notes, "
-                    "never-drop, minutes, injuries). A drop_first note on a player the user calls droppable "
-                    "opens the streams"
+                    f"agent at his position. Held back: {held}. A drop_first note on a player the user calls "
+                    "droppable opens the streams"
                 )
             brief["potential"] = plan_adds_ctx(
                 week.ctx,

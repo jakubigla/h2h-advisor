@@ -886,11 +886,32 @@ def test_brief_names_a_drop_pool_the_protections_exhausted(make):
     exhausted = [f for f in league["facts"] if f.startswith("Only ")]
     assert exhausted == [
         (
-            f"Only {BIG.name} can be dropped, worth more than a free agent at his position: everyone else is "
-            "protected, out or worth more still (keep notes, never-drop, minutes, injuries). A drop_first note "
-            "on a player the user calls droppable opens the streams"
+            f"Only {BIG.name} can be dropped, worth more than a free agent at his position. Held back: "
+            f"{STAR.name} (worth more); {MID.name} (never-drop); {WING.name} (never-drop); {SPARE.name} "
+            "(never-drop). A drop_first note on a player the user calls droppable opens the streams"
         )
     ]
+
+
+def test_an_exhausted_pool_says_why_each_player_is_held_back(make):
+    # a keep note, a never-drop and a player kept for his minutes: each named with its reason
+    espn = FakeEspn(mpg=lambda athlete: 28.0 if athlete == f"id-{SPARE.name}" else 5.0)
+    rig = make(config=Config(never_drop=[WING.name], projections="bbm"), espn=espn)
+    rig.advisor.add_note("keep", MID.name, A)
+    (fact,) = _exhausted_facts(rig)
+    held = f"Held back: {STAR.name} (worth more); {MID.name} (keep note); {WING.name} (never-drop); {SPARE.name} (minutes)."
+    assert held in fact
+
+
+def test_an_exhausted_pool_names_out_and_il_return_players(make):
+    # Big Center returns from IL on the 28th and Bench Wing is dropped for him then; Spare Guard is out
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O", SPARE.name: "O"},
+        day_games={(BIG.name, date(2026, 11, 25)): 0.0, (BIG.name, date(2026, 11, 26)): 0.0},
+    )
+    (fact,) = _exhausted_facts(make(world, config=Config(never_drop=[MID.name], projections="bbm")))
+    assert f"{WING.name} (IL return)" in fact and f"{SPARE.name} (out)" in fact
 
 
 def _exhausted_facts(rig) -> list[str]:
@@ -932,6 +953,7 @@ def _parked_big_with_stream_slots(make):
 def test_an_exhausted_pool_names_only_its_drops_not_its_parks(make):
     (fact,) = _exhausted_facts(_parked_big_with_stream_slots(make))
     assert fact.startswith(f"Only {STAR.name} can be dropped,")
+    assert f"{BIG.name} (IL park)" in fact
 
 
 def test_a_parked_drop_first_pick_is_no_exhausted_pool(make):
