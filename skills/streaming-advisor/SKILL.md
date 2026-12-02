@@ -164,9 +164,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   `reason` / `streamer_reason`.**
 - **With the "Only <names> can be dropped" fact and no stream or plan move, the protections are
   the blocker: name the players the "Your notes" keeps and "Kept off the drop list" facts hold
-  back, and ask which can go.** Give only the reasons those facts state; never blame the free
-  agents or the projection source. On the user's word, store a `drop_first` note and re-read the
-  week.
+  back, and ask which can go.** Give only the reasons those facts state; when they name nobody,
+  the roster simply beats the free agents: say so. Never blame the free agents' data or the
+  projection source. On the user's word, store a `drop_first` note and re-read the week.
 
 **Waivers**
 - **A player in `claims` is on waivers: never present him as an immediate add.** Label him "on

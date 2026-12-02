@@ -1,0 +1,61 @@
+{
+  "data": {
+    "leagues": {
+      "1004": {
+        "name": "Hoops League D",
+        "analysis": {
+          "objective": "categories",
+          "matchup_win_prob": 0.72,
+          "expected_cats_won": 5.05,
+          "targets": null,
+          "build": {
+            "punt": ["TO"],
+            "strong": ["AST", "PTS"],
+            "weak": [],
+            "source": "week"
+          },
+          "at_risk_strong": ["PTS"],
+          "analysis": {
+            "opponent": "Paint Kings",
+            "adds_left": 4,
+            "days_left": ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"],
+            "categories": [
+              {"category": "FG_PCT", "status": "swing", "win_prob": 0.43},
+              {"category": "FT_PCT", "status": "swing", "win_prob": 0.25},
+              {"category": "TPM", "status": "likely_loss", "win_prob": 0.02},
+              {"category": "PTS", "status": "swing", "win_prob": 0.39},
+              {"category": "REB", "status": "likely_win", "win_prob": 0.99},
+              {"category": "AST", "status": "likely_win", "win_prob": 0.92},
+              {"category": "STL", "status": "likely_win", "win_prob": 0.99},
+              {"category": "BLK", "status": "likely_win", "win_prob": 0.99},
+              {"category": "TO", "status": "likely_loss", "win_prob": 0.06}
+            ]
+          }
+        },
+        "potential": {
+          "matchup_win_prob": 0.72,
+          "expected_cats_won": 5.05,
+          "adds_used": 0,
+          "moves": [],
+          "reason": "no move improves this week's outlook"
+        },
+        "streamers": [],
+        "streamer_reason": "no add fits an open lineup slot",
+        "upgrades": [],
+        "claims": {},
+        "facts": [
+          "Close categories: FG_PCT (43%)",
+          "Kept off the drop list, playing more than Basketball Monster projects (ESPN, last games): Swing Forward 31 mpg vs 18 projected, plays Wed, Sat; Wing Shooter 31 mpg vs 27 projected, plays Wed, Mon",
+          "Your notes (the engine follows them): #16 week build: punt TO; strong AST, PTS (until 2026-12-07); #11 keep Rookie Point (until 2026-12-07, lock AST this matchup); #8 keep Bench Guard (until 2026-12-14, not droppable)",
+          "Only Two-Way Wing can be dropped, worth more than a free agent at his position: everyone else is protected, out or worth more still (keep notes, never-drop, minutes, injuries). A drop_first note on a player the user calls droppable opens the streams",
+          "Usable games left: me 48, opponent 44 (+4)"
+        ]
+      }
+    }
+  },
+  "ages": {
+    "yahoo": {"fetched_at": "2026-12-02T16:29:00+01:00", "stale": false},
+    "bbm": {"fetched_at": "2026-12-02T16:30:00+01:00", "stale": false}
+  },
+  "notices": []
+}
