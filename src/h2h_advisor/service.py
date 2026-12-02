@@ -35,8 +35,8 @@ from h2h_advisor.analysis.build import (
     Build,
     at_risk_strong,
     build_from_config,
-    category_weights,
     infer_build,
+    lineup_weights,
     matchup_result,
     one_win_targets,
     resolve_build,
@@ -1440,10 +1440,12 @@ class Advisor:
             il_skipped, il_moves, with_il = il_moves, [], ctx
         ctx = with_il
         ctx, _ = activate_il(ctx, "opponent")
-        # Who starts when more players have a game than there are slots follows the
-        # build: a punted category (or a strong one already safe) must not decide it.
+        # Who starts when more players have a game than there are slots follows what can
+        # still move this week (a conceded punt, a won or lost category barely counts) and,
+        # in a one-win league, only the categories that make the majority.
         build = self._build(call, lid, settings, matchup, ctx.my_roster, ros_cats)
-        weights = category_weights(build, analyze_week_ctx(ctx).categories)
+        outlook = analyze_week_ctx(ctx)
+        weights = lineup_weights(build, outlook.categories, outlook.objective)
         ctx = replace(ctx, my_values=_build_values(ctx.values, ros_cats, weights))
         # An IL slot left open takes a player IL-eligible today, so an add needs no drop:
         # an empty slot from the effective start, one a returning player frees (and nobody
@@ -2173,7 +2175,7 @@ def _build_values(
     weights: dict[Category, float],
 ) -> dict[str, float]:
     """Lineup value per player: his category values (BBM's, or Yahoo mode's z-scores)
-    weighted by the build.
+    weighted by `lineup_weights` (what can still move this week, by the league objective).
 
     A player without category values keeps his plain overall value.
     """

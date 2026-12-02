@@ -16,6 +16,7 @@ import pytest
 
 from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
+from h2h_advisor.analysis.projection import lineup_by_day
 from h2h_advisor.analysis.streamers import IlMove
 from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
@@ -37,7 +38,7 @@ from h2h_advisor.models import (
     StatLine,
     YahooProjection,
 )
-from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, _no_trades_reason, match_bbm_leagues
+from h2h_advisor.service import BACKOFF_COOLDOWN_S, Advisor, _no_trades_reason, _Week, match_bbm_leagues
 from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, RecentMinutes
@@ -119,10 +120,17 @@ def matchup(league: str, week: int = 6, moves_used: int = 1) -> Matchup:
     )  # fmt: skip
 
 
-def bbm_row(p: P, games: float = 1.0, own=None, status: str | None = None, minutes: float | None = None) -> BbmRow:
+def bbm_row(
+    p: P,
+    games: float = 1.0,
+    own=None,
+    status: str | None = None,
+    minutes: float | None = None,
+    per_game: StatLine | None = None,
+) -> BbmRow:
     cats = {c: p.value / 9 for c in NINE_CAT}
     return BbmRow(
-        Projection(p.key, p.name, p.team, line(p.pts), p.value, cats, minutes),
+        Projection(p.key, p.name, p.team, per_game or line(p.pts), p.value, cats, minutes),
         own=own, bbm_id=p.name, games=games, positions=p.positions, status=status,
     )  # fmt: skip
 
@@ -185,6 +193,7 @@ class World:
     projected: bool = False
     yahoo_games: dict[str, float] = field(default_factory=dict)  # name -> GP* (default 40; 0: no games)
     unread: set[str] = field(default_factory=set)  # names whose projection columns could not be read
+    lines: dict[str, StatLine] = field(default_factory=dict)  # name -> BBM per-game line (default line(pts))
 
     def count(self, url: str) -> int:
         return self.loads.count(url)
@@ -308,6 +317,7 @@ class FakeBbm:
                 p,
                 games=self.w.day_games.get((p.name, d), 1.0),
                 status=self.w.bbm_status.get(p.name),
+                per_game=self.w.lines.get(p.name),
             )
             for p in EVERYONE
             if p.team in teams
@@ -322,6 +332,7 @@ class FakeBbm:
                 games=self.w.ros_games.get(p.name, 40),
                 status=self.w.bbm_status.get(p.name),
                 minutes=self.w.proj_minutes.get(p.name),
+                per_game=self.w.lines.get(p.name),
             )
             for p in (*EVERYONE, *self.w.bbm_extra_fas)
         ]
@@ -1841,6 +1852,57 @@ def test_week_build_without_settings_needs_an_until(make):
         rig.advisor.set_week_build(A, punt=["TO"], strong=[])
     wb = rig.advisor.set_week_build(A, punt=["TO"], strong=[], until=date(2026, 11, 29)).data["week_build"]
     assert wb.until == date(2026, 11, 29)
+
+
+def _crowded_util(scoring_type: str = "categories") -> World:
+    """Wed 25 Nov: five of mine play and four slots start, so Spare Guard and Bench Wing
+    contest Util. BLK is won outright (my total far ahead); STL is a swing category. Spare
+    Guard's season value sits all in BLK, Bench Wing's in STL and REB, and Bench Wing
+    steals more per game."""
+    world = World()
+    world.settings[A] = settings(A, "Hoops League", scoring_type=scoring_type)
+    world.matchups[A] = replace(matchup(A), my_totals=replace(line(300, 120, 70, 30), blk=200.0))
+    world.lines = {WING.name: replace(line(WING.pts), stl=3.0)}
+    world.ros_edit = {
+        SPARE.name: {"cats": {Category.BLK: 9.0}},
+        WING.name: {"cats": {Category.STL: 2.0, Category.REB: 1.0}},
+    }
+    return world
+
+
+def _week_of(rig) -> _Week:
+    with rig.advisor._calling() as call:
+        return rig.advisor._week(call, A, "rest_of_week", False)
+
+
+def test_categories_league_starts_the_player_whose_categories_can_still_move(make):
+    week = _week_of(make(_crowded_util()))
+    ctx = week.ctx
+    day = date(2026, 11, 25)
+    started = lineup_by_day(
+        ctx.my_roster, ctx.per_game, ctx.my_lineup_values, ctx.schedule, [day], SLOTS, ctx.active_days
+    )[day]
+    plain = lineup_by_day(ctx.my_roster, ctx.per_game, ctx.values, ctx.schedule, [day], SLOTS, ctx.active_days)[day]
+    # a won BLK no longer decides the Util slot: the STL swing does
+    assert WING.key in started and SPARE.key not in started
+    assert SPARE.key in plain and WING.key not in plain
+    assert analyze_week_ctx(ctx).expected_cats_won >= analyze_week_ctx(replace(ctx, my_values=None)).expected_cats_won
+
+
+def test_one_win_league_lineup_counts_only_the_targeted_categories(make):
+    # REB is punted but projected won (59%): a categories league still counts it, while a
+    # one-win league aims at the five best other categories and leaves it out
+    punt_reb = Config(leagues={A: LeagueConfig(build={"punt": ["REB"]})}, projections="bbm")
+    values = {}
+    for scoring in ("categories", "one_win"):
+        world = _crowded_util(scoring)
+        world.ros_edit = {WING.name: {"cats": {Category.REB: 2.0}}}
+        ctx = _week_of(make(world, config=punt_reb)).ctx
+        reb = next(o for o in analyze_week_ctx(ctx).categories if o.category is Category.REB)
+        assert reb.win_prob > 0.5
+        values[scoring] = ctx.my_lineup_values[WING.key]
+    assert values["categories"] > 0.0
+    assert values["one_win"] == 0.0
 
 
 def test_build_ros_leaves_punted_categories_out():
