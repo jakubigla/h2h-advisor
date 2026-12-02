@@ -84,7 +84,8 @@ Each rule is one bullet: the rule in bold, then why.
   that both bring in the same position stack it: suggest one.
 
 **Buy low, sell high** (BBM mode only. In Yahoo mode there are no tags: skip this section, and
-never call a player a sell-high or buy-low from your own knowledge)
+never call a player a sell-high or buy-low from your own knowledge. When the user asks for one,
+say Yahoo's projections carry no sell-high or buy-low signal, then give the band's ideas.)
 - **Lead with Basketball Monster's tags: sell the user's `Sell High` players, buy other teams'
   `Buy Low` players, and quote BBM's note with its age.** The analyst's timing is the reason the
   trade makes sense now. The note ends with how old it is (`(2.1d)`); an old note is weaker advice.
