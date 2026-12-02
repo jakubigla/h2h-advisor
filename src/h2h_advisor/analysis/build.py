@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from statistics import NormalDist
 from typing import Literal
 
 from h2h_advisor.analysis.categories import better, category_value
@@ -15,6 +17,8 @@ PUNT_RATE = 0.2
 _BUILD_KEYS = frozenset({"strong", "punt", "weak"})
 _SAFE_STATUSES = frozenset({"likely_win", "locked_win"})
 _AT_RISK_STATUSES = frozenset({"swing", "likely_loss", "locked_loss", "tied"})
+_NORMAL = NormalDist()
+_PROB_EPS = 1e-6  # inv_cdf is infinite at 0 and 1
 
 
 @dataclass(frozen=True)
@@ -99,6 +103,29 @@ def category_weights(build: Build, outlook: list[CatOutlook]) -> dict[Category, 
         safe_strong = c in build.strong and o.status in _SAFE_STATUSES
         conceded = c in build.punt and o.win_prob <= 0.5
         weights[c] = 0.0 if conceded or safe_strong else 1.0
+    return weights
+
+
+def lineup_weights(
+    build: Build, outlook: list[CatOutlook], objective: Literal["categories", "one_win"]
+) -> dict[Category, float]:
+    """Weights for choosing who starts on a crowded day: how far each category can still move.
+
+    A category's weight is the normal density at its win probability relative to a coin flip,
+    exp(-z^2 / 2) with z = inv_cdf(win_prob): one more unit of margin moves a 50% category most,
+    and a won (99%) or lost (8%) one little. A punted category at or below 50% weighs 0. In a
+    one-win league only the targeted majority (`one_win_targets`) counts, since a category
+    outside it does not decide the week.
+    """
+    targets = set(one_win_targets(build, outlook)) if objective == "one_win" else None
+    weights: dict[Category, float] = {}
+    for o in outlook:
+        conceded = o.category in build.punt and o.win_prob <= 0.5
+        if conceded or (targets is not None and o.category not in targets):
+            weights[o.category] = 0.0
+            continue
+        z = _NORMAL.inv_cdf(min(max(o.win_prob, _PROB_EPS), 1 - _PROB_EPS))
+        weights[o.category] = math.exp(-z * z / 2)
     return weights
 
 

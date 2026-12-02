@@ -6,6 +6,7 @@ from h2h_advisor.analysis.build import (
     build_from_config,
     category_weights,
     infer_build,
+    lineup_weights,
     matchup_result,
     one_win_targets,
     resolve_build,
@@ -215,3 +216,37 @@ def test_a_week_punt_gives_no_credit_and_a_week_strong_one_is_chased():
     weights = category_weights(week, outlook)
     assert weights == {Category.PTS: 1.0, Category.TO: 0.0}
     assert at_risk_strong(week, outlook) == [Category.PTS]
+
+
+def _at(cat, win_prob):
+    return CatOutlook(cat, 0.0, 0.0, 0.0, 0.0, win_prob, "swing")
+
+
+def test_lineup_weights_follow_how_far_a_category_can_still_move():
+    # exp(-z^2 / 2) with z = inv_cdf(win_prob): 1 at a coin flip, symmetric, small when won or lost
+    w = lineup_weights(Build(), [_at(C.PTS, 0.5), _at(C.REB, 0.8), _at(C.AST, 0.2), _at(C.TPM, 0.99)], "categories")
+    assert w[C.PTS] == pytest.approx(1.0)
+    assert w[C.REB] == pytest.approx(0.702, abs=1e-3)
+    assert w[C.AST] == pytest.approx(w[C.REB])
+    assert w[C.TPM] == pytest.approx(0.067, abs=1e-3)
+    edges = lineup_weights(Build(), [_at(C.STL, 0.0), _at(C.BLK, 1.0)], "categories")
+    assert all(0.0 <= v < 1e-3 for v in edges.values())
+
+
+def test_lineup_weights_drop_a_conceded_punt_but_not_a_punt_projected_won():
+    build = Build(punt=frozenset({C.TO, C.PTS}), source="inferred")
+    w = lineup_weights(build, [_at(C.TO, 0.4), _at(C.PTS, 0.77)], "categories")
+    assert w[C.TO] == 0.0
+    assert w[C.PTS] == pytest.approx(0.761, abs=1e-3)
+
+
+def test_lineup_weights_in_a_one_win_league_count_only_the_targets():
+    cats = [_at(c, p) for c, p in zip(NINE_CAT, (0.9, 0.8, 0.7, 0.6, 0.55, 0.4, 0.3, 0.2, 0.1), strict=True)]
+    targets = set(one_win_targets(Build(), cats))
+    w = lineup_weights(Build(), cats, "one_win")
+    for o in cats:
+        if o.category in targets:
+            assert w[o.category] == pytest.approx(lineup_weights(Build(), [o], "categories")[o.category])
+        else:
+            assert w[o.category] == 0.0
+    assert len(targets) == 5
