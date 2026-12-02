@@ -887,21 +887,36 @@ def test_brief_names_a_drop_pool_the_protections_exhausted(make):
     assert exhausted == [
         (
             f"Only {BIG.name} can be dropped, worth more than a free agent at his position: everyone else is "
-            "protected (keep notes, never-drop, minutes). A drop_first note on a player the user calls droppable "
-            "opens the streams"
+            "protected or out (keep notes, never-drop, minutes, injuries). A drop_first note on a player the "
+            "user calls droppable opens the streams"
         )
     ]
 
 
-def test_brief_names_no_exhausted_pool_with_a_throwaway_or_a_drop_first_note(make):
-    rig = make()
+def _exhausted_facts(rig) -> list[str]:
     league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
-    assert not any(f.startswith("Only ") for f in league["facts"])
-    # the user's own drop-first pick above replacement is a decision, not an exhausted pool
-    rig = make(config=Config(never_drop=[WING.name, SPARE.name], projections="bbm"))
-    rig.advisor.add_note("drop_first", MID.name, A)
-    league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
-    assert not any(f.startswith("Only ") for f in league["facts"])
+    return [f for f in league["facts"] if f.startswith("Only ")]
+
+
+def test_brief_names_no_exhausted_pool_with_a_throwaway(make):
+    assert _exhausted_facts(make()) == []
+
+
+def test_a_drop_first_pick_above_replacement_is_no_exhausted_pool(make):
+    # the user named Big Center (worth more than any free agent) as the drop: their decision
+    rig = make(config=Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm"))
+    rig.advisor.add_note("drop_first", BIG.name, A)
+    assert _exhausted_facts(rig) == []
+
+
+def test_an_il_park_is_no_exhausted_pool(make):
+    # Big Center (Q, IL-eligible here, one IL slot open) is a park, not a drop
+    world = World(yahoo_status={BIG.name: "Q"})
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("Q", "O", "INJ"))
+    rig = make(world, config=Config(never_drop=[WING.name, SPARE.name, MID.name], projections="bbm"))
+    with rig.advisor._calling() as call:
+        assert [e.player.name for e in rig.advisor._week(call, A, "rest_of_week", False).parks] == [BIG.name]
+    assert _exhausted_facts(rig) == []
 
 
 def test_rank_streamers_without_never_drop_may_drop_lowest(make):
