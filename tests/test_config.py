@@ -98,10 +98,10 @@ def test_unknown_key_is_a_value_error_naming_file_and_key(home, text, key):
     assert str(paths.config_file()) in str(exc.value)
 
 
-def test_projection_source_defaults_to_bbm(home):
-    assert load_config().projections == "bbm"
+def test_projection_source_defaults_to_yahoo(home):
+    assert load_config().projections == "yahoo"
     _write("[global]\ndrop_margin = 0.3\n")
-    assert load_config().projections == "bbm"
+    assert load_config().projections == "yahoo"
 
 
 @pytest.mark.parametrize("source", ["yahoo", "bbm"])

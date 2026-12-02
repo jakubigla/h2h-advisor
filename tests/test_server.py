@@ -420,6 +420,13 @@ def test_instructions_explain_the_notices():
         assert phrase in text, phrase
 
 
+def test_instructions_say_basketball_monster_is_optional():
+    text = server.INSTRUCTIONS
+    assert "Projections come from Yahoo by default; Basketball Monster is optional" in text
+    assert "'set bbm_league_id for <league>' appears only in Basketball Monster mode" in text
+    assert "In Yahoo mode Basketball Monster is never read: never ask the user to log in to it" in text
+
+
 def test_non_finite_floats_serialize_as_null(monkeypatch):
     envelope = Envelope({"drop_ros_value": float("-inf"), "gain": 1.0}, [], [])
     monkeypatch.setattr(server, "get_advisor", lambda: StubAdvisor(envelope))
@@ -441,7 +448,7 @@ def real_advisor(tmp_path, monkeypatch):
     def build(world=None):
         world = world or World()
         advisor = Advisor(
-            Config(),
+            Config(projections="bbm"),
             Cache(tmp_path / "cache.db"),
             Factory(world),
             Clock(),

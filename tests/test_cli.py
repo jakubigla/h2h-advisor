@@ -261,6 +261,11 @@ def test_login_non_tty_waits_for_chrome_exit(login_env, capsys):
     assert "closing the window alone keeps Chrome running" in out
 
 
+def write_config(text):
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text(text, encoding="utf-8")
+
+
 def test_login_argv_is_plain_chrome_on_the_profile(login_env, chrome_bin):
     _, launched, state = login_env
     cli.login(stdin_is_tty=True, read_line=lambda _: None)
@@ -272,7 +277,6 @@ def test_login_argv_is_plain_chrome_on_the_profile(login_env, chrome_bin):
         "--no-default-browser-check",
         "--new-window",
         cli.YAHOO_LOGIN_URL,
-        cli.BBM_LOGIN_URL,
     ]
     joined = " ".join(argv)
     for flag in ("remote-debugging", "enable-automation", "headless", "mock-keychain"):
@@ -281,6 +285,38 @@ def test_login_argv_is_plain_chrome_on_the_profile(login_env, chrome_bin):
     assert kwargs["pass_fds"] == (LOCK_FD,)  # Chrome itself holds the profile lock
     for stream in ("stdin", "stdout", "stderr"):
         assert kwargs[stream] is subprocess.DEVNULL
+
+
+@pytest.mark.parametrize("config", [None, '[global]\nprojections = "yahoo"\n', "[global]\ndrop_margin = 0.3\n"])
+def test_login_without_bbm_projections_opens_only_yahoo(login_env, capsys, config):
+    _, launched, _ = login_env
+    if config is not None:
+        write_config(config)
+    assert cli.login(stdin_is_tty=True, read_line=lambda _: None) == 0
+    urls = [arg for arg in launched[0].argv if arg.startswith("https://")]
+    assert urls == [cli.YAHOO_LOGIN_URL]
+    out = capsys.readouterr().out
+    assert "Log into Yahoo Fantasy in the Chrome window" in out
+    assert "Basketball Monster" not in out
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_login_with_bbm_projections_opens_yahoo_and_basketball_monster(login_env, capsys, tty):
+    _, launched, state = login_env
+    state["checks"] = 1  # without a TTY, login waits for Chrome to exit
+    write_config('[global]\nprojections = "bbm"\n')
+    assert cli.login(stdin_is_tty=tty, read_line=lambda _: None) == 0
+    urls = [arg for arg in launched[0].argv if arg.startswith("https://")]
+    assert urls == [cli.YAHOO_LOGIN_URL, cli.BBM_LOGIN_URL]
+    assert "Log into Yahoo Fantasy and Basketball Monster in the Chrome window" in capsys.readouterr().out
+
+
+def test_login_with_a_broken_config_names_it_and_starts_no_chrome(login_env, capsys):
+    _, launched, _ = login_env
+    write_config('[global]\nprojections = "espn"\n')
+    assert cli.login(stdin_is_tty=True, read_line=lambda _: None) == 1
+    assert launched == []
+    assert str(paths.config_file()) in capsys.readouterr().err
 
 
 def test_login_disables_session_restore(login_env):

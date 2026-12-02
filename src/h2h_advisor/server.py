@@ -30,8 +30,10 @@ from h2h_advisor.service import Advisor, Envelope
 from h2h_advisor.sources.espn import EspnSource
 
 INSTRUCTIONS = (
-    "Read-only fantasy basketball advisor over Yahoo Fantasy NBA and Basketball "
-    "Monster. No tool changes anything on Yahoo or Basketball Monster: adds, drops, "
+    "Read-only fantasy basketball advisor over Yahoo Fantasy NBA. Projections come "
+    "from Yahoo by default; Basketball Monster is optional, read only with "
+    'projections = "bbm" in config (status() names the source). No tool changes '
+    "anything on Yahoo or Basketball Monster: adds, drops, "
     "lineups and trades are made by the user, by hand. For 'how am I doing' or "
     "'what should I do', call daily_brief first (one call, all leagues). Every "
     "response carries per-source fetched_at and stale flags: report how old the "
@@ -40,9 +42,11 @@ INSTRUCTIONS = (
     "session holds the browser, so cached data is shown. '<site> needs login' "
     "means the user must log in themselves: run /h2h-advisor:setup, or in a "
     "terminal: uv run --directory <path to the h2h-advisor plugin> h2h-advisor "
-    "login. No tool can log in. 'set bbm_league_id for <league>' "
-    "means the Basketball Monster league could not be matched by name: offer "
-    "setup to pin it in config. "
+    "login. No tool can log in. 'set bbm_league_id for <league>' appears only in "
+    "Basketball Monster mode and means the Basketball Monster league could not be "
+    "matched by name: offer setup to pin it in config. In Yahoo mode Basketball "
+    "Monster is never read: never ask the user to log in to it or promise its "
+    "analysts' tags or projected minutes, which are Basketball Monster's only. "
     "Never claim a move was made; only recommend it. "
     "When the user gives guidance on a player that should outlast this answer "
     "('keep him for now', 'drop him first'), store it with add_note: notes expire "
@@ -173,10 +177,10 @@ def get_free_agents(
 @_tool(
     "Projections",
     "Projections for one day (scope='day'; date is ISO and defaults to today) or for "
-    "the rest of the season (scope='ros'; date is ignored): Basketball Monster's, or "
-    'with projections = "yahoo" in config, Yahoo\'s rest-of-season lines for one '
-    "league (league is a name or id, default the first league; ignored for Basketball "
-    "Monster), on a day those of players whose team plays.",
+    "the rest of the season (scope='ros'; date is ignored): Yahoo's rest-of-season "
+    "lines for one league (league is a name or id, default the first league), on a "
+    'day those of players whose team plays; with projections = "bbm" in config, '
+    "Basketball Monster's (league is ignored).",
 )
 def get_projections(
     scope: Literal["day", "ros"],
@@ -191,9 +195,9 @@ def get_projections(
 @_tool(
     "NBA schedule",
     "Which NBA teams play on each day between two ISO dates, inclusive (at most 14 "
-    "days), read from Basketball Monster's daily pages (ranges beyond the current "
-    "week cost one Basketball Monster page load per day), or with projections = "
-    '"yahoo" in config from ESPN\'s public scoreboard.',
+    'days), read from ESPN\'s public scoreboard, or with projections = "bbm" in '
+    "config from Basketball Monster's daily pages (ranges beyond the current week "
+    "cost one Basketball Monster page load per day).",
 )
 def get_schedule(start: str, end: str) -> dict[str, Any]:
     first, last = _parse_date(start, "start"), _parse_date(end, "end")
@@ -259,9 +263,10 @@ def long_term_upgrades(league: str, max_results: int = 5, refresh: bool = False)
 
 @_tool(
     "Find trades",
-    "1-for-1 trade ideas with the league's other managers: same Basketball Monster "
-    "rest-of-season band (rank and value), a gain for your build, scored for their "
-    "build too, steered by BBM's Buy Low / Sell High tags. give: one of your players "
+    "1-for-1 trade ideas with the league's other managers: same rest-of-season band "
+    "(rank and value, from the projection source in config), a gain for your build, "
+    "scored for their build too, steered by Basketball Monster's Buy Low / Sell High "
+    'tags with projections = "bbm" (Yahoo mode has none). give: one of your players '
     "(part of his name); team: another team (id or part of its name). Only ideas: "
     "the user proposes any trade on Yahoo by hand.",
 )

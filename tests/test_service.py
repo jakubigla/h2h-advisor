@@ -399,7 +399,7 @@ def make(tmp_path):
         factory, clock = Factory(world), Clock()
         cache = Cache(tmp_path / f"cache{built}.db")
         advisor = Advisor(
-            config or Config(),
+            config or Config(projections="bbm"),
             cache,
             factory,
             clock,
@@ -636,7 +636,7 @@ def test_settings_and_week_share_matchup_page_with_real_yahoo_source(tmp_path):
     def factory():
         yield Session()
 
-    advisor = Advisor(Config(), Cache(tmp_path / "c.db"), factory, Clock())
+    advisor = Advisor(Config(projections="bbm"), Cache(tmp_path / "c.db"), factory, Clock())
     env = advisor.league_settings("52201")
     assert env.data.current_week == 6
     assert loads.count(yahoo_urls.matchup(52201)) == 1
@@ -799,7 +799,7 @@ def test_bbm_league_ambiguous_falls_back_to_yahoo_with_notice(make):
 
 
 def test_configured_bbm_league_id_wins(make):
-    config = Config(leagues={A: LeagueConfig(bbm_league_id="1002")})
+    config = Config(leagues={A: LeagueConfig(bbm_league_id="1002")}, projections="bbm")
     rig = make(World(errors=no_taken(A)), config=config)
     rig.advisor.free_agents(A)
     assert rig.world.count("b/league/1002") == 1
@@ -871,7 +871,7 @@ def test_waiver_without_yahoo_date_keeps_none_when_the_yahoo_list_is_cut_off(mak
 def test_rank_streamers_never_suggests_never_drop(make, monkeypatch):
     # Spare Guard's swaps gain ~0.04 expected categories: below the negligible cut.
     monkeypatch.setattr("h2h_advisor.analysis.streamers.MIN_GAIN", 1e-9)
-    config = Config(never_drop=[WING.name])  # Bench Wing is the lowest ROS value on my roster
+    config = Config(never_drop=[WING.name], projections="bbm")  # Bench Wing is the lowest ROS value on my roster
     env = make(config=config).advisor.rank_streamers(A, "rest_of_week")
     options = env.data["options"]
     assert options, env.data["reason"]
@@ -914,7 +914,7 @@ def test_history_cached_permanently_fetches_only_new_weeks(make):
 
 
 def test_build_uses_pinned_config(make):
-    config = Config(leagues={A: LeagueConfig(build={"punt": ["TO"], "strong": ["PTS"]})})
+    config = Config(leagues={A: LeagueConfig(build={"punt": ["TO"], "strong": ["PTS"]})}, projections="bbm")
     build = make(config=config).advisor.build(A).data
     assert build.source == "pinned" and build.punt == frozenset({Category.TO})
 
@@ -1624,7 +1624,7 @@ def test_drop_first_player_scores_nothing_for_the_rest_of_the_week(make):
 
 def test_drop_first_wins_over_keep_and_never_drop(make, monkeypatch):
     monkeypatch.setattr("h2h_advisor.analysis.streamers.MIN_GAIN", 1e-9)
-    rig = make(config=Config(never_drop=[SPARE.name]), espn=FakeEspn(mpg=28.0))
+    rig = make(config=Config(never_drop=[SPARE.name], projections="bbm"), espn=FakeEspn(mpg=28.0))
     rig.advisor.add_note("drop_first", SPARE.name, A)
     league = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     assert {o.drop.key for o in league["streamers"]} == {SPARE.key}, league["streamer_reason"]
@@ -1658,7 +1658,9 @@ def test_unreadable_notes_are_a_notice_not_a_failed_brief(make, tmp_path):
 
 
 def test_week_build_lasts_the_matchup_and_overrides_the_season_build(make):
-    rig = make(config=Config(leagues={A: LeagueConfig(build={"strong": ["TO", "BLK"], "punt": ["PTS"]})}))
+    rig = make(
+        config=Config(leagues={A: LeagueConfig(build={"strong": ["TO", "BLK"], "punt": ["PTS"]})}, projections="bbm")
+    )
     assert rig.advisor.analyze_week(A).data["build"].source == "pinned"
     env = rig.advisor.set_week_build("Hoops", punt=["to"], strong=["AST", "PTS"], reason="odd opponent")
     wb = env.data["week_build"]
@@ -1709,7 +1711,7 @@ def test_week_build_refuses_a_category_the_league_does_not_score(make):
 
 def test_week_build_leaves_season_long_values_to_the_season_build(make):
     # drop ranking, long-term upgrades and trades outlast the matchup
-    config = Config(leagues={A: LeagueConfig(build={"punt": ["PTS", "AST"]})})
+    config = Config(leagues={A: LeagueConfig(build={"punt": ["PTS", "AST"]})}, projections="bbm")
     rig = make(config=config)
     with rig.advisor._calling() as call:
         before = rig.advisor._week(call, A, "rest_of_week", False).ctx.ros_values
@@ -1772,7 +1774,7 @@ TRADE_EDIT = {
         "tags": (AnalystTag("Josh", "Buy Low", "Shooting will come back (1.0d)"),),
     },
 }
-PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})})
+PUNT_PTS = Config(leagues={A: LeagueConfig(build={"punt": ["PTS"]})}, projections="bbm")
 
 
 def test_find_trades_follows_the_season_build_under_a_week_build(make):
@@ -1951,7 +1953,7 @@ def test_find_trades_names_a_bbm_tag_that_keeps_the_given_player(make):
 
 
 def test_find_trades_with_never_drop_in_config(make):
-    config = Config(never_drop=[MID.name], leagues=PUNT_PTS.leagues)
+    config = Config(never_drop=[MID.name], leagues=PUNT_PTS.leagues, projections="bbm")
     assert make(World(ros_edit=TRADE_EDIT), config=config).advisor.find_trades(A).data["proposals"] == []
 
 
