@@ -287,12 +287,14 @@ def test_login_argv_is_plain_chrome_on_the_profile(login_env, chrome_bin):
         assert kwargs[stream] is subprocess.DEVNULL
 
 
+@pytest.mark.parametrize("tty", [True, False])
 @pytest.mark.parametrize("config", [None, '[global]\nprojections = "yahoo"\n', "[global]\ndrop_margin = 0.3\n"])
-def test_login_without_bbm_projections_opens_only_yahoo(login_env, capsys, config):
-    _, launched, _ = login_env
+def test_login_without_bbm_projections_opens_only_yahoo(login_env, capsys, config, tty):
+    _, launched, state = login_env
+    state["checks"] = 1  # without a TTY, login waits for Chrome to exit
     if config is not None:
         write_config(config)
-    assert cli.login(stdin_is_tty=True, read_line=lambda _: None) == 0
+    assert cli.login(stdin_is_tty=tty, read_line=lambda _: None) == 0
     urls = [arg for arg in launched[0].argv if arg.startswith("https://")]
     assert urls == [cli.YAHOO_LOGIN_URL]
     out = capsys.readouterr().out
