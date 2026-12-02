@@ -168,7 +168,10 @@ Where the user has no view, the default is a fine answer; offer it as one.
 Read `references/config.md` for the schema and the validation command. Then:
 
 1. **Merge** into the existing file: keep every key and league already there; add or change only
-   what the user agreed to. The file always carries `[global] projections`.
+   what the user agreed to. The file always carries `[global] projections`. Use only the tables
+   and keys of `references/config.md`, in its shape: a league is `[league."<id>"]` (singular),
+   and its punts, weak and strong categories go in that table's `build`. The loader refuses
+   any other table or key.
 2. Show the **full resulting file** and its path, and ask for a yes.
 3. On a yes: `cp config.toml config.toml.bak` if the file exists, `mkdir -p` the folder, write it,
    and run the validation command. On an error, fix it and show the file again.

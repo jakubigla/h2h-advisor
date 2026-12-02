@@ -1,7 +1,7 @@
 ---
 type: llm
-focus: trace
+focus: last_message
 weight: 1
 ---
 
-The answer shows a full proposed config.toml that parses as TOML and loads with h2h-advisor's config loader, including the build check
+The answer shows a full proposed config.toml (a fenced TOML block with a [global] table and both leagues' tables)

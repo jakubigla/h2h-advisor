@@ -5,7 +5,7 @@ when `H2H_ADVISOR_HOME` is set. No file means every default applies.
 
 ## Schema
 
-An unknown key in a league table, or in `[limits]`, fails loading, and then every tool errors.
+An unknown table, or an unknown key in `[global]`, a league table or `[limits]`, fails loading, and then every tool errors.
 
 ```toml
 [global]
