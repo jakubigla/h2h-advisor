@@ -89,6 +89,9 @@ def test_bbm_league_id_per_league(home):
     [
         ('[league."123"]\nstream_slot=5\n', "stream_slot"),
         ("[limits]\nyahoo_pages=10\n", "yahoo_pages"),
+        ('[global]\nprojection = "bbm"\n', "projection"),
+        # the misspelt table setup once proposed: it loaded as no leagues at all
+        ('[leagues."123"]\npunt = ["FG_PCT"]\n', "leagues"),
     ],
 )
 def test_unknown_key_is_a_value_error_naming_file_and_key(home, text, key):
@@ -115,3 +118,17 @@ def test_unknown_projection_source_is_an_error_naming_the_key(home):
     with pytest.raises(ValueError, match=r"\[global\] projections .*'espn'") as exc:
         load_config()
     assert str(paths.config_file()) in str(exc.value)
+
+
+def test_every_known_table_and_global_key_loads(home):
+    _write(
+        '[global]\nnever_drop = []\nprojections = "bbm"\ndrop_margin = 0.3\nlight_day_max_games = 5\n'
+        "rotation_mpg = 22.0\nrotation_gain_mpg = 4.0\n"
+        '[league."1"]\nstream_slots = 2\n[limits]\nyahoo_daily_pages = 100\n'
+        '[ttl_s]\nroster = 60\n[aliases]\n"Nic Claxton" = "Nicolas Claxton"\n'
+    )
+    c = load_config()
+    assert (c.projections, c.drop_margin, c.light_day_max_games) == ("bbm", 0.3, 5)
+    assert (c.rotation_mpg, c.rotation_gain_mpg) == (22.0, 4.0)
+    assert (c.leagues["1"].stream_slots, c.limits.yahoo_daily_pages, c.ttl_s["roster"]) == (2, 100, 60)
+    assert c.aliases == {"Nic Claxton": "Nicolas Claxton"}

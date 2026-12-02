@@ -14,6 +14,10 @@ from h2h_advisor.identity import normalize_name
 PROJECTION_SOURCES = ("yahoo", "bbm")
 HOUR = 3600
 DAY = 24 * HOUR
+TABLES = frozenset({"global", "league", "limits", "ttl_s", "aliases"})
+GLOBAL_KEYS = frozenset(
+    {"never_drop", "projections", "drop_margin", "light_day_max_games", "rotation_mpg", "rotation_gain_mpg"}
+)
 
 
 def _default_ttl_s() -> dict[str, int]:
@@ -78,7 +82,11 @@ def load_config(path: Path | None = None) -> Config:
     except tomllib.TOMLDecodeError as e:
         raise ValueError(f"invalid TOML in {path}: {e}") from e
 
+    # A misspelt table or key (``[leagues."123"]``, ``[global] projection``) would otherwise
+    # load as defaults without a word: refuse it, naming what is known.
+    _check_known(data, TABLES, "config.toml", "table", path)
     global_section = data.get("global", {})
+    _check_known(global_section, GLOBAL_KEYS, "[global]", "key", path)
     defaults = Config()
     leagues = data.get("league", {})
     _check_never_drop(global_section, "[global]", path)
@@ -116,6 +124,14 @@ def _build[T](cls: type[T], section: dict, where: str, path: Path) -> T:
             f"{where} has unknown key(s) {', '.join(unknown)} in {path}; known keys: {', '.join(sorted(known))}"
         )
     return cls(**section)
+
+
+def _check_known(section: dict, known: frozenset[str], where: str, kind: str, path: Path) -> None:
+    unknown = sorted(set(section) - known)
+    if unknown:
+        raise ValueError(
+            f"{where} has unknown {kind}(s) {', '.join(unknown)} in {path}; known {kind}s: {', '.join(sorted(known))}"
+        )
 
 
 def _check_never_drop(section: dict, where: str, path: Path) -> None:
