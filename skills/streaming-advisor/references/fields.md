@@ -2,7 +2,7 @@
 
 ## Every response
 - `ages`: per source `fetched_at` and `stale`. Say "Yahoo 12 min old, BBM 2 h old" (Yahoo mode has no
-  `bbm:` source: "Yahoo 12 min old, ESPN schedule 3 h old"); flag `stale: true`.
+  `bbm` source: "Yahoo 12 min old, ESPN schedule 3 h old"); flag `stale: true`.
 - `notices`: relay each, in plain words:
   - "browser busy in another session": another Claude session holds the browser; these are cached numbers.
   - "<site> needs login": the user runs `/h2h-advisor:setup`, or
