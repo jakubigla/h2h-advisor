@@ -1505,6 +1505,57 @@ def test_a_slot_freed_by_a_mid_week_return_opens_on_his_return_day(make):
     assert all(m.on >= date(2026, 11, 28) for m in plan.data["plan"].moves if m.park)
 
 
+def _mid_week_return(park: bool = False, lineup_effective: str = "today") -> World:
+    """Big Center (O) is back from IL on the 28th only; with `park`, Spare Guard is out (O) all week."""
+    world = World(
+        my_slots=["G", "F", "IL", "Util", "BN"],
+        yahoo_status={BIG.name: "O"} | ({SPARE.name: "O"} if park else {}),
+        day_games={(BIG.name, date(2026, 11, 25)): 0.0, (BIG.name, date(2026, 11, 26)): 0.0}
+        | ({(SPARE.name, date(2026, 11, d)): 0.0 for d in (25, 27, 29)} if park else {}),
+    )
+    world.settings[A] = settings(A, "Hoops League", lineup_effective=lineup_effective)
+    return world
+
+
+def _il_fact(make, world: World) -> str:
+    (fact,) = [f for f in _il_facts(make(world)) if f.startswith("Assumes")]
+    return fact
+
+
+def test_a_mid_week_il_return_is_dated_and_its_drop_is_no_projected_rest(make):
+    # Big Center is back on the 28th: the room is made then, so the drop plays until then.
+    # The fact names that day (made today, the drop loses his games before it), and the
+    # drop's games after it are the plan's, not a rest Basketball Monster projects.
+    rig = make(_mid_week_return())
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+    (move,) = week.il_moves
+    assert (move.activated.name, move.parked, move.on) == (BIG.name, False, date(2026, 11, 28))
+    facts = make(_mid_week_return()).advisor.daily_brief([A]).data["leagues"][A]["facts"]
+    (il_fact,) = [f for f in facts if f.startswith("Assumes")]
+    assert il_fact.startswith(
+        f"Assumes {BIG.name} (O) is moved out of IL on Sat 2026-11-28, his first game back, and "
+        f"{WING.name} dropped then (weakest ROS; he plays until then): "
+    )
+    assert not [f for f in facts if f.startswith("Projected to sit") and move.released.name in f]
+
+
+def test_a_mid_week_il_return_parks_then(make):
+    # Spare Guard (O, out all week) takes the IL slot on the return day: no drop
+    assert _il_fact(make, _mid_week_return(park=True)).startswith(
+        f"Assumes {BIG.name} (O) is moved out of IL on Sat 2026-11-28, his first game back, and "
+        f"{SPARE.name} (O) moved to IL in his place then (IL-eligible today): no drop: "
+    )
+
+
+def test_a_mid_week_il_return_in_a_tomorrow_league_is_made_the_day_before(make):
+    # moves count from the next day: made on Saturday, Big Center misses Saturday's game
+    assert _il_fact(make, _mid_week_return(lineup_effective="tomorrow")).startswith(
+        f"Assumes {BIG.name} (O) is moved out of IL for Sat 2026-11-28, his first game back "
+        f"(make the move on Fri), and {WING.name} dropped then (weakest ROS; he plays until then): "
+    )
+
+
 def test_two_open_il_slots_and_a_parked_player_never_offered_again(make):
     # two IL slots: Big Center's return parks Spare Guard in his; the other stays open,
     # and Spare Guard is not offered for it
