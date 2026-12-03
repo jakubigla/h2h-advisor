@@ -465,25 +465,120 @@ def test_waiver_claim_keeps_drop_until_it_clears():
         assert got[1] == pytest.approx(exp.win_prob - b.win_prob)
 
 
-def test_plan_dates_a_claim_on_its_clear_day_and_counts_the_drops_games_from_then():
-    # W clears day 1 but plays only days 3 and 4; D plays days 1 and 2. On Yahoo the claim's
-    # drop goes when it processes (day 1), so a claim dated day 3 would lose D's games unseen.
-    star = StatLine(fgm=8, fga=16, ftm=4, fta=5, tpm=3, pts=25, reb=8, ast=5, stl=1.5, blk=1, to=2)
-    ctx, _, pool = streaming_ctx({"w": [day(3), day(4)]}, fa_per_game={"w": star}, fa_values={"w": 5.0})
-    team_days = {"MMM": WEEK_DAYS, "OOO": WEEK_DAYS, "DDD": [day(1), day(2)], "W": [day(3), day(4)]}
-    ctx = replace(ctx, schedule=make_schedule(team_days))
-    claim = fa("w", "W", on_waivers=True, waiver_clear=day(1))
-    plan = plan_adds(ctx, [claim], pool)
-    (move,) = plan.moves
-    assert move.claim and move.on == day(1)
+STAR = StatLine(fgm=8, fga=16, ftm=4, fta=5, tpm=3, pts=25, reb=8, ast=5, stl=1.5, blk=1, to=2)
+
+
+def _waiver_ctx(w_days: list[date], d_days: list[date]):
+    """W, on waivers and clearing day 1, plays `w_days`; drop D plays `d_days`."""
+    ctx, _, pool = streaming_ctx({"w": w_days}, fa_per_game={"w": STAR}, fa_values={"w": 5.0})
+    team_days = {"MMM": WEEK_DAYS, "OOO": WEEK_DAYS, "DDD": d_days, "W": w_days}
+    return replace(ctx, schedule=make_schedule(team_days)), fa("w", "W", on_waivers=True, waiver_clear=day(1)), pool
+
+
+def test_plan_claims_on_the_clear_day_when_his_games_outweigh_the_drops():
+    # W plays days 1-4, D days 1 and 2. On Yahoo the claim's drop goes when it processes
+    # (day 1): W's four games beat keeping D's two.
+    ctx, claim, pool = _waiver_ctx([day(1), day(2), day(3), day(4)], [day(1), day(2)])
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.claim, move.if_free) == (day(1), True, False)
     assert move.drop_days_given_up == [day(1), day(2)]
-    assert move.usable_days == [day(3), day(4)]
 
 
-def test_plan_ranks_a_claim_by_its_clear_day_when_it_cuts_the_candidates():
-    # W (claim, clears day 1, plays days 3-4) looks best by a later day's gain he can no longer
-    # take; dated day 1 he costs D's two games. G (free, days 1-4) can wait for day 3. With one
-    # candidate kept, the cut must keep G.
+def test_plan_adds_a_waiver_player_after_he_clears_when_the_claim_costs_the_drops_games():
+    # W clears day 1 but plays only day 4; D plays days 1-3. A claim drops D on day 1 and
+    # loses his three games; adding W on day 4, if no other team claims him, keeps them.
+    ctx, claim, pool = _waiver_ctx([day(4)], [day(1), day(2), day(3)])
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.add.key, move.drop.key) == (day(4), "w", "D")
+    assert (move.claim, move.if_free) == (False, True)
+    assert move.drop_days_given_up == []
+    assert move.usable_days == [day(4)]
+
+
+def test_plan_keeps_the_sure_claim_when_waiting_gains_only_a_little():
+    # W clears day 1 and plays days 2-4; D plays only day 1. Adding W on day 2 if still free
+    # keeps D's one game, a little more than the claim; not enough to stake W on nobody
+    # claiming him first.
+    ctx, claim, pool = _waiver_ctx([day(2), day(3), day(4)], [day(1)])
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.claim, move.if_free) == (day(1), True, False)
+    assert move.drop_days_given_up == [day(1)]
+
+
+def test_plan_keeps_the_sure_claim_in_a_tomorrow_league_too():
+    ctx, _, pool = _waiver_ctx([day(3), day(4)], [day(1), day(2)])
+    ctx = replace(ctx, settings=replace(ctx.settings, lineup_effective="tomorrow"))
+    claim = fa("w", "W", on_waivers=True, waiver_clear=day(2))
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.make_on, move.claim, move.if_free) == (day(2), day(1), True, False)
+
+
+def test_plan_prefers_a_sure_free_agent_to_a_slightly_better_one_who_must_clear_unclaimed():
+    # W (on waivers, clears day 1) and G (free) both play days 3-4; D plays days 1-2, so
+    # either is added on day 3. W is a touch better, but only if no team claims him first.
+    def scaled(k: float) -> StatLine:
+        return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
+
+    ctx, _, pool = streaming_ctx(
+        {"w": [day(3), day(4)], "g": [day(3), day(4)]},
+        fa_per_game={"w": scaled(1.8), "g": scaled(1.78)},
+    )
+    team_days = {
+        "MMM": WEEK_DAYS,
+        "OOO": WEEK_DAYS,
+        "DDD": [day(1), day(2)],
+        "W": [day(3), day(4)],
+        "G": [day(3), day(4)],
+    }
+    ctx = replace(ctx, schedule=make_schedule(team_days))
+    waiver, free = fa("w", "W", on_waivers=True, waiver_clear=day(1)), fa("g", "G")
+    moves = plan_adds(ctx, [waiver, free], pool).moves
+    assert [(m.add.key, m.on, m.if_free) for m in moves] == [("g", day(3), False)]
+
+
+def test_plan_keeps_a_sure_free_agent_in_the_beam_against_several_slightly_better_waiver_players():
+    # Two adds left. G is free; W1-W4 clear day 1, each about 2% better than G, and all play
+    # days 3-4. Drops D1 and D2 play days 1-2, so every W is an if_free add on day 3. Two
+    # if_free adds must not crowd "G plus one W" out of the beam for a sliver more.
+    def scaled(k: float) -> StatLine:
+        return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
+
+    ws = [f"w{i}" for i in range(1, 5)]
+    per_game = {"M1": AVG, "O1": AVG, "O2": AVG, "D1": scaled(0.3), "D2": scaled(0.3), "g": AVG}
+    per_game |= {k: scaled(1.02 + 0.0005 * i) for i, k in enumerate(ws)}
+    team_days = {
+        "MMM": WEEK_DAYS,
+        "OOO": WEEK_DAYS,
+        "DDA": [day(1), day(2)],
+        "DDB": [day(1), day(2)],
+        "G": [day(3), day(4)],
+    } | {k.upper(): [day(3), day(4)] for k in ws}
+    ctx = make_ctx(
+        my_roster=[entry("M1", "MMM"), entry("D1", "DDA"), entry("D2", "DDB")],
+        opp_roster=[entry("O1", "OOO"), entry("O2", "OOO")],
+        per_game=per_game,
+        values={"M1": 10.0, "O1": 10.0, "O2": 10.0, "D1": 0.0, "D2": 0.0} | {k: 1.0 for k in [*ws, "g"]},
+        schedule=make_schedule(team_days),
+        moves_used=5,
+    )
+    fas = [fa("g", "G")] + [fa(k, k.upper(), on_waivers=True, waiver_clear=day(1)) for k in ws]
+    plan = plan_adds(ctx, fas, ctx.my_roster[1:])
+    assert plan.adds_left == 2
+    assert sorted(m.if_free for m in plan.moves) == [False, True]
+    assert any(m.add.key == "g" for m in plan.moves)
+
+
+def test_plan_prefers_the_sure_claim_to_an_add_that_hopes_he_clears_unclaimed():
+    # D never plays: the claim on day 1 and an add on day 3 score the same.
+    ctx, claim, pool = _waiver_ctx([day(3), day(4)], [])
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.claim, move.if_free) == (day(1), True, False)
+
+
+def test_plan_ranks_a_waiver_player_by_the_day_he_is_added_when_it_cuts_the_candidates():
+    # W (on waivers, clears day 1, plays days 3-4) as a day-1 claim costs D's two games;
+    # added on day 3 if still free he keeps them, and beats G (free, days 1-4) by that.
+    # The cut scores each candidate on the days the plan may date him, so it keeps W.
     def scaled(k: float) -> StatLine:
         return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
 
@@ -499,8 +594,9 @@ def test_plan_ranks_a_claim_by_its_clear_day_when_it_cuts_the_candidates():
         "G": [day(1), day(2), day(3), day(4)],
     }
     ctx = replace(ctx, schedule=make_schedule(team_days))
-    claim, free = fa("w", "W", on_waivers=True, waiver_clear=day(1)), fa("g", "G")
-    assert [m.add.key for m in plan_adds(ctx, [claim, free], pool, max_candidates=1).moves] == ["g"]
+    waiver, free = fa("w", "W", on_waivers=True, waiver_clear=day(1)), fa("g", "G")
+    moves = plan_adds(ctx, [waiver, free], pool, max_candidates=1).moves
+    assert [(m.add.key, m.on, m.if_free) for m in moves] == [("w", day(3), True)]
 
 
 def test_follow_up_attached_when_adds_remain():

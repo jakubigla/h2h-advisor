@@ -35,7 +35,11 @@ picked, in the plan's `objective` units: expected categories in a `categories` p
 win-probability points in a `one_win` plan). Present them in `make_on` order: "Today: ...", "Sat: ...". Say what
 today's moves are first; later ones are to prepare and may change as injuries and rest days
 move. `claim: true` means the add is on waivers now: bid (FAB) or claim now, since it must be in
-before `waiver_clear` whatever `make_on` says. Or add him after `waiver_clear` if he is still free;
-where lineup changes count from tomorrow, that add counts from the day after. Waiting risks someone
-else taking him.
+before `waiver_clear` whatever `make_on` says. The claim releases the drop when it processes, which
+is why it is dated `waiver_clear`. `if_free: true` means he is on waivers until `waiver_clear` and the
+plan adds him later, as a free agent, if no team claims him: a claim now would release the drop on
+`waiver_clear` and lose his games before `on`. Write it "<make_on>: add X if he is still free (on
+waivers, clears <waiver_clear>)" and say another team may claim him first. The plan picks one only
+when it beats the sure claim by the minimum gain, but its totals and later moves count him as added:
+if he is claimed, call `plan_adds` again for the days left.
 Past Sunday nothing is reliable (next week's schedule may not be set).
