@@ -1892,7 +1892,12 @@ class Advisor:
         close = [o for o in analysis.categories if abs(o.win_prob - 0.5) < CLOSE_CATEGORY]
         if close:
             facts.append("Close categories: " + ", ".join(f"{o.category.value} ({o.win_prob:.0%})" for o in close))
-        for label, roster in (("me", ctx.my_roster), ("opponent", ctx.opp_roster)):
+        # a drop_first note empties the player's days by the user's word, not the source's
+        noted = self._drop_first(lid, ctx.my_roster)
+        for label, roster in (
+            ("me", [e for e in ctx.my_roster if e.player.key not in noted]),
+            ("opponent", ctx.opp_roster),
+        ):
             # read before the IL plan: a player it drops on a return day is not resting after it
             sitting = projected_rest(
                 roster, ctx.schedule, [d for d in analysis.days_left if d >= start], week.projected_days
