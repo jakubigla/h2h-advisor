@@ -37,6 +37,13 @@ The data line names the sources in `ages`: in Yahoo mode, "Data: Yahoo 8 min old
 | 1 | Hot Pickup (GSW, SF/PF) | Bench Wing | Thu (F), Sat (Util) | Thu | +PTS, +TPM, -FG_PCT (+0.4 cats) | 2 |
 | 2 | Waiver Guy - on waivers, clears Fri (claim) | Spare Guard | Sat (G) | - | +AST (+0.2 cats) | 2 |
 
+#### Sit (only when `sits` has moves)
+| Day | Move to bench | Slot he leaves | Wins | Costs |
+|---|---|---|---|---|
+| Sat 28 (today, before his game) | Turnover Big | C | +TO | -FG_PCT (small) |
+| Sun 29 | Turnover Big | C | +TO | - |
+With both sits: 4.6 -> 5.1 expected categories. A lineup change, no add used.
+
 #### Long-term upgrades
 | Add | Drop | ROS gain | Key categories | Games this week |
 |---|---|---|---|---|
@@ -58,6 +65,7 @@ Winning: PTS 81%, TPM 77% | Swing: AST 55%, STL 49%, FT_PCT 46% | Losing: FG_PCT
 - Usable games left: me 21, opponent 18 (+3); light day Thu
 - Best stream: add Hot Pickup, drop Bench Wing - Thu (F), Sat (Util), +3 pts win % (2 adds left after)
 - Best long-term upgrade: add Steady Big, drop Spare Guard - ROS +1.3 (+REB, +BLK), 2 games this week
+- Sit (only when `sits` has moves): bench Turnover Big Sat and Sun - +TO, 4.6 -> 5.1 categories
 ```
 
 Write "none qualify" for a missing stream or upgrade. For a status-only question, drop the two

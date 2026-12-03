@@ -33,6 +33,7 @@ Lookups, read when you need them:
 | "When should I add whom?" / plan the adds | dated plan | `plan_adds(league)` |
 | More than 3 streamers or 5 upgrades | moves | `rank_streamers(league, horizon=..., max_results=N)`, `long_term_upgrades(league, max_results=N)` |
 | Only the category outlook | status | `analyze_week(league)` |
+| "Should I bench someone for TO?" / sit players to protect a category | moves | `daily_brief(leagues=["<league>"], horizon="rest_of_week")`, read `sits` |
 | Login, caps, cache health | - | `status()` (loads no pages) |
 | A roster, the opponent's, free agents | - | `get_roster(league, team="me" or "opponent")`, `get_free_agents(league)` |
 | "Who usually beats me in X?" | - | `get_history(league)` |
@@ -60,6 +61,7 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
 5. **This week** from `streamers` / `rank_streamers(`, checked against the rules below. With
    more than one add left, the week is a chain: show `potential.moves` (or `plan_adds(`) day by
    day, not only the first stream.
+   Then the **Sit** list from `sits`, whenever it has moves (rules below).
 6. **Long-term upgrades** from `upgrades` / `long_term_upgrades(`, whenever any exist.
 7. **Answer** with the mode's template, ending with the data-age line.
 
@@ -167,6 +169,22 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   back only as "worth more" is no throwaway: when that is everyone, the roster simply beats the
   free agents, so say that. Never blame the free agents' data or the projection source. On the
   user's word, store a `drop_first` note and re-read the week.
+
+**Sits**
+- **When `sits` lists moves, write each as "move X to the bench on <day>, before his game".** A
+  sit is a lineup change, never a drop, and spends no add: once the counting categories you lead
+  are safe, a starter who gives turnovers (or drags FG_PCT / FT_PCT) is worth more on the bench.
+  Quote what each sit wins and costs from `per_cat_delta` and the plan's total (`expected_cats_won`
+  or `matchup_win_prob`, before and after). Date them like adds: today's are to do, later ones
+  are to prepare, and the list changes with each day's games, so re-read before acting.
+- **Never propose a sit the engine did not list.** With `sit_reason` instead of `sits`, every
+  start is worth more than the games it costs; benching by hand trades categories you are winning
+  for one you are not. Say so when the user asks to bench for TO.
+- **A sit-only turnover chase needs TO in play: un-punt it with `set_week_build`.** A punted
+  category at or below 50% earns no sit. When TO is punted for the season but a swing this week
+  (roughly 25-50%) and the counting categories you lead are safe, store a week build without the
+  TO punt and re-read the week, so the engine weighs the sits. `sits` is scored without the
+  planned adds; when both exist, the facts say so.
 
 **Waivers**
 - **A player in `claims` is on waivers: never present him as an immediate add.** Label him "on
