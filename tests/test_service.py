@@ -1022,6 +1022,13 @@ def test_rank_streamers_reports_waiver_claims(make):
         assert claim == {"waiver_clear": "2026-11-27", "faab": True}
 
 
+def test_daily_brief_says_when_a_claim_only_the_plan_picks_clears(make):
+    brief = next(iter(make().advisor.daily_brief([B]).data["leagues"].values()))
+    assert any(m.add.key == WAIVER.key and m.claim for m in brief["potential"].moves)
+    assert WAIVER.key not in {o.add.key for o in brief["streamers"]}
+    assert brief["claims"] == {WAIVER.key: {"waiver_clear": "2026-11-27", "faab": True}}
+
+
 def test_history_cached_permanently_fetches_only_new_weeks(make):
     world = World()
     world.matchups[A] = matchup(A, week=5)

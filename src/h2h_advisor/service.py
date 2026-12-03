@@ -1855,7 +1855,7 @@ class Advisor:
                     f"agent at his position. Held back: {held}. A drop_first note on a player the user calls "
                     "droppable opens the streams"
                 )
-            brief["potential"] = plan_adds_ctx(
+            plan = brief["potential"] = plan_adds_ctx(
                 week.ctx,
                 fas,
                 pool,
@@ -1865,9 +1865,9 @@ class Advisor:
                 parks=week.parks,
                 il_open=week.il_open,
             )
-            if sits is not None and brief["potential"].moves:
+            if sits is not None and plan.moves:
                 brief["facts"].append("Sits are scored on the roster as it is, without the planned adds")
-            adds = [*_option_adds(options), *(u.add.key for u in upgrades)]
+            adds = [*_option_adds(options), *(u.add.key for u in upgrades), *(m.add.key for m in plan.moves)]
             brief.update(
                 streamers=options,
                 streamer_reason=reason,
