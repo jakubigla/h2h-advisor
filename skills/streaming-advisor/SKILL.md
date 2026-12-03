@@ -95,10 +95,11 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   IL player returning, a stream already planned, a teammate's injury opening minutes) before
   restating them. If they are right about a player, store it as a note (below); don't just agree.
 - **Credit a stream only with this week's chase categories.** Quote the categories it moves from
-  `per_cat_delta`, and only those still in play: a gain in a category already won (~90%+), out
-  of reach (~10% or less) or punted is no reason to add anyone. "Helps STL" when STL is 98% is
-  wrong. Long-term upgrades' `per_cat_ros_delta` is season value, never a reason to stream this
-  week: a player from the upgrades list joins the week's chain only on his own `per_cat_delta`.
+  `per_cat_delta` as reasons only when still in play: a gain in a category already won (~90%+),
+  out of reach (~10% or less) or punted is no reason to add anyone (name it only to say it does
+  not count). "Helps STL" when STL is 98% is wrong. Long-term upgrades' `per_cat_ros_delta` is
+  season value, never a reason to stream this week: a player from the upgrades list joins the
+  week's chain only on his own `per_cat_delta`.
 - **Don't sell noise: below ~0.05 expected categories, or below 1 point of win probability
   (`delta_objective` < 0.01 in one-win leagues), say "negligible".** The model's error is
   bigger than that; an add spent on noise is gone for the week. This cut is for single
