@@ -165,7 +165,9 @@ class IlMove:
     activated: Player
     released: Player
     parked: bool = False
-    on: date | None = None  # the return day: the move is made then, and his IL slot frees then
+    on: date | None = (
+        None  # the return day: the move counts and his IL slot frees then (`make_on` says when to make it)
+    )
 
 
 def _ros(ros_values: dict[str, float], key: str) -> float:

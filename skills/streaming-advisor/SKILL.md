@@ -144,8 +144,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 - **Check the add's injury `status` (O, INJ, D, GTD, Q) and say it.**
 - **Date every move by `make_on`, the day to make it.** `on` is the first day it counts; where
   lineup changes count from tomorrow, `make_on` is the day before, and a move made on `on` misses
-  that day's games. A move to make after today is to prepare, not do; a player who plays today
-  is not dropped today.
+  that day's games. A move to make after today is to prepare, not do. The drop plays until the
+  day before `on` (`drop_days_given_up` starts at `on`), so a move whose `make_on` is today never
+  waits for his game today.
 - **Store the user's guidance on a player as a note, at once, without asking.** "Keep him for a
   while" -> `add_note(kind="keep")`; "drop him", "he's useless" -> `add_note(kind="drop_first")`.
   Put their reason in `reason`; `until` = the matchup week's last day for "this week", else the
