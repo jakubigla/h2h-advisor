@@ -536,6 +536,38 @@ def test_plan_prefers_a_sure_free_agent_to_a_slightly_better_one_who_must_clear_
     assert [(m.add.key, m.on, m.if_free) for m in moves] == [("g", day(3), False)]
 
 
+def test_plan_keeps_a_sure_free_agent_in_the_beam_against_several_slightly_better_waiver_players():
+    # Two adds left. G is free; W1-W4 clear day 1, each about 2% better than G, and all play
+    # days 3-4. Drops D1 and D2 play days 1-2, so every W is an if_free add on day 3. Two
+    # if_free adds must not crowd "G plus one W" out of the beam for a sliver more.
+    def scaled(k: float) -> StatLine:
+        return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
+
+    ws = [f"w{i}" for i in range(1, 5)]
+    per_game = {"M1": AVG, "O1": AVG, "O2": AVG, "D1": scaled(0.3), "D2": scaled(0.3), "g": AVG}
+    per_game |= {k: scaled(1.02 + 0.0005 * i) for i, k in enumerate(ws)}
+    team_days = {
+        "MMM": WEEK_DAYS,
+        "OOO": WEEK_DAYS,
+        "DDA": [day(1), day(2)],
+        "DDB": [day(1), day(2)],
+        "G": [day(3), day(4)],
+    } | {k.upper(): [day(3), day(4)] for k in ws}
+    ctx = make_ctx(
+        my_roster=[entry("M1", "MMM"), entry("D1", "DDA"), entry("D2", "DDB")],
+        opp_roster=[entry("O1", "OOO"), entry("O2", "OOO")],
+        per_game=per_game,
+        values={"M1": 10.0, "O1": 10.0, "O2": 10.0, "D1": 0.0, "D2": 0.0} | {k: 1.0 for k in [*ws, "g"]},
+        schedule=make_schedule(team_days),
+        moves_used=5,
+    )
+    fas = [fa("g", "G")] + [fa(k, k.upper(), on_waivers=True, waiver_clear=day(1)) for k in ws]
+    plan = plan_adds(ctx, fas, ctx.my_roster[1:])
+    assert plan.adds_left == 2
+    assert sorted(m.if_free for m in plan.moves) == [False, True]
+    assert any(m.add.key == "g" for m in plan.moves)
+
+
 def test_plan_prefers_the_sure_claim_to_an_add_that_hopes_he_clears_unclaimed():
     # D never plays: the claim on day 1 and an add on day 3 score the same.
     ctx, claim, pool = _waiver_ctx([day(3), day(4)], [])
