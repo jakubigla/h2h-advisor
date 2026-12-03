@@ -94,11 +94,9 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     strong one too: unlike a stream (`in_play`), a sit spends no add, so a category's margin
     above 90% is not free, and what a sit takes from a won category is a real cost.
 
-    Greedy steps run on through small or negative ones (benching one big rarely moves TO, a
-    few together can), and stop once the running total falls more than the bar below zero (a
-    hole that deep is no valley worth crossing; it also ends the common no-sit week in a step
-    or two). A sit that changes nothing (an equal bench player takes the slot) is never a
-    step. The plan is the shortest prefix within the spare gain of the best one, listed
+    Greedy steps run on through small or negative ones, up to `max_sits` (benching one big
+    rarely moves TO, a few together can: the first sits may cost before the later ones pay). A
+    sit that changes nothing (an equal bench player takes the slot) is never a step. The plan is the shortest prefix within the spare gain of the best one, listed
     only when its total clears the plan bar, which is also what keeps noise out.
     """
     base = analyze_week(ctx)
@@ -138,8 +136,6 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
         step = best[1]
         steps.append(step)
         current, now = step.ctx, step.analysis
-        if score(now) - base_score < -min_gain:
-            break
 
     totals = [score(s.analysis) - base_score for s in steps]
     if not totals or max(totals) < min_gain:

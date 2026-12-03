@@ -1,6 +1,5 @@
 from datetime import date, timedelta
 
-from h2h_advisor.analysis import sits
 from h2h_advisor.analysis.build import Build
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
 from h2h_advisor.analysis.projection import lineup_by_day
@@ -184,16 +183,30 @@ def test_one_win_league_never_gives_away_a_punted_category_it_is_winning():
     assert plan is None
 
 
-def test_a_week_with_no_sit_worth_it_stops_after_a_step_or_two(monkeypatch):
-    calls = []
-    real = sits.analyze_week
-    monkeypatch.setattr(sits, "analyze_week", lambda c: calls.append(1) or real(c))
+def test_the_greedy_crosses_a_valley_one_sit_alone_would_not():
+    # TO far behind (2%) and AST a swing: benching the big once costs a little AST for too
+    # few turnovers; benching him both days swings TO enough to pay.
+    passer = StatLine(**{**vars(BIG), "ast": 1.5, "stl": 0.3})
+    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 64, "ast": 55}), per_game={"B": passer})
+    assert win(c, C.TO) < 0.05
 
-    plan, _ = plan_sits(ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 30})), Build())
+    plan, _ = plan_sits(c, Build())
 
-    # Six starts (three starters, two days): run to the end, the greedy would score
-    # 1 + 6 + 5 + 4 + 3 + 2 + 1 = 22 weeks; it stops once it is a bar's depth below zero.
-    assert plan is None and len(calls) < 22
+    assert plan is not None
+    assert [(s.on, s.player.key) for s in plan.moves] == [(DAYS[0], "B"), (DAYS[1], "B")]
+    assert min(s.gain for s in plan.moves) < 0
+    assert plan.expected_cats_won - plan.base_expected_cats > 0.05
+
+
+def test_a_sit_that_an_equal_bench_player_fills_changes_nothing_and_is_not_listed():
+    # The backup is the big's twin: benching the big alone moves nothing.
+    twin = RosterEntry(player("B2", "GGG", ("C",)), "BN")
+    c = ctx(bench=[twin], per_game={"B2": BIG})
+    assert analyze_week(_sit(c, BIG_PLAYER, DAYS[0])).expected_cats_won == analyze_week(c).expected_cats_won
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is None or all(s.player.key not in {"B", "B2"} for s in plan.moves)
 
 
 def test_one_win_league_sits_for_the_deciding_category():
@@ -217,14 +230,3 @@ def test_no_sit_when_nobody_starts():
     idle = WeekContext(**{**vars(c), "schedule": {d: frozenset() for d in DAYS}})
 
     assert plan_sits(idle, Build())[0] is None
-
-
-def test_a_sit_that_an_equal_bench_player_fills_changes_nothing_and_is_not_listed():
-    # The backup is the big's twin: benching the big alone moves nothing.
-    twin = RosterEntry(player("B2", "GGG", ("C",)), "BN")
-    c = ctx(bench=[twin], per_game={"B2": BIG})
-    assert analyze_week(_sit(c, BIG_PLAYER, DAYS[0])).expected_cats_won == analyze_week(c).expected_cats_won
-
-    plan, _ = plan_sits(c, Build())
-
-    assert plan is None or all(s.player.key not in {"B", "B2"} for s in plan.moves)
