@@ -1,0 +1,33 @@
+{
+ "data": {"leagues": {
+  "2002": {"name": "Hoops League C", "analysis": {
+     "objective": "categories", "matchup_win_prob": 0.55, "expected_cats_won": 4.7,
+     "build": {"punt": ["FT_PCT"], "strong": ["REB","BLK"], "weak": [], "source": "inferred"},
+     "at_risk_strong": [],
+     "analysis": {"adds_left": 2, "days_left": ["2026-11-26","2026-11-27","2026-11-28","2026-11-29"],
+      "categories": [
+       {"category":"FG_PCT","status":"swing","win_prob":0.48},{"category":"FT_PCT","status":"likely_loss","win_prob":0.06},
+       {"category":"TPM","status":"swing","win_prob":0.41},{"category":"PTS","status":"swing","win_prob":0.52},
+       {"category":"REB","status":"likely_win","win_prob":0.93},{"category":"AST","status":"likely_loss","win_prob":0.12},
+       {"category":"STL","status":"swing","win_prob":0.46},{"category":"BLK","status":"likely_win","win_prob":0.91},
+       {"category":"TO","status":"swing","win_prob":0.45}]}},
+   "potential": {"base_expected_cats": 4.7, "expected_cats_won": 5.2, "base_win_prob": 0.55, "matchup_win_prob": 0.66,
+     "adds_left": 2, "adds_used": 2, "objective": "categories", "reason": null, "moves": [
+       {"on":"2026-11-27","make_on":"2026-11-26","add":{"name":"Wing Streamer","nba_team":"MIL","positions":["SF"],"status":null},"drop":{"name":"Bench Wing","nba_team":"MIA","positions":["SF"],"status":null},"usable_days":["2026-11-27","2026-11-29"],"slot_by_day":{"2026-11-27":"F","2026-11-29":"Util"},"drop_days_given_up":["2026-11-27"],"gain":0.31,"adds_left_after":1,"ros_cost_flag":false,"claim":false,"park":false},
+       {"on":"2026-11-28","make_on":"2026-11-27","add":{"name":"Waiver Big","nba_team":"ORL","positions":["C"],"status":null},"drop":{"name":"Spare Guard","nba_team":"NYK","positions":["SG"],"status":null},"usable_days":["2026-11-28","2026-11-29"],"slot_by_day":{"2026-11-28":"C","2026-11-29":"C"},"drop_days_given_up":[],"gain":0.19,"adds_left_after":0,"ros_cost_flag":false,"claim":true,"park":false}]},
+   "streamers": [
+     {"add":{"name":"Wing Streamer","nba_team":"MIL","positions":["SF"],"status":null},"drop":{"name":"Bench Wing"},"usable_days":["2026-11-27","2026-11-29"],"per_cat_delta":{"TPM":0.12,"PTS":0.1,"STL":0.05,"FG_PCT":-0.02},"delta_objective":0.31},
+     {"add":{"name":"Waiver Big","nba_team":"ORL","positions":["C"],"status":null},"drop":{"name":"Spare Guard"},"usable_days":["2026-11-28","2026-11-29"],"per_cat_delta":{"PTS":0.06,"STL":0.04,"FG_PCT":0.05,"TO":-0.03},"delta_objective":0.17}],
+   "streamer_reason": null,
+   "upgrades": [],
+   "claims": {"waiver big|ORL": {"waiver_clear": "2026-11-28", "faab": false}},
+   "sits": {"objective": "categories", "starts": {}, "base_expected_cats": 4.7, "expected_cats_won": 4.9,
+     "base_win_prob": 0.55, "matchup_win_prob": 0.58, "moves": [
+       {"on":"2026-11-29","make_on":"2026-11-28","player":{"name":"Turnover Guard","nba_team":"CHA","positions":["PG"],"status":null},"slot":"PG","gain":0.2,"per_cat_delta":{"FG_PCT":0.01,"TPM":-0.03,"PTS":-0.04,"AST":-0.01,"STL":-0.02,"TO":0.25}}]},
+   "sit_reason": null,
+   "facts": ["Close categories: FG_PCT (48%), TPM (41%), PTS (52%), STL (46%), TO (45%)", "Usable games left: me 21, opponent 19 (+2)", "Sits are scored on the roster as it is, without the planned adds"]
+  }}},
+ "ages": [{"source":"yahoo:matchup:2002","fetched_at":"2026-11-26T10:05:00+00:00","stale":false},
+          {"source":"bbm:ros","fetched_at":"2026-11-26T09:58:00+00:00","stale":false}],
+ "notices": []
+}
