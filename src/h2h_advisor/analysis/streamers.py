@@ -105,6 +105,8 @@ class PlannedMove:
     ros_cost_flag: bool = False  # the drop is above replacement level
     claim: bool = False  # the add is on waivers: a claim that clears on or before `on`
     park: bool = False  # `drop` is moved to an open IL slot on `on`, not dropped
+    # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
+    make_on: date | None = None
 
 
 @dataclass
@@ -302,6 +304,14 @@ def _above_replacement(player: Player, ros_values: dict[str, float], levels: dic
 def effective_start(settings: LeagueSettings, today: date) -> date:
     """First day a move made today affects the lineup."""
     return today + timedelta(days=1) if settings.lineup_effective == "tomorrow" else today
+
+
+def make_on(settings: LeagueSettings, day: date) -> date:
+    """The day to make a move that counts from `day`: the day before, where a move counts from tomorrow.
+
+    A move made on `day` itself in a "tomorrow" league misses that day's games.
+    """
+    return day - timedelta(days=1) if settings.lineup_effective == "tomorrow" else day
 
 
 def _after_return(
@@ -852,6 +862,7 @@ def plan_adds(
                 ros_cost_flag=not park and drop_ros is not None and drop_ros > drop_line(drop.player, levels, margin),
                 claim=f.on_waivers,
                 park=park,
+                make_on=make_on(ctx.settings, day),
             )
             il_open_after = (_take_slot(state.il_open, day) or ()) if park else state.il_open
             parks_after = tuple(e for e in state.parks if e.player.key != drop.player.key)

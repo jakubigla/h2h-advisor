@@ -15,9 +15,9 @@
        {"category":"BLK","status":"likely_loss","win_prob":0.27,"my_now":17,"opp_now":24,"my_proj":29,"opp_proj":36},
        {"category":"TO","status":"locked_loss","win_prob":0.03,"my_now":70,"opp_now":51,"my_proj":118,"opp_proj":90}]}},
    "potential": {"matchup_win_prob": 0.41, "adds_used": 3, "moves": [
-       {"on":"2026-11-27","add":"Javon Small","drop":"Bench Wing One","usable_days":["2026-11-27","2026-11-28"],"gain":0.09},
-       {"on":"2026-11-28","add":"Ochai Agbaji","drop":"Javon Small","usable_days":["2026-11-29"],"gain":0.06},
-       {"on":"2026-11-29","add":"Kris Dunn","drop":"Bench Wing Two","usable_days":["2026-11-29"],"gain":0.04}]},
+       {"on":"2026-11-27","make_on":"2026-11-27","add":"Javon Small","drop":"Bench Wing One","usable_days":["2026-11-27","2026-11-28"],"gain":0.09},
+       {"on":"2026-11-28","make_on":"2026-11-28","add":"Ochai Agbaji","drop":"Javon Small","usable_days":["2026-11-29"],"gain":0.06},
+       {"on":"2026-11-29","make_on":"2026-11-29","add":"Kris Dunn","drop":"Bench Wing Two","usable_days":["2026-11-29"],"gain":0.04}]},
    "streamers": [{"add":{"name":"Javon Small","nba_team":"MEM","positions":["PG"],"status":null},"drop":{"name":"Bench Wing One"},"usable_days":["2026-11-27","2026-11-28"],"slot_by_day":{"2026-11-27":"PG","2026-11-28":"Util"},"delta_objective":0.065,"adds_left_after":2,"ros_cost_flag":false,"light_days":[]}],
    "streamer_reason": null,
    "upgrades": [{"add":{"name":"Alex Caruso","nba_team":"OKC"},"drop":{"name":"Jalen Green"},"ros_value_gain":1.31,"ros_games":47,"key_categories":["STL","FG_PCT"],"games_this_week":2}],

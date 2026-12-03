@@ -11,8 +11,8 @@
        {"category":"STL","status":"locked_win","win_prob":0.96},{"category":"BLK","status":"swing","win_prob":0.52},
        {"category":"TO","status":"swing","win_prob":0.5}]}},
    "potential": {"matchup_win_prob": 0.58, "adds_used": 2, "moves": [
-       {"on":"2026-11-28","add":"Waiver Big","drop":"Spare Guard","usable_days":["2026-11-28","2026-11-29"],"gain":0.08,"claim":true},
-       {"on":"2026-11-27","add":"Daniel Gafford","drop":"Bench Wing","usable_days":["2026-11-27","2026-11-29"],"gain":0.04}]},
+       {"on":"2026-11-28","make_on":"2026-11-28","add":"Waiver Big","drop":"Spare Guard","usable_days":["2026-11-28","2026-11-29"],"gain":0.08,"claim":true},
+       {"on":"2026-11-27","make_on":"2026-11-27","add":"Daniel Gafford","drop":"Bench Wing","usable_days":["2026-11-27","2026-11-29"],"gain":0.04}]},
    "streamers": [
      {"add":{"name":"Daniel Gafford","nba_team":"DAL","positions":["C"],"status":"GTD"},"drop":{"name":"Bench Wing"},"usable_days":["2026-11-27","2026-11-29"],"slot_by_day":{"2026-11-27":"C","2026-11-29":"Util"},"raw_games":3,"delta_objective":0.041,"delta_expected_cats":0.21,"adds_left_after":1,"ros_cost_flag":false,"light_days":["2026-11-27"],"follow_up":null},
      {"add":{"name":"Waiver Big","nba_team":"SAC","positions":["PF","C"],"status":null},"drop":{"name":"Spare Guard"},"usable_days":["2026-11-28","2026-11-29"],"slot_by_day":{"2026-11-28":"C","2026-11-29":"F"},"raw_games":3,"delta_objective":0.08,"delta_expected_cats":0.35,"adds_left_after":1,"ros_cost_flag":false,"light_days":[],"follow_up":null},

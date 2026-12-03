@@ -378,6 +378,7 @@
      "moves": [
       {
        "on": "2026-11-27",
+       "make_on": "2026-11-27",
        "add": {
         "key": "rim runner|SAC",
         "name": "Rim Runner",
@@ -418,6 +419,7 @@
       },
       {
        "on": "2026-11-28",
+       "make_on": "2026-11-28",
        "add": {
         "key": "corner three|ORL",
         "name": "Corner Three",

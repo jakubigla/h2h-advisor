@@ -226,6 +226,14 @@ def test_no_sit_today_when_lineup_changes_take_effect_tomorrow():
     plan, _ = plan_sits(ctx(lineup_effective="tomorrow"), Build())
 
     assert plan is not None and [s.on for s in plan.moves] == [DAYS[1]]
+    # the bench move for Sunday is made on Saturday: made on Sunday it counts from Monday
+    assert [s.make_on for s in plan.moves] == [DAYS[0]]
+
+
+def test_a_sit_is_made_on_its_day_when_lineup_changes_take_effect_today():
+    plan, _ = plan_sits(ctx(), Build())
+
+    assert plan is not None and [s.make_on for s in plan.moves] == [s.on for s in plan.moves]
 
 
 def test_no_sit_when_nobody_starts():

@@ -63,6 +63,7 @@ from h2h_advisor.analysis.streamers import (
     effective_start,
     first_play_day,
     il_slots,
+    make_on,
     park_candidates,
     pool_exhausted,
 )
@@ -1941,11 +1942,11 @@ class Advisor:
                 else f"{m.released.name} dropped{then} (weakest ROS{'; he plays until then' if later else ''})"
             )
             when = ""
-            if later and settings.lineup_effective == "tomorrow":
+            if later and m.on is not None and make_on(settings, m.on) != m.on:
                 # a move counts from the next day: made on the game day, it misses his game
-                by = m.on - timedelta(days=1)
-                when = f" for {m.on:%a} {m.on.isoformat()}, his first game back (make the move on {by:%a}),"
-            elif later:
+                act = make_on(settings, m.on)
+                when = f" for {m.on:%a} {m.on.isoformat()}, his first game back (make the move on {act:%a}),"
+            elif later and m.on is not None:
                 when = f" on {m.on:%a} {m.on.isoformat()}, his first game back,"
             facts.append(
                 f"Assumes {_with_status(m.activated, 'healthy')} is moved out of IL{when} and {room}: he "
@@ -1956,7 +1957,11 @@ class Advisor:
             n = len(week.il_open)
             slots = "IL slot" if n == 1 else f"{n} IL slots"
             first = week.il_open[0]
-            when = "" if first <= effective_start(week.settings, ctx.today) else f" from {first.isoformat()}"
+            when = ""
+            if first > effective_start(week.settings, ctx.today):
+                act = make_on(week.settings, first)
+                # where a move counts from tomorrow, the park is made the day before the slot frees
+                when = f" from {first.isoformat()}" + (f" (make the move on {act:%a})" if act != first else "")
             who = "him" if len(week.parks) == 1 else "one of them"
             facts.append(
                 f"Open {slots}{when}: {names} IL-eligible today - move {who} there and add without "
