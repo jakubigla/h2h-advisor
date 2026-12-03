@@ -495,6 +495,47 @@ def test_plan_adds_a_waiver_player_after_he_clears_when_the_claim_costs_the_drop
     assert move.usable_days == [day(4)]
 
 
+def test_plan_keeps_the_sure_claim_when_waiting_gains_only_a_little():
+    # W clears day 1 and plays days 2-4; D plays only day 1. Adding W on day 2 if still free
+    # keeps D's one game, a little more than the claim; not enough to stake W on nobody
+    # claiming him first.
+    ctx, claim, pool = _waiver_ctx([day(2), day(3), day(4)], [day(1)])
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.claim, move.if_free) == (day(1), True, False)
+    assert move.drop_days_given_up == [day(1)]
+
+
+def test_plan_keeps_the_sure_claim_in_a_tomorrow_league_too():
+    ctx, _, pool = _waiver_ctx([day(3), day(4)], [day(1), day(2)])
+    ctx = replace(ctx, settings=replace(ctx.settings, lineup_effective="tomorrow"))
+    claim = fa("w", "W", on_waivers=True, waiver_clear=day(2))
+    (move,) = plan_adds(ctx, [claim], pool).moves
+    assert (move.on, move.make_on, move.claim, move.if_free) == (day(2), day(1), True, False)
+
+
+def test_plan_prefers_a_sure_free_agent_to_a_slightly_better_one_who_must_clear_unclaimed():
+    # W (on waivers, clears day 1) and G (free) both play days 3-4; D plays days 1-2, so
+    # either is added on day 3. W is a touch better, but only if no team claims him first.
+    def scaled(k: float) -> StatLine:
+        return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
+
+    ctx, _, pool = streaming_ctx(
+        {"w": [day(3), day(4)], "g": [day(3), day(4)]},
+        fa_per_game={"w": scaled(1.8), "g": scaled(1.78)},
+    )
+    team_days = {
+        "MMM": WEEK_DAYS,
+        "OOO": WEEK_DAYS,
+        "DDD": [day(1), day(2)],
+        "W": [day(3), day(4)],
+        "G": [day(3), day(4)],
+    }
+    ctx = replace(ctx, schedule=make_schedule(team_days))
+    waiver, free = fa("w", "W", on_waivers=True, waiver_clear=day(1)), fa("g", "G")
+    moves = plan_adds(ctx, [waiver, free], pool).moves
+    assert [(m.add.key, m.on, m.if_free) for m in moves] == [("g", day(3), False)]
+
+
 def test_plan_prefers_the_sure_claim_to_an_add_that_hopes_he_clears_unclaimed():
     # D never plays: the claim on day 1 and an add on day 3 score the same.
     ctx, claim, pool = _waiver_ctx([day(3), day(4)], [])

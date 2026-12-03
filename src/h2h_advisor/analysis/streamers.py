@@ -736,8 +736,8 @@ def plan_adds(
     player who plays today is not dropped before he has played. A move can drop an
     earlier planned add after his last useful game. A waiver claim is dated on the day it
     clears (or the first day a move counts, if later), since its drop goes then; a waiver
-    player dated later is a free-agent add if he clears unclaimed (`if_free`), and loses a
-    tie to the sure claim. Conservative on purpose: a move must clear the objective's
+    player dated later is a free-agent add if he clears unclaimed (`if_free`), marked down by
+    the minimum gain (`risk`) so he replaces a sure claim only when clearly better. Conservative on purpose: a move must clear the objective's
     minimum gain (net of the games the drop gives up, so one bar whether he starts or not);
     nothing above replacement level is dropped unless the user named him in
     `drop_first` (player keys to drop first), and a one-win week already PLAN_SAFE is left alone.
@@ -761,8 +761,13 @@ def plan_adds(
         either way), the one with more games wins (Sat's swap, not Sun's that skips a game)."""
         return sum(weights.get(o.category, 0.0) * o.win_prob for o in a.categories)
 
-    def rank(a: WeekAnalysis) -> tuple[float, float]:
-        return round(score(a), 9), tiebreak(a)
+    def risk(moves: tuple[PlannedMove, ...]) -> float:
+        """What the plan's `if_free` adds are marked down: each must beat the sure claim by the
+        objective's minimum gain, since another team may claim him first."""
+        return min_gain * sum(m.if_free for m in moves)
+
+    def state_rank(st: _PlanState) -> tuple[float, float]:
+        return round(score(st.analysis) - risk(st.moves), 9), tiebreak(st.analysis)
 
     def plan(moves: list[PlannedMove], analysis: WeekAnalysis, reason: str | None) -> AddPlan:
         ordered = sorted(moves, key=lambda m: (m.on, m.add.key))
@@ -861,9 +866,11 @@ def plan_adds(
                     if gain < bar:
                         continue  # not worth what the drop costs
                     sure = day == (_claim_day(f, days) or day)  # no other team can take him first
-                    options.append(((*rank(new), sure, day.toordinal()), new, swapped, f, drop, day, starting, park))
-        # a sure move wins a tie over an add that hopes he clears unclaimed; then later
-        # wins a full tie: more information
+                    marked = round(score(new) - (0.0 if sure else min_gain), 9)
+                    key = (marked, tiebreak(new), sure, day.toordinal())
+                    options.append((key, new, swapped, f, drop, day, starting, park))
+        # an add that hopes he clears unclaimed is marked down by `min_gain` (`risk`), and a
+        # sure move wins what is still a tie; then later wins a full tie: more information
         options.sort(key=lambda o: o[0], reverse=True)
         # One day per (add, drop): the same swap made on four different days would fill
         # the beam with one idea and crowd out a chain (today's add, a swap later).
@@ -935,7 +942,7 @@ def plan_adds(
         if not nxt:
             break
         beam = _with_best_per_day(
-            sorted(nxt.values(), key=lambda st: rank(st.analysis), reverse=True),
+            sorted(nxt.values(), key=state_rank, reverse=True),
             PLAN_BEAM,
             lambda st: st.moves[-1].on,
         )
@@ -948,7 +955,12 @@ def plan_adds(
     best = max(
         finished,
         # fewer players off the roster only after the existing ties: games still come first
-        key=lambda st: (round(score(st.analysis), 6), -len(st.moves), tiebreak(st.analysis), -roster_drops(st)),
+        key=lambda st: (
+            round(score(st.analysis) - risk(st.moves), 6),
+            -len(st.moves),
+            tiebreak(st.analysis),
+            -roster_drops(st),
+        ),
     )
     return plan(list(best.moves), best.analysis, None if best.moves else "no move improves this week's outlook")
 

@@ -39,5 +39,7 @@ before `waiver_clear` whatever `make_on` says. The claim releases the drop when 
 is why it is dated `waiver_clear`. `if_free: true` means he is on waivers until `waiver_clear` and the
 plan adds him later, as a free agent, if no team claims him: a claim now would release the drop on
 `waiver_clear` and lose his games before `on`. Write it "<make_on>: add X if he is still free (on
-waivers, clears <waiver_clear>)" and say another team may claim him first.
+waivers, clears <waiver_clear>)" and say another team may claim him first. The plan picks one only
+when it beats the sure claim by the minimum gain, but its totals and later moves count him as added:
+if he is claimed, call `plan_adds` again for the days left.
 Past Sunday nothing is reliable (next week's schedule may not be set).
