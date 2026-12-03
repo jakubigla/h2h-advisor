@@ -65,7 +65,8 @@
   league both count only this week's chase categories: punted ones you are losing (50% or
   less) and strong ones already safe weigh 0 (a punted one you are winning counts), and each category's win chance counts only inside 10-90% (1% to 5% TPM, or 94%
   to 99% STL, adds nothing; 8% to 40% REB counts from 10%). `per_cat_delta` stays raw, so it
-  can still show a move in a decided category: don't quote that one.
+  can still show a move in a decided category: never credit that one (name it only to say it does
+  not count this week).
 - `drop_ros_value` / `add_ros_value`: rest-of-season value for this league's build (the mean of
   the category values over the categories not punted: BBM's, or in Yahoo mode z-scores of Yahoo's
   projections over the league's rostered players), so a punt-PTS shot-blocker is not a throwaway
