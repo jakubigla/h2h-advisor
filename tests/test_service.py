@@ -17,6 +17,7 @@ import pytest
 from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
 from h2h_advisor.analysis.projection import lineup_by_day
+from h2h_advisor.analysis.sits import SitPlan
 from h2h_advisor.analysis.streamers import IlMove
 from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
@@ -742,6 +743,24 @@ def test_analyze_week_envelope_has_objective_build_and_targets(make):
     assert data["expected_cats_won"] == data["analysis"].expected_cats_won
     assert len(data["targets"]) == 5
     assert "build" in data and "at_risk_strong" in data
+    assert (data["sits"] is None) != (data["sit_reason"] is None)
+
+
+def test_brief_carries_sits_and_says_they_ignore_the_planned_adds(make, monkeypatch):
+    seen = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert (seen["sits"] is None) != (seen["sit_reason"] is None)
+
+    plan = SitPlan([], {}, "categories", 4.0, 4.2, 0.5, 0.6)
+    monkeypatch.setattr(service_module, "plan_sits", lambda ctx, build: (plan, None))
+    brief = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert brief["sits"] is plan and brief["sit_reason"] is None
+    said = "Sits are scored on the roster as it is, without the planned adds"
+    assert brief["potential"].moves and said in brief["facts"]
+
+    monkeypatch.setattr(service_module, "plan_sits", lambda ctx, build: (None, "none pays"))
+    brief = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert brief["sits"] is None and brief["sit_reason"] == "none pays"
+    assert brief["potential"].moves and said not in brief["facts"]
 
 
 # -- free agents, BBM league match, waivers ------------------------------------------

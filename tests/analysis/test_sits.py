@@ -1,0 +1,235 @@
+from datetime import date, timedelta
+
+from h2h_advisor.analysis.build import Build
+from h2h_advisor.analysis.outlook import WeekContext, analyze_week
+from h2h_advisor.analysis.projection import lineup_by_day
+from h2h_advisor.analysis.sits import _sit, plan_sits
+from h2h_advisor.analysis.streamers import PLAN_MIN_GAIN_CATS
+from h2h_advisor.models import NINE_CAT, Category, LeagueSettings, Matchup, Player, RosterEntry, StatLine
+
+C = Category
+WEEK_START, WEEK_END = date(2026, 11, 23), date(2026, 11, 29)
+TODAY = date(2026, 11, 28)  # Sat: Sat and Sun left
+DAYS = [TODAY, TODAY + timedelta(days=1)]
+
+GUARD = StatLine(fgm=6, fga=13, ftm=3, fta=3.5, tpm=3, pts=18, reb=4, ast=7, stl=1.8, blk=0.3, to=1.5)
+OPP_GUARD = StatLine(fgm=6, fga=13, ftm=3, fta=3.5, tpm=1, pts=16, reb=4, ast=3, stl=0.8, blk=0.3, to=2.0)
+# a big who gives turnovers and little else in the categories still in play
+BIG = StatLine(fgm=6, fga=11, ftm=2, fta=4, tpm=0, pts=14, reb=10, ast=0.5, stl=0.3, blk=1.0, to=3.5)
+OPP_BIG = StatLine(fgm=7, fga=12, ftm=2, fta=3, tpm=0, pts=16, reb=12, ast=1.0, stl=0.5, blk=2.0, to=2.5)
+
+# Me: far behind in FG%, FT%, PTS, REB, BLK; far ahead in TPM, AST, STL; TO one behind.
+MY_NOW = StatLine(fgm=150, fga=380, ftm=60, fta=95, tpm=60, pts=420, reb=150, ast=64, stl=22.4, blk=10, to=55)
+OPP_NOW = StatLine(fgm=190, fga=370, ftm=80, fta=95, tpm=25, pts=520, reb=230, ast=70, stl=18, blk=30, to=54)
+
+
+def player(key: str, team: str, positions: tuple[str, ...]) -> Player:
+    return Player(key, key, team, positions, None)
+
+
+BIG_PLAYER = player("B", "CCC", ("C",))
+
+
+def ctx(*, my_now=MY_NOW, per_game=None, scoring_type="categories", bench=(), lineup_effective="today"):
+    my = [
+        RosterEntry(player("G1", "AAA", ("PG",)), "G"),
+        RosterEntry(player("G2", "BBB", ("SG",)), "G"),
+        RosterEntry(BIG_PLAYER, "C"),
+        *bench,
+    ]
+    opp = [
+        RosterEntry(player("OG1", "DDD", ("PG",)), "G"),
+        RosterEntry(player("OG2", "EEE", ("SG",)), "G"),
+        RosterEntry(player("OB", "FFF", ("C",)), "C"),
+    ]
+    teams = frozenset({"AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"})
+    settings = LeagueSettings(
+        league_id="L1",
+        name="League",
+        categories=NINE_CAT,
+        roster_slots={"G": 2, "C": 1, "BN": 2, "IL": 1},
+        max_adds_per_week=4,
+        week_start=WEEK_START,
+        week_end=WEEK_END,
+        current_week=5,
+        lineup_effective=lineup_effective,
+        scoring_type=scoring_type,
+    )
+    pg = {"G1": GUARD, "G2": GUARD, "B": BIG, "OG1": OPP_GUARD, "OG2": OPP_GUARD, "OB": OPP_BIG} | (per_game or {})
+    values = {k: 1.0 for k in pg} | {"B2": 0.5}
+    return WeekContext(
+        settings=settings,
+        matchup=Matchup("L1", 5, "T2", "Opp", my_now, OPP_NOW, 0),
+        my_roster=my,
+        opp_roster=opp,
+        per_game=pg,
+        values=values,
+        ros_values={},
+        schedule={d: teams for d in DAYS},
+        today=TODAY,
+    )
+
+
+def win(c: WeekContext, cat: Category) -> float:
+    return next(o.win_prob for o in analyze_week(c).categories if o.category is cat)
+
+
+def test_sits_the_turnover_big_on_both_days_when_the_counting_categories_are_won():
+    plan, reason = plan_sits(ctx(), Build())
+
+    assert reason is None and plan is not None
+    assert [(s.on, s.player.key, s.slot) for s in plan.moves] == [(DAYS[0], "B", "C"), (DAYS[1], "B", "C")]
+    # By hand: TO me 55 + 2 * (1.5 + 1.5) = 61, opponent 54 + 2 * (2 + 2 + 2.5) = 67. Variance
+    # 1.3^2 / 1.8 per unit of mean over 19 turnovers to come (6 mine, 13 theirs): sd 4.22, so
+    # P(win TO) = Phi(6 / 4.22) = 0.922, from 0.42 with the big playing.
+    assert round(win(ctx(), C.TO), 2) == 0.42
+    after = win(_sit(_sit(ctx(), BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1]), C.TO)
+    assert round(after, 3) == 0.922
+    assert plan.expected_cats_won - plan.base_expected_cats > 0.45
+    assert sum(s.per_cat_delta[C.TO] for s in plan.moves) == after - win(ctx(), C.TO)
+
+
+def test_no_sits_when_turnovers_are_already_won():
+    plan, reason = plan_sits(ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 30})), Build())
+
+    assert plan is None
+    assert reason is not None and "clears the bar" in reason
+
+
+def test_no_sit_that_costs_a_swing_category_more_than_turnovers_gain():
+    # The big is the playmaker now: AST and STL are coin flips he decides.
+    playmaker = StatLine(**{**vars(BIG), "ast": 6.0, "stl": 1.5})
+    close = StatLine(**{**vars(MY_NOW), "ast": 45, "stl": 12.5})
+    c = ctx(my_now=close, per_game={"B": playmaker})
+    assert 0.4 < win(c, C.AST) < 0.7 and 0.4 < win(c, C.STL) < 0.7
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is None or all(s.player.key != "B" for s in plan.moves)
+
+
+def test_no_sit_for_a_punted_category_under_half():
+    plan, reason = plan_sits(ctx(), Build(punt=frozenset({C.TO})))
+
+    assert plan is None and reason is not None
+
+
+def test_no_sit_below_the_bar_in_a_categories_league():
+    # The big gives 0.6 turnovers a game: both sits are worth ~0.018 categories, over the
+    # one-win bar (0.01) but under the categories bar (0.05).
+    low = ctx(per_game={"B": StatLine(**{**vars(BIG), "to": 0.6})})
+    with_both = _sit(_sit(low, BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1])
+    assert 0.01 < analyze_week(with_both).expected_cats_won - analyze_week(low).expected_cats_won < 0.05
+
+    plan, _ = plan_sits(low, Build())
+
+    assert plan is None
+
+
+def test_a_punted_category_at_exactly_half_is_conceded():
+    # TO projected 67-67: a coin flip, punted, so no credit and no sit for it.
+    tied = ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 54}))
+    assert win(tied, C.TO) == 0.5
+
+    assert plan_sits(tied, Build(punt=frozenset({C.TO})))[0] is None
+    assert plan_sits(tied, Build())[0] is not None
+
+
+def test_a_bench_player_takes_the_open_slot_and_is_sat_in_turn():
+    # The backup gives turnovers too: once he slides into C, he is benched as well.
+    backup = RosterEntry(player("B2", "GGG", ("C",)), "BN")
+    c = ctx(bench=[backup], per_game={"B2": StatLine(fgm=2, fga=4, pts=5, reb=5, blk=0.5, to=1.5)})
+
+    sat = _sit(c, BIG_PLAYER, DAYS[0])
+    lineups = lineup_by_day(sat.my_roster, sat.per_game, sat.values, sat.schedule, DAYS, sat.settings.roster_slots,
+                            active_days=sat.active_days)  # fmt: skip
+    assert lineups[DAYS[0]]["B2"] == "C" and "B" not in lineups[DAYS[0]]
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is not None
+    assert [(s.on, s.player.key, s.slot) for s in plan.moves] == [
+        (DAYS[0], "B", "C"), (DAYS[0], "B2", "C"), (DAYS[1], "B", "C"), (DAYS[1], "B2", "C"),
+    ]  # fmt: skip
+    assert plan.starts == {}
+
+
+def test_the_plan_names_who_starts_in_the_open_slot_and_stops_within_the_spare_gain():
+    # The backup's 0.2 turnovers a game: benching him too still adds a little TO, but less
+    # than the spare gain, so the plan stops at the big and says the backup starts for him.
+    backup = RosterEntry(player("B2", "GGG", ("C",)), "BN")
+    c = ctx(bench=[backup], per_game={"B2": StatLine(fgm=2, fga=4, pts=5, reb=5, blk=0.5, to=0.2)})
+    both = _sit(_sit(c, BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1])
+    b2 = backup.player
+    extra = analyze_week(_sit(_sit(both, b2, DAYS[0]), b2, DAYS[1])).expected_cats_won
+    assert 0 < extra - analyze_week(both).expected_cats_won < 0.02
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is not None
+    assert [(s.on, s.player.key) for s in plan.moves] == [(DAYS[0], "B"), (DAYS[1], "B")]
+    assert plan.starts == {DAYS[0]: [b2], DAYS[1]: [b2]}
+
+
+def test_one_win_league_never_gives_away_a_punted_category_it_is_winning():
+    # PTS is punted for the season but won this week (~90%), and a scorer big gives both the
+    # points and the turnovers: benching him trades PTS for TO, a worse week.
+    scorer = StatLine(fgm=11, fga=20, ftm=6, fta=8, tpm=0, pts=28, reb=10, ast=0.5, stl=0.3, blk=1.0, to=2.6)
+    now = StatLine(**{**vars(MY_NOW), "ftm": 88, "pts": 522, "to": 61})
+    c = ctx(my_now=now, per_game={"B": scorer}, scoring_type="one_win")
+    assert win(c, C.PTS) > 0.85 and win(c, C.TO) < 0.2
+
+    plan, _ = plan_sits(c, Build(punt=frozenset({C.PTS})))
+
+    assert plan is None
+
+
+def test_the_greedy_crosses_a_valley_deeper_than_the_bar():
+    # TO far behind and AST a swing: the best single sit (the big, Saturday) loses more than
+    # the bar, because a few turnovers barely move a 2% TO; the sits after it swing TO and pay.
+    passer = StatLine(**{**vars(BIG), "ast": 4.0, "stl": 0.3, "to": 4.5})
+    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 62, "ast": 45}), per_game={"B": passer})
+    base = analyze_week(c).expected_cats_won
+    starters = [e.player for e in c.my_roster]
+    best_single = max(analyze_week(_sit(c, p, d)).expected_cats_won - base for p in starters for d in DAYS)
+    assert best_single < -PLAN_MIN_GAIN_CATS
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is not None
+    assert (DAYS[0], "B") in {(s.on, s.player.key) for s in plan.moves}
+    assert plan.expected_cats_won - plan.base_expected_cats > 0.2
+
+
+def test_a_sit_that_an_equal_bench_player_fills_changes_nothing_and_is_not_listed():
+    # The backup is the big's twin: benching the big alone moves nothing.
+    twin = RosterEntry(player("B2", "GGG", ("C",)), "BN")
+    c = ctx(bench=[twin], per_game={"B2": BIG})
+    assert analyze_week(_sit(c, BIG_PLAYER, DAYS[0])).expected_cats_won == analyze_week(c).expected_cats_won
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is None or all(s.player.key not in {"B", "B2"} for s in plan.moves)
+
+
+def test_one_win_league_sits_for_the_deciding_category():
+    # FT% won too: four won, five lost; TO decides the week.
+    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "ftm": 88}), scoring_type="one_win")
+
+    plan, _ = plan_sits(c, Build())
+
+    assert plan is not None and plan.objective == "one_win"
+    assert plan.matchup_win_prob - plan.base_win_prob > 0.3
+
+
+def test_no_sit_today_when_lineup_changes_take_effect_tomorrow():
+    plan, _ = plan_sits(ctx(lineup_effective="tomorrow"), Build())
+
+    assert plan is not None and [s.on for s in plan.moves] == [DAYS[1]]
+
+
+def test_no_sit_when_nobody_starts():
+    c = ctx()
+    idle = WeekContext(**{**vars(c), "schedule": {d: frozenset() for d in DAYS}})
+
+    assert plan_sits(idle, Build())[0] is None

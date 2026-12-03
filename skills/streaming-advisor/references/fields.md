@@ -40,6 +40,15 @@
   his reason: back from IL (the plan counts him), makes room for <player> from IL (dropped for that
   return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out).
 
+- `sits` or `sit_reason` (also in `analyze_week(`): starts worth more on the bench. `sits` has dated
+  `moves` (`on`, `player`, `slot` he leaves, `per_cat_delta`, `gain`), `objective`, and
+  `base_expected_cats` -> `expected_cats_won`, `base_win_prob` -> `matchup_win_prob` with every
+  sit made. A move's `gain` is on top of the sits picked before it (the engine's order, not the
+  date's); a negative one pays only together with the rest, so present the list as a whole.
+  Benching a starter can open his slot to a bench player with a game, who is then scored too:
+  `starts` maps each such day to the bench players the totals assume start (empty when none).
+  Scored on the roster as it is, without the planned adds. `sit_reason` when none pays.
+
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
   `win_prob`; now and projected totals for both sides.

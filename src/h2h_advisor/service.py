@@ -54,6 +54,7 @@ from h2h_advisor.analysis.projection import (
     lineup_by_day,
     projected_rest,
 )
+from h2h_advisor.analysis.sits import plan_sits
 from h2h_advisor.analysis.streamers import (
     IlMove,
     StreamerOption,
@@ -533,7 +534,9 @@ class Advisor:
             if week is None:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
-            return self._envelope(call, _analysis_data(analyze_week_ctx(week.ctx), build))
+            sits, sit_reason = plan_sits(week.ctx, build)
+            data = {**_analysis_data(analyze_week_ctx(week.ctx), build), "sits": sits, "sit_reason": sit_reason}
+            return self._envelope(call, data)
 
     def rank_streamers(
         self,
@@ -1810,7 +1813,8 @@ class Advisor:
 
     def _brief(self, call: _Call, lid: str, horizon: Horizon, refresh: bool) -> dict[str, Any]:
         empty = {"analysis": None, "streamers": [], "streamer_reason": None,
-                 "upgrades": [], "claims": {}, "facts": [], "potential": None}  # fmt: skip
+                 "upgrades": [], "claims": {}, "facts": [], "potential": None,
+                 "sits": None, "sit_reason": None}  # fmt: skip
         # The status block always uses the whole week's day pages (shared by every
         # league, one load per date per call); the horizon only shapes streamers.
         week = self._week(call, lid, "rest_of_week", refresh)
@@ -1818,11 +1822,14 @@ class Advisor:
             return empty
         build = self._build_for(call, lid, week)
         analysis = analyze_week_ctx(week.ctx)
+        sits, sit_reason = plan_sits(week.ctx, build)
         brief = {
             **empty,
             "name": week.settings.name,
             "analysis": _analysis_data(analysis, build),
             "facts": self._facts(call, lid, week, analysis),
+            "sits": sits,
+            "sit_reason": sit_reason,
         }
         fas = self._week_free_agents(call, lid, week, refresh)
         if fas is not None:
@@ -1853,6 +1860,8 @@ class Advisor:
                 parks=week.parks,
                 il_open=week.il_open,
             )
+            if sits is not None and brief["potential"].moves:
+                brief["facts"].append("Sits are scored on the roster as it is, without the planned adds")
             adds = [*_option_adds(options), *(u.add.key for u in upgrades)]
             brief.update(
                 streamers=options,
