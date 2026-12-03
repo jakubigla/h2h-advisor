@@ -147,6 +147,8 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   that day's games. A move to make after today is to prepare, not do. The drop plays until the
   day before `on` (`drop_days_given_up` starts at `on`), so a move whose `make_on` is today never
   waits for his game today.
+  A move with `claim: true` is the exception: place the claim now, since it must be in before
+  `waiver_clear` whatever `make_on` says.
 - **Store the user's guidance on a player as a note, at once, without asking.** "Keep him for a
   while" -> `add_note(kind="keep")`; "drop him", "he's useless" -> `add_note(kind="drop_first")`.
   Put their reason in `reason`; `until` = the matchup week's last day for "this week", else the
