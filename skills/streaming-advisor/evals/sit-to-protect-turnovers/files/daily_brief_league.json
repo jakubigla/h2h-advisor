@@ -21,7 +21,7 @@
    "streamer_reason": "no adds left this week",
    "upgrades": [],
    "claims": {},
-   "sits": {"objective": "categories", "base_expected_cats": 4.6, "expected_cats_won": 5.1,
+   "sits": {"objective": "categories", "starts": {}, "base_expected_cats": 4.6, "expected_cats_won": 5.1,
      "base_win_prob": 0.04, "matchup_win_prob": 0.04, "moves": [
        {"on":"2026-11-28","player":{"name":"Turnover Big","nba_team":"CHA","positions":["C"],"status":null},"slot":"C","gain":0.287,"per_cat_delta":{"FG_PCT":-0.004,"FT_PCT":0.001,"TPM":0.0,"PTS":0.0,"REB":0.0,"AST":-0.003,"STL":-0.001,"BLK":0.0,"TO":0.29}},
        {"on":"2026-11-29","player":{"name":"Turnover Big","nba_team":"CHA","positions":["C"],"status":null},"slot":"C","gain":0.213,"per_cat_delta":{"FG_PCT":-0.003,"FT_PCT":0.001,"TPM":0.0,"PTS":0.0,"REB":0.0,"AST":-0.002,"STL":-0.001,"BLK":0.0,"TO":0.216}}]},

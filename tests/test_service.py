@@ -750,12 +750,17 @@ def test_brief_carries_sits_and_says_they_ignore_the_planned_adds(make, monkeypa
     seen = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     assert (seen["sits"] is None) != (seen["sit_reason"] is None)
 
-    plan = SitPlan([], "categories", 4.0, 4.2, 0.5, 0.6)
+    plan = SitPlan([], {}, "categories", 4.0, 4.2, 0.5, 0.6)
     monkeypatch.setattr(service_module, "plan_sits", lambda ctx, build: (plan, None))
     brief = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
     assert brief["sits"] is plan and brief["sit_reason"] is None
     said = "Sits are scored on the roster as it is, without the planned adds"
-    assert (said in brief["facts"]) == bool(brief["potential"].moves)
+    assert brief["potential"].moves and said in brief["facts"]
+
+    monkeypatch.setattr(service_module, "plan_sits", lambda ctx, build: (None, "none pays"))
+    brief = make().advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert brief["sits"] is None and brief["sit_reason"] == "none pays"
+    assert brief["potential"].moves and said not in brief["facts"]
 
 
 # -- free agents, BBM league match, waivers ------------------------------------------

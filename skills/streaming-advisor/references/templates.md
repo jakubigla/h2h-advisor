@@ -38,10 +38,10 @@ The data line names the sources in `ages`: in Yahoo mode, "Data: Yahoo 8 min old
 | 2 | Waiver Guy - on waivers, clears Fri (claim) | Spare Guard | Sat (G) | - | +AST (+0.2 cats) | 2 |
 
 #### Sit (only when `sits` has moves)
-| Day | Move to bench | Slot he leaves | Wins | Costs |
-|---|---|---|---|---|
-| Sat 28 (today, before his game) | Turnover Big | C | +TO | -FG_PCT (small) |
-| Sun 29 | Turnover Big | C | +TO | - |
+| Day | Move to bench | Slot he leaves | Start in his place (`starts`) | Wins | Costs |
+|---|---|---|---|---|---|
+| Sat 28 (today, before his game) | Turnover Big | C | Backup Big | +TO | -FG_PCT (small) |
+| Sun 29 | Turnover Big | C | - (nobody) | +TO | - |
 With both sits: 4.6 -> 5.1 expected categories. A lineup change, no add used.
 
 #### Long-term upgrades

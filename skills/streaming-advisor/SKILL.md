@@ -174,6 +174,8 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 - **When `sits` lists moves, write each as "move X to the bench on <day>, before his game".** A
   sit is a lineup change, never a drop, and spends no add: once the counting categories you lead
   are safe, a starter who gives turnovers (or drags FG_PCT / FT_PCT) is worth more on the bench.
+  When `starts` names a bench player for that day, say "and start Y in his place": the totals
+  assume he plays, and Yahoo leaves the slot empty unless the user moves him in.
   Quote what each sit wins and costs from `per_cat_delta` and the plan's total (`expected_cats_won`
   or `matchup_win_prob`, before and after). Date them like adds: today's are to do, later ones
   are to prepare, and the list changes with each day's games, so re-read before acting.

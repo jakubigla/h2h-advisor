@@ -45,7 +45,8 @@
   `base_expected_cats` -> `expected_cats_won`, `base_win_prob` -> `matchup_win_prob` with every
   sit made. A move's `gain` is on top of the sits picked before it (the engine's order, not the
   date's); a negative one pays only together with the rest, so present the list as a whole.
-  Benching a starter can open his slot to a bench player with a game, who is then scored too.
+  Benching a starter can open his slot to a bench player with a game, who is then scored too:
+  `starts` maps each such day to the bench players the totals assume start (empty when none).
   Scored on the roster as it is, without the planned adds. `sit_reason` when none pays.
 
 ## `analysis` (also `analyze_week(`)

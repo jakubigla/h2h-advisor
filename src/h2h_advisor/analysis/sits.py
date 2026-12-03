@@ -26,6 +26,7 @@ from h2h_advisor.models import Category, Player
 # Most sits a plan lists: each greedy step rescores every remaining start, and a list
 # longer than this is no longer a tweak to the lineup but a different week.
 MAX_SITS = 12
+_NO_CHANGE = 1e-9  # a sit that moves the objective less than this changes nothing
 
 
 @dataclass(frozen=True)
@@ -42,11 +43,21 @@ class Sit:
 @dataclass(frozen=True)
 class SitPlan:
     moves: list[Sit]
+    # per day with a sit: the bench players the numbers assume start in the open slots
+    # (they start that day in the plan's lineup and not in today's projected one)
+    starts: dict[date, list[Player]]
     objective: Literal["categories", "one_win"]
     base_expected_cats: float
     expected_cats_won: float
     base_win_prob: float
     matchup_win_prob: float
+
+
+@dataclass(frozen=True)
+class _Step:
+    sit: Sit
+    ctx: WeekContext
+    analysis: WeekAnalysis
 
 
 def _sit(ctx: WeekContext, player: Player, day: date) -> WeekContext:
@@ -59,77 +70,97 @@ def _sit(ctx: WeekContext, player: Player, day: date) -> WeekContext:
     return replace(ctx, active_days=active_days)
 
 
+def _lineups(ctx: WeekContext, days: list[date]) -> dict[date, dict[str, str]]:
+    return lineup_by_day(
+        ctx.my_roster,
+        ctx.per_game,
+        ctx.my_lineup_values,
+        ctx.schedule,
+        days,
+        ctx.settings.roster_slots,
+        active_days=ctx.active_days,
+    )
+
+
 def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple[SitPlan | None, str | None]:
     """Starts to bench, greedily, while the league objective rises; `None` and why when none pays.
 
     Each step benches the start (player, day) whose removal scores best, then reassigns that
-    day's lineup, so a bench player who slides into the open slot is scored too. The scoring
-    is the league objective: expected categories won in categories leagues, matchup win
-    probability with punted categories frozen in one-win leagues. A punted category at or
-    below 50% earns nothing, so no start is benched for it; every other category counts, a
-    safe strong one too. Unlike a stream (`in_play`), a sit spends no add, so a category's
-    margin above 90% is not free: what a sit takes from a won category is a real cost.
+    day's lineup, so a bench player who slides into the open slot is scored too (and named in
+    `starts`). The scoring is the league objective: expected categories won in categories
+    leagues, matchup win probability in one-win leagues. A punted category at or below 50% is
+    conceded: it earns nothing (frozen at its win probability in one-win), so no start is
+    benched for it. Every other category counts, a punted one you are winning and a safe
+    strong one too: unlike a stream (`in_play`), a sit spends no add, so a category's margin
+    above 90% is not free, and what a sit takes from a won category is a real cost.
 
-    Greedy steps run on through small or negative ones (benching one big rarely moves TO, four
-    together can), and the plan is the shortest prefix within the spare gain of the best one.
-    It is listed only when its total clears the plan bar, which is also what keeps noise out.
+    Greedy steps run on through small or negative ones (benching one big rarely moves TO, a
+    few together can), and stop once the running total falls more than the bar below zero (a
+    hole that deep is no valley worth crossing; it also ends the common no-sit week in a step
+    or two). A sit that changes nothing (an equal bench player takes the slot) is never a
+    step. The plan is the shortest prefix within the spare gain of the best one, listed
+    only when its total clears the plan bar, which is also what keeps noise out.
     """
     base = analyze_week(ctx)
     objective = base.objective
-    conceded = {o.category for o in base.categories if o.category in build.punt and o.win_prob <= 0.5}
-    frozen = {o.category: o.win_prob for o in base.categories if o.category in build.punt}
+    conceded = {o.category: o.win_prob for o in base.categories if o.category in build.punt and o.win_prob <= 0.5}
     min_gain, spare = (
         (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories" else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
     def score(a: WeekAnalysis) -> float:
         if objective == "one_win":
-            return matchup_win_prob([frozen.get(o.category, o.win_prob) for o in a.categories])
+            return matchup_win_prob([conceded.get(o.category, o.win_prob) for o in a.categories])
         return sum(o.win_prob for o in a.categories if o.category not in conceded)
 
     start = effective_start(ctx.settings, ctx.today)
     days = [d for d in remaining_days(ctx) if d >= start]
     players = {e.player.key: e.player for e in ctx.my_roster}
+    base_score = score(base)
     current, now = ctx, base
-    steps: list[tuple[Sit, WeekAnalysis]] = []
+    steps: list[_Step] = []
     for _ in range(max_sits):
-        lineups = lineup_by_day(
-            current.my_roster,
-            current.per_game,
-            current.my_lineup_values,
-            current.schedule,
-            days,
-            current.settings.roster_slots,
-            active_days=current.active_days,
-        )
-        best: tuple[float, str, date, WeekContext, WeekAnalysis, str] | None = None
-        for day in days:
-            for key, slot in sorted(lineups[day].items()):
+        best: tuple[float, _Step] | None = None
+        for day, lineup in _lineups(current, days).items():
+            for key, slot in sorted(lineup.items()):
                 trial = _sit(current, players[key], day)
                 new = analyze_week(trial)
                 gain = score(new) - score(now)
+                if abs(gain) < _NO_CHANGE:
+                    continue  # an equal bench player takes the slot: the sit changes nothing
                 if best is None or gain > best[0]:
-                    best = (gain, key, day, trial, new, slot)
+                    per_cat = {
+                        n.category: n.win_prob - o.win_prob for n, o in zip(new.categories, now.categories, strict=True)
+                    }
+                    best = (gain, _Step(Sit(day, players[key], slot, gain, per_cat), trial, new))
         if best is None:
             break
-        gain, key, day, current, new, slot = best
-        per_cat = {n.category: n.win_prob - o.win_prob for n, o in zip(new.categories, now.categories, strict=True)}
-        steps.append((Sit(day, players[key], slot, gain, per_cat), new))
-        now = new
+        step = best[1]
+        steps.append(step)
+        current, now = step.ctx, step.analysis
+        if score(now) - base_score < -min_gain:
+            break
 
-    totals = [score(a) - score(base) for _, a in steps]
+    totals = [score(s.analysis) - base_score for s in steps]
     if not totals or max(totals) < min_gain:
-        return None, "no bench move clears the bar: every start is worth more than the games it costs"
+        return None, "no bench move clears the bar: no start is worth benching for the games it costs"
     keep = next(i for i, t in enumerate(totals) if t >= max(max(totals) - spare, min_gain)) + 1
-    after = steps[keep - 1][1]
+    last = steps[keep - 1]
+    sat_days = sorted({s.sit.on for s in steps[:keep]})
+    before, after = _lineups(ctx, sat_days), _lineups(last.ctx, sat_days)
     return (
         SitPlan(
-            moves=sorted((s for s, _ in steps[:keep]), key=lambda s: (s.on, s.player.key)),
+            moves=sorted((s.sit for s in steps[:keep]), key=lambda s: (s.on, s.player.key)),
+            starts={
+                d: [players[k] for k in sorted(after[d]) if k not in before[d]]
+                for d in sat_days
+                if any(k not in before[d] for k in after[d])
+            },
             objective=objective,
             base_expected_cats=base.expected_cats_won,
-            expected_cats_won=after.expected_cats_won,
+            expected_cats_won=last.analysis.expected_cats_won,
             base_win_prob=base.matchup_win_prob,
-            matchup_win_prob=after.matchup_win_prob,
+            matchup_win_prob=last.analysis.matchup_win_prob,
         ),
         None,
     )
