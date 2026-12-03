@@ -480,6 +480,29 @@ def test_plan_dates_a_claim_on_its_clear_day_and_counts_the_drops_games_from_the
     assert move.usable_days == [day(3), day(4)]
 
 
+def test_plan_ranks_a_claim_by_its_clear_day_when_it_cuts_the_candidates():
+    # W (claim, clears day 1, plays days 3-4) looks best by a later day's gain he can no longer
+    # take; dated day 1 he costs D's two games. G (free, days 1-4) can wait for day 3. With one
+    # candidate kept, the cut must keep G.
+    def scaled(k: float) -> StatLine:
+        return StatLine(**{f: getattr(AVG, f) * k for f in AVG.__dataclass_fields__})
+
+    ctx, _, pool = streaming_ctx(
+        {"w": [day(3), day(4)], "g": [day(1), day(2), day(3), day(4)]},
+        fa_per_game={"w": scaled(1.8), "g": scaled(1.25)},
+    )
+    team_days = {
+        "MMM": WEEK_DAYS,
+        "OOO": WEEK_DAYS,
+        "DDD": [day(1), day(2)],
+        "W": [day(3), day(4)],
+        "G": [day(1), day(2), day(3), day(4)],
+    }
+    ctx = replace(ctx, schedule=make_schedule(team_days))
+    claim, free = fa("w", "W", on_waivers=True, waiver_clear=day(1)), fa("g", "G")
+    assert [m.add.key for m in plan_adds(ctx, [claim, free], pool, max_candidates=1).moves] == ["g"]
+
+
 def test_follow_up_attached_when_adds_remain():
     ctx, fas, pool = streaming_ctx(
         {"early": [day(0), day(1), day(2)], "late": [day(3), day(4)]},

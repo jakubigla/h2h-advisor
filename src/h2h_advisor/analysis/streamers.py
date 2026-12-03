@@ -103,7 +103,9 @@ class PlannedMove:
     gain: float  # what the move added when picked, in the plan's `objective` units
     adds_left_after: int
     ros_cost_flag: bool = False  # the drop is above replacement level
-    claim: bool = False  # the add is on waivers: a claim that clears on or before `on`
+    claim: bool = (
+        False  # the add is on waivers: a claim that clears on `on` (before it, if that is the first day a move counts)
+    )
     park: bool = False  # `drop` is moved to an open IL slot on `on`, not dropped
     # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
     make_on: date | None = None
@@ -724,8 +726,8 @@ def plan_adds(
 
     An add counts from his move day on and the drop leaves only from that day, so a
     player who plays today is not dropped before he has played. A move can drop an
-    earlier planned add after his last useful game. Waiver players can be claimed from
-    the day they clear. Conservative on purpose: a move must clear the objective's
+    earlier planned add after his last useful game. A waiver claim is dated on the day it
+    clears (or the first day a move counts, if later), since its drop goes then. Conservative on purpose: a move must clear the objective's
     minimum gain (net of the games the drop gives up, so one bar whether he starts or not);
     nothing above replacement level is dropped unless the user named him in
     `drop_first` (player keys to drop first), and a one-win week already PLAN_SAFE is left alone.
