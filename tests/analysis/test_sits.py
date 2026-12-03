@@ -4,6 +4,7 @@ from h2h_advisor.analysis.build import Build
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
 from h2h_advisor.analysis.projection import lineup_by_day
 from h2h_advisor.analysis.sits import _sit, plan_sits
+from h2h_advisor.analysis.streamers import PLAN_MIN_GAIN_CATS
 from h2h_advisor.models import NINE_CAT, Category, LeagueSettings, Matchup, Player, RosterEntry, StatLine
 
 C = Category
@@ -183,19 +184,21 @@ def test_one_win_league_never_gives_away_a_punted_category_it_is_winning():
     assert plan is None
 
 
-def test_the_greedy_crosses_a_valley_one_sit_alone_would_not():
-    # TO far behind (2%) and AST a swing: benching the big once costs a little AST for too
-    # few turnovers; benching him both days swings TO enough to pay.
-    passer = StatLine(**{**vars(BIG), "ast": 1.5, "stl": 0.3})
-    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 64, "ast": 55}), per_game={"B": passer})
-    assert win(c, C.TO) < 0.05
+def test_the_greedy_crosses_a_valley_deeper_than_the_bar():
+    # TO far behind and AST a swing: the best single sit (the big, Saturday) loses more than
+    # the bar, because a few turnovers barely move a 2% TO; the sits after it swing TO and pay.
+    passer = StatLine(**{**vars(BIG), "ast": 4.0, "stl": 0.3, "to": 4.5})
+    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "to": 62, "ast": 45}), per_game={"B": passer})
+    base = analyze_week(c).expected_cats_won
+    starters = [e.player for e in c.my_roster]
+    best_single = max(analyze_week(_sit(c, p, d)).expected_cats_won - base for p in starters for d in DAYS)
+    assert best_single < -PLAN_MIN_GAIN_CATS
 
     plan, _ = plan_sits(c, Build())
 
     assert plan is not None
-    assert [(s.on, s.player.key) for s in plan.moves] == [(DAYS[0], "B"), (DAYS[1], "B")]
-    assert min(s.gain for s in plan.moves) < 0
-    assert plan.expected_cats_won - plan.base_expected_cats > 0.05
+    assert (DAYS[0], "B") in {(s.on, s.player.key) for s in plan.moves}
+    assert plan.expected_cats_won - plan.base_expected_cats > 0.2
 
 
 def test_a_sit_that_an_equal_bench_player_fills_changes_nothing_and_is_not_listed():
