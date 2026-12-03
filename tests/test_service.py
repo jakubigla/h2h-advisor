@@ -1801,6 +1801,14 @@ def test_drop_first_player_scores_nothing_for_the_rest_of_the_week(make):
     assert other.ctx.active_days[SPARE.key]
 
 
+def test_a_drop_first_player_is_no_projected_rest(make):
+    # the note empties his days, but the source still has him playing: no rest to report
+    rig = make()
+    rig.advisor.add_note("drop_first", SPARE.name, A, "useless")
+    facts = rig.advisor.daily_brief([A]).data["leagues"][A]["facts"]
+    assert not [f for f in facts if f.startswith("Projected to sit") and SPARE.name in f]
+
+
 def test_drop_first_wins_over_keep_and_never_drop(make, monkeypatch):
     monkeypatch.setattr("h2h_advisor.analysis.streamers.MIN_GAIN", 1e-9)
     rig = make(config=Config(never_drop=[SPARE.name], projections="bbm"), espn=FakeEspn(mpg=28.0))
