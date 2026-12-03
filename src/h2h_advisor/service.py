@@ -275,6 +275,8 @@ class _Week:
     parks: list[RosterEntry] = field(default_factory=list)  # IL-eligible today, for an open IL slot
     il_open: tuple[date, ...] = ()  # the day each open IL slot is free (today, or a return day)
     on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
+    # the source's day projections before any IL plan: a drop the plan makes is no projected rest
+    projected_days: dict[str, set[date]] | None = None
 
 
 class Advisor:
@@ -1436,6 +1438,7 @@ class Advisor:
         }
         rotation = self._rotation(call, ctx, mine, never_drop, proj_minutes, refresh)
         keep = frozenset(rotation)
+        projected_days = ctx.active_days
         with_il, il_moves = activate_il(ctx, "mine", never_drop, keep)
         il_skipped: list[IlMove] = []
         if il_moves and (analyze_week_ctx(with_il).matchup_win_prob < analyze_week_ctx(ctx).matchup_win_prob):
@@ -1473,6 +1476,7 @@ class Advisor:
             parks,
             il_open,
             tuple(e.player for e in (*mine, *opp)),
+            projected_days,
         )
 
     def _rotation(
@@ -1889,8 +1893,9 @@ class Advisor:
         if close:
             facts.append("Close categories: " + ", ".join(f"{o.category.value} ({o.win_prob:.0%})" for o in close))
         for label, roster in (("me", ctx.my_roster), ("opponent", ctx.opp_roster)):
+            # read before the IL plan: a player it drops on a return day is not resting after it
             sitting = projected_rest(
-                roster, ctx.schedule, [d for d in analysis.days_left if d >= start], ctx.active_days
+                roster, ctx.schedule, [d for d in analysis.days_left if d >= start], week.projected_days
             )
             if sitting:
                 facts.append(
@@ -1927,13 +1932,17 @@ class Advisor:
                 "week than he adds: kept in IL, not counted"
             )
         for m in week.il_moves:
+            # a later return day is when the move is made: made today, the room's games before it are lost
+            later = m.on is not None and m.on > start
+            then = " then" if later else ""
             room = (
-                f"{_with_status(m.released)} moved to IL in his place (IL-eligible today): no drop"
+                f"{_with_status(m.released)} moved to IL in his place{then} (IL-eligible today): no drop"
                 if m.parked
-                else f"{m.released.name} dropped (weakest ROS)"
+                else f"{m.released.name} dropped{then} (weakest ROS{'; he plays until then' if later else ''})"
             )
+            when = f" on {m.on:%a} {m.on.isoformat()}, his first game back," if later else ""
             facts.append(
-                f"Assumes {_with_status(m.activated, 'healthy')} is moved out of IL and {room}: he "
+                f"Assumes {_with_status(m.activated, 'healthy')} is moved out of IL{when} and {room}: he "
                 "counts in every projection here; if he does not play, the outlook is lower"
             )
         if week.parks:
