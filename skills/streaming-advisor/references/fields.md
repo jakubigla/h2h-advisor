@@ -29,7 +29,8 @@
 - `analysis`: the week (below). `null` with other fields present = the week could not be analysed
   (relay the notice; still show `upgrades` and `claims`). A `null` league entry failed entirely.
 - `potential`: the best use of the adds left (a `plan_adds` plan) - `matchup_win_prob`,
-  `expected_cats_won`, `adds_used`, dated `moves` (`on`), `objective`: `categories` (it maximised
+  `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to make it),
+  `objective`: `categories` (it maximised
   expected categories in this week's chase categories; each move's `gain` is in categories) or `one_win` (matchup
   win probability; `gain` in probability).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
@@ -41,7 +42,8 @@
   return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out).
 
 - `sits` or `sit_reason` (also in `analyze_week(`): starts worth more on the bench. `sits` has dated
-  `moves` (`on`, `player`, `slot` he leaves, `per_cat_delta`, `gain`), `objective`, and
+  `moves` (`on` the day he sits, `make_on` the day to bench him, `player`, `slot` he leaves,
+  `per_cat_delta`, `gain`), `objective`, and
   `base_expected_cats` -> `expected_cats_won`, `base_win_prob` -> `matchup_win_prob` with every
   sit made. A move's `gain` is on top of the sits picked before it (the engine's order, not the
   date's); a negative one pays only together with the rest, so present the list as a whole.

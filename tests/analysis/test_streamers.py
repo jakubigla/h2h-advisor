@@ -981,6 +981,17 @@ def test_plan_waits_for_the_day_the_drop_has_played():
     assert day(0) not in move.drop_days_given_up
 
 
+@pytest.mark.parametrize(("effective", "before"), [("today", 0), ("tomorrow", 1)])
+def test_plan_moves_say_the_day_to_make_them(effective, before):
+    # a move counts from `on`; where lineup changes count from tomorrow it is made the day before
+    ctx, fas, pool = streaming_ctx(
+        {"late": [day(2), day(3), day(4)]}, fa_values={"late": 2.0}, lineup_effective=effective
+    )
+    plan = plan_adds(ctx, fas, pool)
+    assert plan.moves
+    assert all(m.make_on == m.on - timedelta(days=before) for m in plan.moves)
+
+
 def test_plan_moves_are_dated_in_order_and_count_adds_left():
     ctx, fas, pool = streaming_ctx(
         {"early": [day(0), day(1), day(2)], "late": [day(3), day(4)]},

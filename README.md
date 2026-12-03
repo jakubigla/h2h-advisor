@@ -253,7 +253,7 @@ local notes file (your short-lived guidance, see Configuration). None changes an
 | `get_schedule` | Which NBA teams play on each day between two dates (at most 14 days), from ESPN's scoreboard or Basketball Monster's daily pages |
 | `analyze_week` | Projected category outcome for the rest of the week, with swing categories |
 | `rank_streamers` | Ranked add/drop streaming moves for today or the rest of the week |
-| `plan_adds` | Dated add/drop plan for the rest of the week: the day to make each move; moves dated today are "do now" |
+| `plan_adds` | Dated add/drop plan for the rest of the week: the day each move counts from and the day to make it (`make_on`); moves to make today are "do now" |
 | `long_term_upgrades` | Free agents whose rest-of-season value beats someone on your roster |
 | `find_trades` | 1-for-1 trade ideas with the other managers: same rest-of-season band, better for your build, steered by Basketball Monster's Buy Low and Sell High tags when it is the source |
 | `get_history` | Results of this season's earlier matchup weeks |

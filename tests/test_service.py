@@ -1499,6 +1499,11 @@ def test_a_slot_freed_by_a_mid_week_return_opens_on_his_return_day(make):
     assert released not in {e.player.key for e in pool}
     facts = _il_facts(make(World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)))
     assert facts[-1].startswith(f"Open IL slot from 2026-11-28: {SPARE.name} (O)")
+    # where a move counts from tomorrow, the park is made the day before the slot frees
+    tomorrow = World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)
+    tomorrow.settings[A] = settings(A, "Hoops League", lineup_effective="tomorrow")
+    facts = _il_facts(make(tomorrow))
+    assert facts[-1].startswith(f"Open IL slot from 2026-11-28 (make the move on Fri): {SPARE.name} (O)")
     plan = make(
         World(my_slots=world.my_slots, yahoo_status=world.yahoo_status, day_games=world.day_games)
     ).advisor.plan_adds(A)

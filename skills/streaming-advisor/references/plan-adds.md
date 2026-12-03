@@ -28,11 +28,14 @@ Drops in a chain are throwaways or players the user noted `drop_first`; a player
 to keep is never one once noted. If the user names a keep or a drop in conversation, `add_note`
 first, then call `plan_adds` so the plan follows it.
 
-Each move has `on` (the day to make it), `usable_days` (games the add gives you from then),
+Each move has `on` (the first day it counts), `make_on` (the day to make it: `on`, or the day
+before where lineup changes count from tomorrow), `usable_days` (games the add gives you from `on`),
 `drop_days_given_up` (what you lose by dropping him that day) and `gain` (what it added when
 picked, in the plan's `objective` units: expected categories in a `categories` plan,
-win-probability points in a `one_win` plan). Present them in date order: "Today: ...", "Sat: ...". Say what
+win-probability points in a `one_win` plan). Present them in `make_on` order: "Today: ...", "Sat: ...". Say what
 today's moves are first; later ones are to prepare and may change as injuries and rest days
-move. `claim: true` means the add is on waivers now: bid (FAB) or claim before he clears, or
-add him after `waiver_clear` if he is still free. Waiting risks someone else taking him.
+move. `claim: true` means the add is on waivers now: bid (FAB) or claim now, since it must be in
+before `waiver_clear` whatever `make_on` says. Or add him after `waiver_clear` if he is still free;
+where lineup changes count from tomorrow, that add counts from the day after. Waiting risks someone
+else taking him.
 Past Sunday nothing is reliable (next week's schedule may not be set).

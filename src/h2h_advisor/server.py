@@ -239,7 +239,9 @@ def rank_streamers(
     "Plan adds",
     "Dated add/drop plan for the rest of the week in one league: which day to make "
     "each move so the dropped player plays until then and the add counts from his "
-    "first useful game. Moves dated today are 'do now'; the rest are for planning. "
+    "first useful game. Each move counts from `on` and is made on `make_on` (the day "
+    "before where lineup changes count from tomorrow): moves whose make_on is today are "
+    "'do now'; the rest are for planning. "
     "Pass target_cats (e.g. 6) to rank moves by the chance of winning at least that "
     "many categories instead of the chance of winning the matchup.",
 )

@@ -20,6 +20,7 @@ from h2h_advisor.analysis.streamers import (
     PLAN_SPARE_GAIN,
     PLAN_SPARE_GAIN_CATS,
     effective_start,
+    make_on,
 )
 from h2h_advisor.models import Category, Player
 
@@ -38,6 +39,7 @@ class Sit:
     # not the date's); below 0 it pays only together with the sits picked after it
     gain: float
     per_cat_delta: dict[Category, float]  # win probability change per category from this sit
+    make_on: date | None = None  # the day to bench him: `on`, or the day before in a "tomorrow" league
 
 
 @dataclass(frozen=True)
@@ -130,7 +132,10 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
                     per_cat = {
                         n.category: n.win_prob - o.win_prob for n, o in zip(new.categories, now.categories, strict=True)
                     }
-                    best = (gain, _Step(Sit(day, players[key], slot, gain, per_cat), trial, new))
+                    best = (
+                        gain,
+                        _Step(Sit(day, players[key], slot, gain, per_cat, make_on(ctx.settings, day)), trial, new),
+                    )
         if best is None:
             break
         step = best[1]
