@@ -107,6 +107,9 @@ class PlannedMove:
         False  # the add is on waivers: a claim that clears on `on` (before it, if that is the first day a move counts)
     )
     park: bool = False  # `drop` is moved to an open IL slot on `on`, not dropped
+    # the add is on waivers until a day before `make_on`: no claim, a free-agent add once he
+    # clears unclaimed, so another team may claim him first
+    if_free: bool = False
     # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
     make_on: date | None = None
 
@@ -466,15 +469,20 @@ def _games(ctx: WeekContext, team: str, days: list[date]) -> list[date]:
     return [d for d in days if team in ctx.schedule.get(d, frozenset())]
 
 
-def _move_days(ctx: WeekContext, f: FreeAgent, days: list[date]) -> list[date]:
-    """The days a plan may date an add of `f`: any day with a game of his left, a claim only its clear day.
+def _claim_day(f: FreeAgent, days: list[date]) -> date | None:
+    """The day a claim of waiver player `f` processes (or the first day a move counts), else None."""
+    return max(days[0], f.waiver_clear) if f.on_waivers and f.waiver_clear else None
 
-    A waiver claim carries its drop, which Yahoo releases when the claim processes: dated
-    later, the plan would count the drop's games in between that the claim has already lost.
+
+def _move_days(ctx: WeekContext, f: FreeAgent, days: list[date]) -> list[date]:
+    """The days a plan may date an add of `f`: any day with a game of his left, from his clear day on.
+
+    A waiver claim carries its drop, which Yahoo releases when the claim processes, so a
+    claim is dated on its clear day (`_claim_day`). A later day is no claim but a free-agent
+    add once he clears unclaimed (`PlannedMove.if_free`): the drop stays until then.
     """
-    first = max(days[0], f.waiver_clear) if f.on_waivers and f.waiver_clear else days[0]
-    later = [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
-    return later[:1] if f.on_waivers else later
+    first = _claim_day(f, days) or days[0]
+    return [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
 
 
 def _usable_slots(ctx: WeekContext, add_key: str, days: list[date]) -> dict[date, str]:
@@ -727,7 +735,9 @@ def plan_adds(
     An add counts from his move day on and the drop leaves only from that day, so a
     player who plays today is not dropped before he has played. A move can drop an
     earlier planned add after his last useful game. A waiver claim is dated on the day it
-    clears (or the first day a move counts, if later), since its drop goes then. Conservative on purpose: a move must clear the objective's
+    clears (or the first day a move counts, if later), since its drop goes then; a waiver
+    player dated later is a free-agent add if he clears unclaimed (`if_free`), and loses a
+    tie to the sure claim. Conservative on purpose: a move must clear the objective's
     minimum gain (net of the games the drop gives up, so one bar whether he starts or not);
     nothing above replacement level is dropped unless the user named him in
     `drop_first` (player keys to drop first), and a one-win week already PLAN_SAFE is left alone.
@@ -850,8 +860,11 @@ def plan_adds(
                         bar = min_gain
                     if gain < bar:
                         continue  # not worth what the drop costs
-                    options.append(((*rank(new), day.toordinal()), new, swapped, f, drop, day, starting, park))
-        options.sort(key=lambda o: o[0], reverse=True)  # later wins a full tie: more information
+                    sure = day == (_claim_day(f, days) or day)  # no other team can take him first
+                    options.append(((*rank(new), sure, day.toordinal()), new, swapped, f, drop, day, starting, park))
+        # a sure move wins a tie over an add that hopes he clears unclaimed; then later
+        # wins a full tie: more information
+        options.sort(key=lambda o: o[0], reverse=True)
         # One day per (add, drop): the same swap made on four different days would fill
         # the beam with one idea and crowd out a chain (today's add, a swap later).
         best_day: dict[tuple[str, str], tuple] = {}
@@ -873,7 +886,8 @@ def plan_adds(
                 gain=score(new) - score(state.analysis),
                 adds_left_after=0,
                 ros_cost_flag=not park and drop_ros is not None and drop_ros > drop_line(drop.player, levels, margin),
-                claim=f.on_waivers,
+                claim=day == _claim_day(f, days),
+                if_free=f.on_waivers and day != _claim_day(f, days),
                 park=park,
                 make_on=make_on(ctx.settings, day),
             )

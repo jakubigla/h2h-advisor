@@ -241,7 +241,8 @@ def rank_streamers(
     "each move so the dropped player plays until then and the add counts from his "
     "first useful game. Each move counts from `on` and is made on `make_on` (the day "
     "before where lineup changes count from tomorrow): moves whose make_on is today are "
-    "'do now'; the rest are for planning. "
+    "'do now'; the rest are for planning. A waiver player's move is a claim on the day he "
+    "clears (`claim`) or, dated later, a free-agent add if he clears unclaimed (`if_free`). "
     "Pass target_cats (e.g. 6) to rank moves by the chance of winning at least that "
     "many categories instead of the chance of winning the matchup.",
 )

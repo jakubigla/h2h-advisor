@@ -29,8 +29,8 @@
 - `analysis`: the week (below). `null` with other fields present = the week could not be analysed
   (relay the notice; still show `upgrades` and `claims`). A `null` league entry failed entirely.
 - `potential`: the best use of the adds left (a `plan_adds` plan) - `matchup_win_prob`,
-  `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to make it),
-  `objective`: `categories` (it maximised
+  `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to
+  make it; `claim` / `if_free` for a waiver player), `objective`: `categories` (it maximised
   expected categories in this week's chase categories; each move's `gain` is in categories) or `one_win` (matchup
   win probability; `gain` in probability).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:

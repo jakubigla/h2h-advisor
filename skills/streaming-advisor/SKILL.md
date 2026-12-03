@@ -198,3 +198,6 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   waivers - clears <waiver_clear>", count only days from then, and call it a claim/bid when `faab`
   is true. If he is the best option, show "claim now, plays from <date>" next to the best
   immediate free agent. A null `waiver_clear` means not playable this week per the engine.
+- **A move with `if_free: true` is no claim: write it "add X on <make_on> if he is still free".** He
+  is on waivers until `waiver_clear`; a claim now would drop the player he replaces then and lose his
+  games before `on`. Say another team may claim X first.
