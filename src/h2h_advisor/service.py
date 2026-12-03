@@ -1944,7 +1944,7 @@ class Advisor:
             if later and settings.lineup_effective == "tomorrow":
                 # a move counts from the next day: made on the game day, it misses his game
                 by = m.on - timedelta(days=1)
-                when = f" for {m.on:%a} {m.on.isoformat()}, his first game back (make the move by {by:%a}),"
+                when = f" for {m.on:%a} {m.on.isoformat()}, his first game back (make the move on {by:%a}),"
             elif later:
                 when = f" on {m.on:%a} {m.on.isoformat()}, his first game back,"
             facts.append(

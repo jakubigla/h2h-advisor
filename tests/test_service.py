@@ -1552,7 +1552,7 @@ def test_a_mid_week_il_return_in_a_tomorrow_league_is_made_the_day_before(make):
     # moves count from the next day: made on Saturday, Big Center misses Saturday's game
     assert _il_fact(make, _mid_week_return(lineup_effective="tomorrow")).startswith(
         f"Assumes {BIG.name} (O) is moved out of IL for Sat 2026-11-28, his first game back "
-        f"(make the move by Fri), and {WING.name} dropped then (weakest ROS; he plays until then): "
+        f"(make the move on Fri), and {WING.name} dropped then (weakest ROS; he plays until then): "
     )
 
 
