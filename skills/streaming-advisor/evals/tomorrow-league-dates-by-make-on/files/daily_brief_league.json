@@ -1,6 +1,6 @@
 {
  "data": {"leagues": {
-  "3003": {"name": "Hoops League C", "analysis": {
+  "2002": {"name": "Hoops League C", "analysis": {
      "objective": "categories", "matchup_win_prob": 0.55, "expected_cats_won": 4.7,
      "build": {"punt": ["FT_PCT"], "strong": ["REB","BLK"], "weak": [], "source": "inferred"},
      "at_risk_strong": [],
@@ -26,7 +26,7 @@
    "sit_reason": null,
    "facts": ["Bench Wing plays today (Thu 2026-11-26)", "Usable games left: me 21, opponent 19 (+2)"]
   }}},
- "ages": [{"source":"yahoo:matchup:3003","fetched_at":"2026-11-26T10:05:00+00:00","stale":false},
+ "ages": [{"source":"yahoo:matchup:2002","fetched_at":"2026-11-26T10:05:00+00:00","stale":false},
           {"source":"bbm:ros","fetched_at":"2026-11-26T09:58:00+00:00","stale":false}],
  "notices": []
 }
