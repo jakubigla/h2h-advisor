@@ -103,7 +103,9 @@ class PlannedMove:
     gain: float  # what the move added when picked, in the plan's `objective` units
     adds_left_after: int
     ros_cost_flag: bool = False  # the drop is above replacement level
-    claim: bool = False  # the add is on waivers: a claim that clears on or before `on`
+    claim: bool = (
+        False  # the add is on waivers: a claim that clears on `on` (before it, if that is the first day a move counts)
+    )
     park: bool = False  # `drop` is moved to an open IL slot on `on`, not dropped
     # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
     make_on: date | None = None
@@ -464,6 +466,17 @@ def _games(ctx: WeekContext, team: str, days: list[date]) -> list[date]:
     return [d for d in days if team in ctx.schedule.get(d, frozenset())]
 
 
+def _move_days(ctx: WeekContext, f: FreeAgent, days: list[date]) -> list[date]:
+    """The days a plan may date an add of `f`: any day with a game of his left, a claim only its clear day.
+
+    A waiver claim carries its drop, which Yahoo releases when the claim processes: dated
+    later, the plan would count the drop's games in between that the claim has already lost.
+    """
+    first = max(days[0], f.waiver_clear) if f.on_waivers and f.waiver_clear else days[0]
+    later = [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
+    return later[:1] if f.on_waivers else later
+
+
 def _usable_slots(ctx: WeekContext, add_key: str, days: list[date]) -> dict[date, str]:
     lineups = lineup_by_day(
         ctx.my_roster,
@@ -713,8 +726,8 @@ def plan_adds(
 
     An add counts from his move day on and the drop leaves only from that day, so a
     player who plays today is not dropped before he has played. A move can drop an
-    earlier planned add after his last useful game. Waiver players can be claimed from
-    the day they clear. Conservative on purpose: a move must clear the objective's
+    earlier planned add after his last useful game. A waiver claim is dated on the day it
+    clears (or the first day a move counts, if later), since its drop goes then. Conservative on purpose: a move must clear the objective's
     minimum gain (net of the games the drop gives up, so one bar whether he starts or not);
     nothing above replacement level is dropped unless the user named him in
     `drop_first` (player keys to drop first), and a one-win week already PLAN_SAFE is left alone.
@@ -785,9 +798,8 @@ def plan_adds(
     # is left out.
     scored: list[tuple[float, str, FreeAgent]] = []
     for f in eligible:
-        first = max(days[0], f.waiver_clear) if f.on_waivers else days[0]
         best_gain = 0.0
-        for day in (d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])):
+        for day in _move_days(ctx, f, days):
             window = [d for d in days if d >= day]
             # a pool player the IL can take is tried both ways: parked once a slot is
             # free, dropped before (or once the slots fill)
@@ -813,8 +825,7 @@ def plan_adds(
         )
         options = []
         for f in state.candidates:
-            first = max(days[0], f.waiver_clear) if f.on_waivers else days[0]
-            for day in (d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])):
+            for day in _move_days(ctx, f, days):
                 window = [d for d in days if d >= day]
                 for drop in _with_parks(list(state.droppable), list(state.parks)):
                     if state.added_on.get(drop.player.key, date.min) >= day:
