@@ -465,6 +465,21 @@ def test_waiver_claim_keeps_drop_until_it_clears():
         assert got[1] == pytest.approx(exp.win_prob - b.win_prob)
 
 
+def test_plan_dates_a_claim_on_its_clear_day_and_counts_the_drops_games_from_then():
+    # W clears day 1 but plays only days 3 and 4; D plays days 1 and 2. On Yahoo the claim's
+    # drop goes when it processes (day 1), so a claim dated day 3 would lose D's games unseen.
+    star = StatLine(fgm=8, fga=16, ftm=4, fta=5, tpm=3, pts=25, reb=8, ast=5, stl=1.5, blk=1, to=2)
+    ctx, _, pool = streaming_ctx({"w": [day(3), day(4)]}, fa_per_game={"w": star}, fa_values={"w": 5.0})
+    team_days = {"MMM": WEEK_DAYS, "OOO": WEEK_DAYS, "DDD": [day(1), day(2)], "W": [day(3), day(4)]}
+    ctx = replace(ctx, schedule=make_schedule(team_days))
+    claim = fa("w", "W", on_waivers=True, waiver_clear=day(1))
+    plan = plan_adds(ctx, [claim], pool)
+    (move,) = plan.moves
+    assert move.claim and move.on == day(1)
+    assert move.drop_days_given_up == [day(1), day(2)]
+    assert move.usable_days == [day(3), day(4)]
+
+
 def test_follow_up_attached_when_adds_remain():
     ctx, fas, pool = streaming_ctx(
         {"early": [day(0), day(1), day(2)], "late": [day(3), day(4)]},
