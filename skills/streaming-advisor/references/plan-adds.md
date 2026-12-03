@@ -34,7 +34,8 @@ before where lineup changes count from tomorrow), `usable_days` (games the add g
 picked, in the plan's `objective` units: expected categories in a `categories` plan,
 win-probability points in a `one_win` plan). Present them in `make_on` order: "Today: ...", "Sat: ...". Say what
 today's moves are first; later ones are to prepare and may change as injuries and rest days
-move. `claim: true` means the add is on waivers now: bid (FAB) or claim before he clears (by
-`make_on`), or add him after `waiver_clear` if he is still free; where lineup changes count from
-tomorrow, that add counts from the day after. Waiting risks someone else taking him.
+move. `claim: true` means the add is on waivers now: bid (FAB) or claim now, since it must be in
+before `waiver_clear` whatever `make_on` says. Or add him after `waiver_clear` if he is still free;
+where lineup changes count from tomorrow, that add counts from the day after. Waiting risks someone
+else taking him.
 Past Sunday nothing is reliable (next week's schedule may not be set).
