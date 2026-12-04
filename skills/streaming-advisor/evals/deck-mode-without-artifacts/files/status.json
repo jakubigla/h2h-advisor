@@ -1,0 +1,9 @@
+{
+ "note": "The result of status(), already called this session.",
+ "status()": {"data": {"projections": "yahoo",
+   "presentation": {"format": "deck", "theme": "Chicago Bulls", "theme_file": "/Users/me/.local/share/h2h-advisor/themes/chicago-bulls.json"},
+   "sites": {
+     "yahoo": {"used": true, "logged_in": true, "login_reason": null, "login_checked_at": "2026-11-26T08:02:00+00:00", "loads_today": 9, "daily_cap": 250, "backed_off_until": null},
+     "bbm": {"used": false, "reason": "projections = \"yahoo\": Basketball Monster is never read"}},
+   "cache": {}, "recent_blocked": []}, "ages": {}, "notices": []}
+}

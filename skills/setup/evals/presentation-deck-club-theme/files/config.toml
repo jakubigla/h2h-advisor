@@ -1,0 +1,7 @@
+[global]
+projections = "yahoo"
+never_drop = ["Victor Wembanyama"]
+
+[league."51001"]
+never_drop = []
+build = { strong = ["BLK", "REB", "FG_PCT"], punt = ["FT_PCT", "TPM"] }

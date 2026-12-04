@@ -1,6 +1,7 @@
 """Filesystem locations. Everything hangs off ``home()`` so tests can redirect it."""
 
 import os
+import re
 from pathlib import Path
 
 
@@ -27,3 +28,9 @@ def notes_file() -> Path:
 
 def config_file() -> Path:
     return home() / ".config" / "h2h-advisor" / "config.toml"
+
+
+def theme_file(theme: str) -> Path:
+    """Where a deck theme's worked-out design is cached: one file per theme text."""
+    slug = re.sub(r"[\W_]+", "-", theme.strip().lower()).strip("-")[:64] or "theme"
+    return _data_dir() / "themes" / f"{slug}.json"

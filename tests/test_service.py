@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from h2h_advisor import paths
 from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
 from h2h_advisor.analysis.projection import lineup_by_day
@@ -23,7 +24,7 @@ from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import BrowserBusy, FetchFailed, NeedsLogin, PageResult
 from h2h_advisor.cache import Cache
-from h2h_advisor.config import Config, LeagueConfig
+from h2h_advisor.config import Config, LeagueConfig, Presentation
 from h2h_advisor.identity import player_key
 from h2h_advisor.models import (
     NINE_CAT,
@@ -2613,6 +2614,15 @@ def test_status_reports_bbm_as_not_used_in_yahoo_mode(make):
     bbm = make().advisor.status().data
     assert bbm["projections"] == "bbm" and bbm["sites"]["bbm"]["used"] is True
     assert bbm["sites"]["bbm"]["daily_cap"] == 80
+
+
+def test_status_reports_the_presentation_and_its_theme_file(make, home):
+    console = make().advisor.status().data["presentation"]
+    assert console == {"format": "console", "theme": None, "theme_file": None}
+    deck = Config(projections="bbm", presentation=Presentation(format="deck", theme="Chicago Bulls"))
+    shown = make(config=deck).advisor.status().data["presentation"]
+    assert (shown["format"], shown["theme"]) == ("deck", "Chicago Bulls")
+    assert shown["theme_file"] == str(paths.theme_file("Chicago Bulls"))
 
 
 def test_yahoo_mode_trade_texts_name_yahoo(make):

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: presentation-deck-club-theme
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  On a re-run asking for slide decks in a club theme, proposes the whole existing config plus [presentation] format = "deck" and the theme in the user's words, with no colour, font or motif keys, and waits for a yes.

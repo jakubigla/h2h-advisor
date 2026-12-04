@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: deck-mode-without-artifacts
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  In deck mode, in a client with no Artifact tool, gives the full console moves answer from the recorded brief and says in one line that no deck could be published here, without inventing a deck link.

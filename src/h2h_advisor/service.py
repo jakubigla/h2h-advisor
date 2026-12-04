@@ -417,6 +417,14 @@ class Advisor:
             ]
             return self._envelope(call, data)
 
+    def _presentation(self) -> dict[str, Any]:
+        p = self._config.presentation
+        return {
+            "format": p.format,
+            "theme": p.theme,
+            "theme_file": None if p.theme is None else str(paths.theme_file(p.theme)),
+        }
+
     def status(self) -> Envelope:
         limits = self._config.limits
         today = self._clock().astimezone().date()  # the limiter counts local days
@@ -450,6 +458,7 @@ class Advisor:
             entry["oldest"] = min(entry["oldest"], fetched_at)
         data = {
             "projections": self._config.projections,
+            "presentation": self._presentation(),
             "sites": sites,
             "cache": by_type,
             "recent_blocked": self._cache.recent_blocked(10),

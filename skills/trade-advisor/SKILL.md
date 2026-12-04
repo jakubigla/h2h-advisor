@@ -46,7 +46,23 @@ more than one league, ask which one; `list_leagues(` lists them.
    would cost to replace each player (`replacement_gap`), and in BBM mode the tag and BBM's note.
 5. **Draft the offer** for the best one or two: a short message from the user to that manager,
    written from their side (`their_per_cat_delta` in categories they don't punt).
-6. **Answer** with the template, ending with the data-age line.
+6. **Answer** with the template, ending with the data-age line, or as a deck (below).
+   When `status()` says `presentation.format` is `"deck"` and no `Artifact` tool is here, the
+   console answer's last line is: "Deck mode is on, but this client can't publish a deck, so
+   here is the answer as text."
+
+## Presentation: console or deck
+
+`status()` (it loads no pages; call it once per conversation) gives `presentation.format`.
+`"console"`, the default, answers as above. `"deck"` puts the trade ideas in the league's one
+themed slide deck for this matchup, next to its game plan, as `${CLAUDE_PLUGIN_ROOT}/deck/kit.md`
+says (§ 4, the trade part): read it and follow it for every answer with proposals, without
+being asked. Never a separate trade deck. A follow-up about one idea, a roster
+look-up, or "none qualify" stays in the console. The rules below apply unchanged: the deck is a
+layout of the same answer. Asked for a deck in console mode, build one; asked for text in deck
+mode, answer in the console. With no `Artifact` tool in this client, or a publish that fails,
+give the full console answer and end it with one line saying deck mode is on but no deck could
+be published here. Never give a deck link you did not get from a publish.
 
 ## Rules
 

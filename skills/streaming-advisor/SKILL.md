@@ -63,7 +63,30 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
    day, not only the first stream.
    Then the **Sit** list from `sits`, whenever it has moves (rules below).
 6. **Long-term upgrades** from `upgrades` / `long_term_upgrades(`, whenever any exist.
-7. **Answer** with the mode's template, ending with the data-age line.
+7. **Answer** with the mode's template, ending with the data-age line, or as a deck (below).
+   When `status()` says `presentation.format` is `"deck"` and this answer would be a deck but
+   no `Artifact` tool is here, the console answer's last line is: "Deck mode is on, but this
+   client can't publish a deck, so here is the answer as text."
+
+## Presentation: console or deck
+
+`status()` (it loads no pages; call it once per conversation) gives `presentation.format`:
+`"console"`, the default, answers as above. `"deck"` presents the plan as a themed slide deck,
+built by `${CLAUDE_PLUGIN_ROOT}/deck/kit.md`: read it, and follow it, whenever the answer is
+one of these, without being asked:
+
+- status or moves in one league (`daily_brief(leagues=["<league>"])`, either horizon);
+- "plan my week" and the dated plan (`plan_adds(`).
+
+Everything else stays console in deck mode: the all-leagues brief (end it with "Want the
+deck for <league>?" and build it on a yes), quick lookups (a roster, free agents, history,
+notes, `status()`), a single player's score, and the reply to a follow-up question about a
+deck already given (answer in the console, then update that deck when the answer changes the
+plan). The rules above apply unchanged: the deck is a layout of the same answer. Asked
+for a deck in console mode, build one; asked for text in deck mode, answer in the console.
+**No `Artifact` tool in this client** (Claude Desktop chat, say), or a publish that fails: give
+the full console answer and end it with one line saying deck mode is on but no deck could be
+published here. Never give a deck link you did not get from a publish.
 
 ## Rules
 
