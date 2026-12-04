@@ -2619,10 +2619,10 @@ def test_status_reports_bbm_as_not_used_in_yahoo_mode(make):
 def test_status_reports_the_presentation_and_its_theme_file(make, home):
     console = make().advisor.status().data["presentation"]
     assert console == {"format": "console", "theme": None, "theme_file": None}
-    deck = Config(projections="bbm", presentation=Presentation(format="deck", theme="Seattle SuperSonics"))
+    deck = Config(projections="bbm", presentation=Presentation(format="deck", theme="Chicago Bulls"))
     shown = make(config=deck).advisor.status().data["presentation"]
-    assert (shown["format"], shown["theme"]) == ("deck", "Seattle SuperSonics")
-    assert shown["theme_file"] == str(paths.theme_file("Seattle SuperSonics"))
+    assert (shown["format"], shown["theme"]) == ("deck", "Chicago Bulls")
+    assert shown["theme_file"] == str(paths.theme_file("Chicago Bulls"))
 
 
 def test_yahoo_mode_trade_texts_name_yahoo(make):

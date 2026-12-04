@@ -487,3 +487,28 @@ def test_shared_agent_settings_ask_the_owner_for_nothing():
     permissions = load_json(".claude/settings.json")["permissions"]
     assert "ask" not in permissions
     assert "Bash(uv run h2h-advisor login:*)" in permissions["deny"]
+
+
+def test_deck_kit_ships_and_the_skills_point_to_it():
+    """Deck mode (#113): the kit is in the plugin, and every skill that makes a deck names it."""
+    kit = (ROOT / "deck" / "kit.md").read_text(encoding="utf-8")
+    assert "${CLAUDE_PLUGIN_ROOT}/deck/deck.css" in kit
+    for name in SKILLS:
+        _, body = skill(name)
+        assert "${CLAUDE_PLUGIN_ROOT}/deck/kit.md" in body, name
+
+
+def test_deck_kit_stylesheet_declares_every_token_it_uses_and_the_theme_example_sets_them():
+    """A theme file replaces deck.css's :root block, so it must set every token the sheet reads."""
+    css = (ROOT / "deck" / "deck.css").read_text(encoding="utf-8")
+    root = re.search(r":root\s*\{(.*?)\}", css, re.DOTALL)
+    assert root
+    declared = set(re.findall(r"(--[\w-]+)\s*:", root.group(1)))
+    used = set(re.findall(r"var\((--[\w-]+)\s*\)", css))  # var(--i, 0) is a slide's own, with a fallback
+    assert used <= declared, sorted(used - declared)
+    kit = (ROOT / "deck" / "kit.md").read_text(encoding="utf-8")
+    block = re.search(r"```json\n(.*?)```", kit, re.DOTALL)
+    assert block
+    example = json.loads(block.group(1))
+    assert set(example["tokens"]) == declared - {"--head-font", "--body-font"}
+    assert set(example) == {"theme", "tokens", "fonts", "faces", "motif"}

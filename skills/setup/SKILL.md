@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when setting up or repairing h2h-advisor - choose the projection source (Yahoo, the default, or Basketball Monster for subscribers), log in to Yahoo Fantasy (and Basketball Monster when it is the source), find the leagues, and write or edit the h2h-advisor config (projection source, never-drop players, league builds with punt/strong categories, stream slots, the Basketball Monster league id). Use for a first run, a "needs login" or "set bbm_league_id" notice, h2h-advisor tools that are missing or fail with a config error, a newly joined league, or any change to a league's season-long settings, even when the user never says "setup". Short-lived guidance on a player ("keep him while the starter is out") is a note for streaming-advisor, not config.
+description: Use when setting up or repairing h2h-advisor - choose the projection source (Yahoo, the default, or Basketball Monster for subscribers), log in to Yahoo Fantasy (and Basketball Monster when it is the source), find the leagues, and write or edit the h2h-advisor config (projection source, never-drop players, league builds with punt/strong categories, stream slots, the Basketball Monster league id, console or themed slide-deck answers). Use for a first run, a "needs login" or "set bbm_league_id" notice, h2h-advisor tools that are missing or fail with a config error, a newly joined league, or any change to a league's season-long settings, even when the user never says "setup". Short-lived guidance on a player ("keep him while the starter is out") is a note for streaming-advisor, not config.
 ---
 
 # h2h-advisor setup
@@ -49,11 +49,12 @@ else. Otherwise go only where the trigger leads:
 
 | What brought you here | Do |
 |---|---|
-| First run, or "set it up" | Source → Login (unless every site in use is `true`) → Leagues → Choices → Write → Check |
+| First run, or "set it up" | Source → Login (unless every site in use is `true`) → Leagues → Choices → Presentation → Write → Check |
 | "<site> needs login", or `logged_in: false` | Login → Verify. The config is not touched. |
 | Switch to or from Basketball Monster | Source → Write → Check (BBM: Login first, as Source says) |
 | "set bbm_league_id for <league> (BBM leagues: …)" | Choices step 1 for that league → Write → Check |
 | Change never-drop, a build or stream slots | that choice → Write → Check |
+| Decks instead of console answers, back to console, or a new theme | Presentation → Write → Check |
 | A league the config lacks (`list_leagues` shows it) | Leagues and Choices for that league only |
 | Guidance that expires ("keep him this week", "drop him first") | Not config: a note. `add_note(...)`, as streaming-advisor does. |
 
@@ -163,6 +164,26 @@ Where the user has no view, the default is a fine answer; offer it as one.
 4. **Stream slots** (optional). `stream_slots = N` makes the drop pool the bottom N roster
    players by rest-of-season value. Default: automatic (players near replacement level).
 
+## Presentation
+
+Ask on a first run, and when the user wants decks, console answers or another theme:
+
+> How should answers look? **Console** (the default): plain text here, about 2K tokens an
+> answer. **Deck**: a slide deck in a theme you pick, published as a private artifact you open
+> in the browser, for one-league game plans and trade ideas; about 20-30K tokens a deck. Decks
+> need Claude Code or claude.ai with artifacts; elsewhere the answer falls back to the console.
+
+- **Console:** `[presentation] format = "console"`, no theme.
+- **Deck:** ask for the theme in their words: a club ("Chicago Bulls"), colours ("black
+  and teal"), a mood. Take it as they say it, never as hex colours or fonts: there are no such
+  settings. Write `format = "deck"` and `theme = "<their words>"`.
+
+After Write and Check, a new or changed theme gets its one-slide preview: follow
+`${CLAUDE_PLUGIN_ROOT}/deck/kit.md` § 1 to work out the theme (show the colours and fonts by
+name, write its theme file on a yes), then publish one slide in it, the kit's `cover` with the user's team name and
+placeholder numbers, as a new deck titled `h2h-advisor theme preview`, and give the link. A "no, more <x>" reworks the theme file, and
+another theme is a Presentation change again.
+
 ## Write
 
 Read `references/config.md` for the schema and the validation command. Then:
@@ -196,6 +217,8 @@ Then check in proportion to the change:
 - Never-drop, build or stream slots: `analyze_week(league)` shows the build in use; nothing more
   is needed for a never-drop edit beyond a valid config.
 - Login only: Verify above is the check.
+- Presentation: `status()` shows the new `presentation`; for a new or changed theme, the preview
+  (Presentation above).
 
 A remaining "needs login" or (BBM mode) "set bbm_league_id" notice points to the step still undone. End with
 a short summary: what changed, what was left as default, anything still open.

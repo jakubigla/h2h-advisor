@@ -23,6 +23,10 @@ never_drop = []                      # added to the global list for this league
 # bbm_league_id = "1234"             # BBM mode only: BBM league option value when the name match fails
 # build = { strong = ["FT_PCT", "TPM"], punt = ["FG_PCT", "TO"], weak = ["REB"] }
 
+# [presentation]                     # how the skills answer
+# format = "console"                 # "console" (the default) or "deck": a themed slide deck
+# theme = "Chicago Bulls"      # required with "deck": a club, colours or a mood, in words
+
 # [limits]                           # daily page-load caps and the delay between loads
 # yahoo_daily_pages = 250
 # bbm_daily_pages = 80
@@ -40,6 +44,9 @@ never_drop = []                      # added to the global list for this league
   `bbm_league_id` and `[limits] bbm_daily_pages` are ignored.
 - Category names: `FG_PCT`, `FT_PCT`, `TPM`, `PTS`, `REB`, `AST`, `STL`, `BLK`, `TO`.
 - `build` keys: only `strong`, `punt`, `weak`; a category belongs to at most one of them.
+- `[presentation]` has only `format` and `theme`: there are no colour, font or motif keys. The
+  theme's look is worked out from its words on first use and cached in
+  `~/.local/share/h2h-advisor/themes/`; a new theme gets a new file.
 - `never_drop` is season-long. Guidance that expires is a note (`add_note`), stored in
   `~/.local/share/h2h-advisor/notes.json`, never here.
 - Keep the user's comments and key order when merging; add new leagues at the end.

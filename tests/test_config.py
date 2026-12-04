@@ -140,9 +140,9 @@ def test_presentation_defaults_to_console_without_a_theme(home):
 
 
 def test_presentation_deck_with_a_theme_loads(home):
-    _write('[presentation]\nformat = "deck"\ntheme = "Seattle SuperSonics"\n')
+    _write('[presentation]\nformat = "deck"\ntheme = "Chicago Bulls"\n')
     p = load_config().presentation
-    assert (p.format, p.theme) == ("deck", "Seattle SuperSonics")
+    assert (p.format, p.theme) == ("deck", "Chicago Bulls")
 
 
 @pytest.mark.parametrize(
@@ -165,7 +165,7 @@ def test_bad_presentation_is_an_error_naming_the_key(home, text, match):
 @pytest.mark.parametrize(
     ("theme", "name"),
     [
-        ("Seattle SuperSonics", "seattle-supersonics.json"),
+        ("Chicago Bulls", "chicago-bulls.json"),
         ("  Dark & Teal!! ", "dark-teal.json"),
         ("Łódź Kings", "łódź-kings.json"),
         ("!!!", "theme.json"),

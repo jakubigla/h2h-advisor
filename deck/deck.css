@@ -1,0 +1,145 @@
+/* h2h-advisor deck kit: the shared stylesheet of every game-plan and trade deck.
+   Theme-neutral: the :root block below is replaced by the theme file's tokens before publishing.
+   Nothing else changes per theme. Class names are the ones deck/kit.md's recipes use. */
+:root {
+  --dark: #10223A;      /* the dark background: statement and cover slides */
+  --panel: #1A3150;     /* a card on --dark */
+  --accent: #F2B33D;    /* the loud colour: big numbers and rules on --dark */
+  --accent-2: #2C6BB0;  /* the second colour: readable (4.5:1) on --light */
+  --chase: #D9961A;     /* a bar fill for a swing category: --accent darkened to read on --track */
+  --light: #F4F1EA;     /* the light background */
+  --light-2: #E7E1D3;   /* the second light background */
+  --card: #FBFAF6;      /* a card on --light */
+  --ink: #14202E;       /* text on the light backgrounds and on --accent */
+  --muted: #45505E;     /* quiet text on --light */
+  --muted-d: #B9C4D2;   /* quiet text on --dark */
+  --track: #DAD3C3;     /* an empty bar on --light */
+  --track-d: #263E5E;   /* an empty bar on --dark */
+  --concede: #8D96A1;   /* a conceded category's bar */
+  --rule-d: #2D466A;    /* a hairline on --dark */
+  --head-font: 'Bebas Neue', Impact, sans-serif;
+  --body-font: 'Barlow', Arial, sans-serif;
+}
+
+body { font-family: var(--body-font); color: var(--ink); }
+
+section {
+  padding: 128px;
+  background: var(--light);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  font-family: var(--body-font);
+}
+section.dark { background: var(--dark); color: var(--light); }
+section.light2 { background: var(--light-2); color: var(--ink); }
+section.accentbg { background: var(--accent); color: var(--ink); }
+.motif { position: absolute; width: 900px; height: 900px; }
+
+/* ---------- motion ---------- */
+@property --n { syntax: '<integer>'; inherits: false; initial-value: 0 }
+@keyframes count { from { --n: 0 } }
+.n { animation: count 1.2s ease-out both }
+@keyframes rise { from { opacity: 0; transform: translateY(32px); } }
+@keyframes slide { from { transform: translateX(-100%); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.5); } }
+.rise { animation: rise 700ms cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 120ms); }
+.pop { animation: pop 450ms ease-out both; animation-delay: calc(500ms + var(--i, 0) * 70ms); }
+
+/* ---------- type ---------- */
+.eyebrow { font-size: 24px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--accent-2); margin: 0 0 12px 0; }
+.dark .eyebrow { color: var(--accent); }
+.accentbg .eyebrow { color: var(--ink); }
+.head { font-family: var(--head-font); font-size: 96px; font-weight: 400; line-height: 1; letter-spacing: 1px; margin: 0 0 40px 0; }
+.spacer { flex: 1; }
+.note { font-size: 24px; line-height: 1.4; color: var(--muted); margin-top: 32px; }
+.dark .note { color: var(--muted-d); }
+
+/* ---------- cover ---------- */
+.cover-title { font-family: var(--head-font); font-size: 160px; font-weight: 400; line-height: 0.95; letter-spacing: 2px; color: var(--accent); }
+.cover-sub { font-size: 44px; font-weight: 600; line-height: 1.2; color: var(--light); margin-top: 24px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 48px; border-top: 2px solid var(--rule-d); padding-top: 36px; }
+.stat-num { font-family: var(--head-font); font-size: 96px; font-weight: 400; line-height: 1; color: var(--accent); }
+.stat-label { font-size: 24px; line-height: 1.35; color: var(--muted-d); margin-top: 8px; }
+
+/* ---------- scoreboard bars ---------- */
+.wp { display: flex; flex-direction: column; gap: 18px; }
+.wp-row { display: flex; align-items: center; gap: 28px; }
+.wp-cat { font-family: var(--head-font); font-size: 44px; line-height: 1; width: 170px; }
+.track { flex: 1; height: 32px; background: var(--track); overflow: hidden; }
+.fill-safe, .fill-chase, .fill-concede { height: 32px; animation: slide 1000ms cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(300ms + var(--i, 0) * 90ms); }
+.fill-safe { background: var(--accent-2); }
+.fill-chase { background: var(--chase); }
+.fill-concede { background: var(--concede); }
+.wp-pct { font-size: 28px; font-weight: 700; width: 96px; text-align: right; }
+.wp-proj { font-size: 24px; color: var(--muted); width: 190px; }
+.pill { font-size: 24px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 6px 0; width: 260px; text-align: center; box-sizing: border-box; }
+.pill-safe { background: var(--accent-2); color: var(--light); }
+.pill-chase { background: var(--accent); color: var(--ink); }
+.pill-concede { border: 2px solid var(--concede); color: var(--muted); }
+
+/* ---------- verdict (an accentbg statement slide) ---------- */
+.statement { font-family: var(--head-font); font-size: 120px; font-weight: 400; line-height: 0.98; letter-spacing: 1px; color: var(--ink); }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; border-top: 3px solid var(--ink); padding-top: 28px; }
+.k { font-size: 24px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--ink); }
+.v { font-size: 28px; font-weight: 600; line-height: 1.4; color: var(--ink); margin-top: 8px; }
+
+/* ---------- tiles and cards ---------- */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.tile { background: var(--card); color: var(--ink); border-top: 6px solid var(--accent); padding: 32px 40px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 6px 28px rgba(0,0,0,.08); }
+.tile-dark { background: var(--dark); color: var(--light); border-top: 6px solid var(--accent); padding: 32px 40px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 10px 36px rgba(0,0,0,.22); }
+.step { background: var(--panel); color: var(--light); border-top: 6px solid var(--accent); padding: 32px 36px; display: flex; flex-direction: column; gap: 12px; }
+.tile-head { display: flex; align-items: center; gap: 20px; }
+.chip, .chip-accent { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+.chip { background: var(--accent-2); }
+.chip-accent { background: var(--accent); }
+.chip-icon { width: 32px; height: 32px; color: var(--light); }
+.chip-icon-dark { width: 32px; height: 32px; color: var(--dark); }
+.t-title { font-family: var(--head-font); font-size: 44px; font-weight: 400; line-height: 1.05; letter-spacing: 1px; }
+.t-tag { font-size: 24px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--accent-2); line-height: 1.35; }
+.t-body { font-size: 28px; line-height: 1.4; color: var(--muted); }
+.t-big { font-family: var(--head-font); font-size: 96px; font-weight: 400; line-height: 1; color: var(--accent-2); }
+.t-small { font-size: 24px; line-height: 1.35; color: var(--muted); }
+.on-dark .t-tag { color: var(--accent); }
+.on-dark .t-body { color: var(--muted-d); }
+.on-dark .t-small { color: var(--muted-d); }
+.on-dark .t-big { color: var(--accent); }
+.big-row { display: flex; align-items: flex-end; gap: 16px; }
+
+/* ---------- chain ---------- */
+.chain { display: grid; grid-template-columns: 1fr 72px 1fr 72px 1fr; }
+.chain-2 { display: grid; grid-template-columns: 1fr 72px 1fr; }
+.arrow-cell { display: flex; align-items: center; justify-content: center; }
+.arrow { width: 48px; height: 24px; background: var(--accent); }
+
+/* ---------- comparison (the structural leak, a trade's give and get) ---------- */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 96px; }
+.cmp { display: flex; flex-direction: column; gap: 40px; }
+.cmp-item { display: flex; flex-direction: column; gap: 10px; }
+.cmp-num { font-family: var(--head-font); font-size: 160px; font-weight: 400; line-height: 0.95; color: var(--accent); }
+.cmp-num-soft { font-family: var(--head-font); font-size: 160px; font-weight: 400; line-height: 0.95; color: var(--muted-d); }
+.cmp-label { font-size: 28px; color: var(--muted-d); }
+.track-d { height: 24px; background: var(--track-d); overflow: hidden; }
+.fill-accent { height: 24px; background: var(--accent); animation: slide 1100ms cubic-bezier(.2,.7,.2,1) both; animation-delay: 400ms; }
+.fill-soft { height: 24px; background: var(--muted-d); animation: slide 1100ms cubic-bezier(.2,.7,.2,1) both; animation-delay: 550ms; }
+.text-col { display: flex; flex-direction: column; gap: 28px; }
+.t-lead { font-size: 28px; font-weight: 700; line-height: 1.45; color: var(--light); }
+
+/* ---------- day strips ---------- */
+.days { display: flex; gap: 10px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.dot-on { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-2); }
+.dot-off { width: 40px; height: 40px; border-radius: 50%; box-sizing: border-box; border: 3px solid var(--track); }
+.on-dark .dot-on { background: var(--accent); }
+.on-dark .dot-off { border: 3px solid var(--track-d); }
+.dl { font-size: 24px; font-weight: 600; color: var(--muted); }
+.on-dark .dl { color: var(--muted-d); }
+
+/* ---------- dated move list ---------- */
+.mlist { display: flex; flex-direction: column; border-top: 1px solid var(--rule-d); }
+.mrow { display: grid; grid-template-columns: 300px 1fr 460px; gap: 32px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--rule-d); }
+.m-date { font-family: var(--head-font); font-size: 44px; line-height: 1; color: var(--accent); }
+.m-move { font-size: 28px; font-weight: 600; line-height: 1.35; color: var(--light); }
+.m-note { font-size: 24px; line-height: 1.35; color: var(--muted-d); }
