@@ -84,10 +84,13 @@ Either way the files are:
 - `project/deck.json`: the title, `order` (the slide ids below, in order), one section per
   run of slides, and `faces` from the theme file (keep every key the type's instructions say to
   keep when updating).
-- `project/deck.css`: `deck/deck.css` from this plugin
-  (`${CLAUDE_PLUGIN_ROOT}/deck/deck.css`), with its `:root` block replaced by the theme's
-  `tokens` plus `--head-font` and `--body-font` set to the theme's `fonts` (each followed by
-  the kit's fallbacks). Change nothing else in it: every recipe below relies on its classes.
+- `project/deck.css`: the theme's stylesheet, cached beside the theme file with `.css` in place
+  of `.json`. Copy it into the deck folder (`cp`); never retype it. Missing, or older than
+  the theme file: make it once from `${CLAUDE_PLUGIN_ROOT}/deck/deck.css`, with that sheet's
+  `:root` block replaced by the theme's `tokens` plus `--head-font` and `--body-font` set to the
+  theme's `fonts` (each followed by the kit's fallbacks), and save it there. Change nothing else
+  in it: every recipe below relies on its classes. Without a shell, write it into the deck
+  folder each time instead.
 - One `project/slides/<id>.html` per slide, ids exactly as below. On an update, a recipe that
   no longer applies (no sits this time, say) is removed from `order` and its file sent as
   `null`; every other slide is rewritten with today's numbers.
