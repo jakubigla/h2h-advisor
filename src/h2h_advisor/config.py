@@ -12,9 +12,13 @@ from h2h_advisor.identity import normalize_name
 # and ESPN's scoreboard (the default: free), or Basketball Monster (needs a subscription).
 # One source for every league.
 PROJECTION_SOURCES = ("yahoo", "bbm")
+# How the skills present an answer: console text (the default), or a slide deck in a theme the
+# user names in words. The theme's colours, fonts and motif are worked out from it, never set.
+PRESENTATION_FORMATS = ("console", "deck")
+PRESENTATION_KEYS = frozenset({"format", "theme"})
 HOUR = 3600
 DAY = 24 * HOUR
-TABLES = frozenset({"global", "league", "limits", "ttl_s", "aliases"})
+TABLES = frozenset({"global", "league", "limits", "ttl_s", "aliases", "presentation"})
 GLOBAL_KEYS = frozenset(
     {"never_drop", "projections", "drop_margin", "light_day_max_games", "rotation_mpg", "rotation_gain_mpg"}
 )
@@ -52,6 +56,12 @@ class LeagueConfig:
 
 
 @dataclass
+class Presentation:
+    format: Literal["console", "deck"] = "console"
+    theme: str | None = None
+
+
+@dataclass
 class Config:
     never_drop: list[str] = field(default_factory=list)
     leagues: dict[str, LeagueConfig] = field(default_factory=dict)
@@ -64,6 +74,7 @@ class Config:
     # minutes above the baseline (BBM's projection; in Yahoo mode the season average) that show a new role
     rotation_gain_mpg: float = 3.0
     projections: Literal["yahoo", "bbm"] = "yahoo"
+    presentation: Presentation = field(default_factory=Presentation)
 
     def never_drop_for(self, league_id: str) -> set[str]:
         names = list(self.never_drop)
@@ -112,7 +123,24 @@ def load_config(path: Path | None = None) -> Config:
         rotation_mpg=global_section.get("rotation_mpg", defaults.rotation_mpg),
         rotation_gain_mpg=global_section.get("rotation_gain_mpg", defaults.rotation_gain_mpg),
         projections=projections,
+        presentation=_presentation(data.get("presentation", {}), path),
     )
+
+
+def _presentation(section: dict, path: Path) -> Presentation:
+    _check_known(section, PRESENTATION_KEYS, "[presentation]", "key", path)
+    fmt = section.get("format", "console")
+    if fmt not in PRESENTATION_FORMATS:
+        raise ValueError(
+            f"[presentation] format must be one of {', '.join(map(repr, PRESENTATION_FORMATS))}, got {fmt!r}, in {path}"
+        )
+    theme = section.get("theme")
+    if theme is not None and not isinstance(theme, str):
+        raise ValueError(f"[presentation] theme must be text, such as a club or colours, in {path}")
+    theme = (theme or "").strip() or None
+    if fmt == "deck" and theme is None:
+        raise ValueError(f'[presentation] format = "deck" needs a theme (a club, colours, a mood), in {path}')
+    return Presentation(format=fmt, theme=theme)
 
 
 def _build[T](cls: type[T], section: dict, where: str, path: Path) -> T:

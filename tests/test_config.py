@@ -132,3 +132,46 @@ def test_every_known_table_and_global_key_loads(home):
     assert (c.rotation_mpg, c.rotation_gain_mpg) == (22.0, 4.0)
     assert (c.leagues["1"].stream_slots, c.limits.yahoo_daily_pages, c.ttl_s["roster"]) == (2, 100, 60)
     assert c.aliases == {"Nic Claxton": "Nicolas Claxton"}
+
+
+def test_presentation_defaults_to_console_without_a_theme(home):
+    p = load_config().presentation
+    assert (p.format, p.theme) == ("console", None)
+
+
+def test_presentation_deck_with_a_theme_loads(home):
+    _write('[presentation]\nformat = "deck"\ntheme = "Seattle SuperSonics"\n')
+    p = load_config().presentation
+    assert (p.format, p.theme) == ("deck", "Seattle SuperSonics")
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ('[presentation]\nformat = "slides"\n', r"\[presentation\] format .*'slides'"),
+        ('[presentation]\nformat = "deck"\n', r"\[presentation\] format = \"deck\" needs a theme"),
+        ('[presentation]\nformat = "deck"\ntheme = "  "\n', r"needs a theme"),
+        ("[presentation]\ntheme = 7\n", r"\[presentation\] theme must be text"),
+        ('[presentation]\nformat = "deck"\ntheme = "Lakers"\npalette = "gold"\n', "palette"),
+    ],
+)
+def test_bad_presentation_is_an_error_naming_the_key(home, text, match):
+    _write(text)
+    with pytest.raises(ValueError, match=match) as exc:
+        load_config()
+    assert str(paths.config_file()) in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("theme", "name"),
+    [
+        ("Seattle SuperSonics", "seattle-supersonics.json"),
+        ("  Dark & Teal!! ", "dark-teal.json"),
+        ("Łódź Kings", "łódź-kings.json"),
+        ("!!!", "theme.json"),
+    ],
+)
+def test_theme_file_is_one_file_per_theme_under_the_data_dir(home, theme, name):
+    path = paths.theme_file(theme)
+    assert path.name == name
+    assert path.parent == home / ".local" / "share" / "h2h-advisor" / "themes"
