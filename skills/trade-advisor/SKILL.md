@@ -47,6 +47,9 @@ more than one league, ask which one; `list_leagues(` lists them.
 5. **Draft the offer** for the best one or two: a short message from the user to that manager,
    written from their side (`their_per_cat_delta` in categories they don't punt).
 6. **Answer** with the template, ending with the data-age line, or as a deck (below).
+   When `status()` says `presentation.format` is `"deck"` and no `Artifact` tool is here, the
+   console answer's last line is: "Deck mode is on, but this client can't publish a deck, so
+   here is the answer as text."
 
 ## Presentation: console or deck
 
