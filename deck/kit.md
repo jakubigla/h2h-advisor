@@ -69,15 +69,25 @@ before writing the file; in an answer, write it without asking.
 
 ## 2. Find or create the deck
 
-One deck per league per matchup. Its title: `<your team> · Week <n> game plan` (trade decks:
-`<your team> · trade ideas · <date>`, a new deck each time). Week and dates come from the tool
-output.
+One game-plan deck and one trade deck per league per matchup, each updated in place on a
+rerun. The brief and the plan carry neither the week nor your team, so take them from two calls
+that are already cached by then and load no page: `get_league_settings(league)` for
+`current_week`, `week_start` and `week_end`, and `list_leagues()` for the league's `team_name`.
+Never guess either. The titles, exactly:
+
+- game plan: `<league name> · Week <current_week> (<week_start>) game plan`
+- trade ideas: `<league name> · Week <current_week> (<week_start>) trade ideas`
+
+with `week_start` as `YYYY-MM-DD`. The league and the start date keep two leagues, or two
+seasons, from sharing a deck.
 
 1. `Artifact` `list`: a deck with exactly that title is this matchup's. Update it in place
    (its `url`), following the Slides type's instructions for revising a deck.
 2. None: create one from the Slides type (`quickstart` with `intent: "slides"` and
    `design_systems: false`, since this kit is the design), then follow the type's instructions
-   for a new deck with `auto_open: "after_first_write"`.
+   for a new deck with `auto_open: "after_first_write"`. The theme is the user's chosen look:
+   they have declined a design system, so use none and list none, whatever the type's
+   instructions say about a default.
 
 Either way the files are:
 
@@ -106,7 +116,7 @@ user's terms, numbers exactly as the tools give them, players by name with team 
 
 | id | When | Background | Holds |
 |---|---|---|---|
-| `cover` | always | `dark` + motif `on_dark` | eyebrow: league · week · matchup dates; `cover-title`: your team; `cover-sub`: the one-line plan; `stats` of four: win chance (or expected categories) as is, with the plan (`potential`), usable games left you v opponent, adds left |
+| `cover` | always | `dark` + motif `on_dark` | eyebrow: league · week · `week_start` – `week_end`; `cover-title`: your `team_name`; `cover-sub`: the one-line plan; `stats` of four: win chance (or expected categories) as is, with the plan (`potential`), usable games left you v opponent, adds left |
 | `scoreboard` | always | none | a `wp-row` per category, ordered by `win_prob` descending: `fill-safe` for locked or likely wins, `fill-chase` for the swing ones you chase, `fill-concede` for the punted and out of reach; projected totals you v them; a `pill` with its read (Safe, Chase, Punt, Out of reach) |
 | `verdict` | always | `accentbg` + motif `on_accent` | `statement`: the week in one sentence; `row3`: Safe, Chase, Concede, as category lists |
 | `rotations` | the brief has kept-off-drop-list players, IL returns, injury statuses to watch or opponent minutes losses | `light2` | up to four `tile`s (one `tile-dark`, the action) |
@@ -126,7 +136,7 @@ also goes on the cover's eyebrow. Never write a move as done.
 
 | id | When | Background | Holds |
 |---|---|---|---|
-| `cover` | always | `dark` + motif `on_dark` | eyebrow: league · date; `cover-title`: your team; `cover-sub`: the one-line ask; `stats`: how many offers, your build in two words, the best offer's gain for you and for them |
+| `cover` | always | `dark` + motif `on_dark` | eyebrow: league · week · today's date; `cover-title`: your `team_name`; `cover-sub`: the one-line ask; `stats`: how many offers, your build in two words, the best offer's gain for you and for them |
 | `offer-<n>` | one per offer, best first | `light2` for the first, then none | `split`: what you give and what you get (players, team · position, values), then `grid2` tiles: why it works for you, why it works for them (category fit) |
 | `message` | always | `accentbg` + motif `on_accent` | the offer worded for the other manager, as the skill writes it |
 | `checklist` | always | `dark` + motif `on_dark` | the note line: "Nothing here has been sent or accepted: every trade is yours to propose." plus the data-age line and every notice |
@@ -138,6 +148,15 @@ Keep it short; the deck carries the detail:
 ```markdown
 **<League> · week <n>: <the one-line plan>**
 Today: <each move whose make_on is today, or "nothing to do today">
+Deck: <link>
+Data: <the data-age line>; <every notice, one line each>
+```
+
+For a trade deck:
+
+```markdown
+**<League> · trade ideas: <the best offer in one line>**
+<how many ideas, and whether any works for both teams>
 Deck: <link>
 Data: <the data-age line>; <every notice, one line each>
 ```

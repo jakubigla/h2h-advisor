@@ -182,7 +182,9 @@ After Write and Check, a new or changed theme gets its one-slide preview: follow
 `${CLAUDE_PLUGIN_ROOT}/deck/kit.md` § 1 to work out the theme (show the colours and fonts by
 name, write its theme file on a yes), then publish one slide in it, the kit's `cover` with the user's team name and
 placeholder numbers, as a new deck titled `h2h-advisor theme preview`, and give the link. A "no, more <x>" reworks the theme file, and
-another theme is a Presentation change again.
+another theme is a Presentation change again. With no `Artifact` tool here (Claude Desktop chat,
+say), or a publish that fails: keep the config as written, skip the preview, and say that decks
+need Claude Code or claude.ai with artifacts; never give a link you did not get from a publish.
 
 ## Write
 

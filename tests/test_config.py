@@ -153,6 +153,8 @@ def test_presentation_deck_with_a_theme_loads(home):
         ('[presentation]\nformat = "deck"\ntheme = "  "\n', r"needs a theme"),
         ("[presentation]\ntheme = 7\n", r"\[presentation\] theme must be text"),
         ('[presentation]\nformat = "deck"\ntheme = "Lakers"\npalette = "gold"\n', "palette"),
+        ('presentation = "deck"\n', r"\[presentation\] must be a table"),
+        ("presentation = 1\n", r"\[presentation\] must be a table"),
     ],
 )
 def test_bad_presentation_is_an_error_naming_the_key(home, text, match):
@@ -175,3 +177,9 @@ def test_theme_file_is_one_file_per_theme_under_the_data_dir(home, theme, name):
     path = paths.theme_file(theme)
     assert path.name == name
     assert path.parent == home / ".local" / "share" / "h2h-advisor" / "themes"
+
+
+def test_a_long_theme_still_gives_a_short_file_name(home):
+    # a free-text theme can be a paragraph; a file name over 255 bytes would fail to write
+    path = paths.theme_file("the deep navy and burnt orange of an old harbour at dusk " * 10)
+    assert len(path.stem) == 64

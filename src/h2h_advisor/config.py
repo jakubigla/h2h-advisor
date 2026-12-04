@@ -127,7 +127,9 @@ def load_config(path: Path | None = None) -> Config:
     )
 
 
-def _presentation(section: dict, path: Path) -> Presentation:
+def _presentation(section: object, path: Path) -> Presentation:
+    if not isinstance(section, dict):  # `presentation = "deck"` instead of a [presentation] table
+        raise ValueError(f'[presentation] must be a table, such as [presentation] format = "deck", in {path}')  # noqa: TRY004
     _check_known(section, PRESENTATION_KEYS, "[presentation]", "key", path)
     fmt = section.get("format", "console")
     if fmt not in PRESENTATION_FORMATS:
