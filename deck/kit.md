@@ -89,8 +89,8 @@ load no page: `get_league_settings(league)` for `current_week`, `week_start` and
 Either way the files are:
 
 - `project/deck.json`: the title, `order` (the slide ids below, in order), one section per
-  run of slides, and `faces` from the theme file (keep every key the type's instructions say to
-  keep when updating).
+  part (game plan, trade ideas, checklist), and `faces` from the theme file (keep every key
+  the type's instructions say to keep when updating).
 - `project/deck.css`: the theme's stylesheet, cached beside the theme file with `.css` in place
   of `.json`. Copy it into the deck folder (`cp`); never retype it. Missing, or older than
   the theme file: make it once from `${CLAUDE_PLUGIN_ROOT}/deck/deck.css`, with that sheet's
@@ -99,13 +99,14 @@ Either way the files are:
   in it: every recipe below relies on its classes. Without a shell, write it into the deck
   folder each time instead.
 - One `project/slides/<id>.html` per slide, ids exactly as below, in this order: the game-plan
-  slides, then the `trade-` slides, then `checklist` last. A section per part in `sections`.
+  slides, then the `trade-` slides, then `checklist` last.
 - **An answer rewrites its own part and `checklist`, and keeps the other part.** A game-plan
   answer rewrites the § 3 slides; a trade answer rewrites the `trade-` slides. Read the other
   part's slides and leave them as they are, and keep its rows on `checklist`. A recipe of the
   answer's own part that no longer applies (no sits this time, say) is removed from `order` and
   its file sent as `null`. A deck a trade answer creates gets § 3's `cover` with the trade
-  numbers below until a game-plan answer rewrites it.
+  numbers below; while the deck has no game-plan slide but that cover, every trade answer
+  rewrites the cover too, and the first game-plan answer replaces it.
 
 Write the slide files in the scratchpad, never in the repo. Then publish as the type says, give
 the link, and stop: no preview render unless the user asks.
@@ -144,7 +145,7 @@ in two words, and the best offer's gain for you and for them.
 | id | When | Background | Holds |
 |---|---|---|---|
 | `trade-offer-<n>` | one per offer, best first | `light2` for the first, then none | eyebrow: "Trade idea <n> · <date of the data>"; `split`: what you give and what you get (players, team · position, values), then `grid2` tiles: why it works for you, why it works for them (category fit) |
-| `trade-message` | always | `accentbg` + motif `on_accent` | the best offer worded for the other manager, as the skill writes it |
+| `trade-message-<n>` | one per offer the skill drafts a message for (the best one or two) | `accentbg` + motif `on_accent` | eyebrow: "Message for trade idea <n> · to <team>"; the message worded for that manager, exactly as the skill writes it |
 
 ## 5. The console answer in deck mode
 

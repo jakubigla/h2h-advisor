@@ -1,4 +1,4 @@
-/* h2h-advisor deck kit: the shared stylesheet of every game-plan and trade deck.
+/* h2h-advisor deck kit: the shared stylesheet of every matchup deck.
    Theme-neutral: the :root block below is replaced by the theme file's tokens before publishing.
    Nothing else changes per theme. Class names are the ones deck/kit.md's recipes use. */
 :root {
