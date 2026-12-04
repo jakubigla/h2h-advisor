@@ -240,10 +240,10 @@ and offer every trade in Yahoo yourself.
 ### Console or slide deck
 
 Answers come as text by default. Run `/h2h-advisor:setup` and choose **deck** to get each
-one-league game plan and every set of trade ideas as a slide deck instead, in a theme you name
+league's game plan and trade ideas in one slide deck per matchup instead, in a theme you name
 in plain words: a club, colours or a mood. Claude works out the theme's colours, fonts and motif
-the first time and reuses them. There is one deck per league per matchup, updated whenever you
-ask again, and the console shows what to do today plus the link. A deck costs roughly 20-30K
+the first time and reuses them. The deck ends in one list of every move and trade to make, is
+updated whenever you ask again, and the console shows what to do today plus the link. A deck costs roughly 20-30K
 tokens against about 2K for a text answer. Decks need Claude Code or claude.ai with artifacts;
 anywhere else you get the text answer.
 

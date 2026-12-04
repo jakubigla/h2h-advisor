@@ -54,9 +54,10 @@ more than one league, ask which one; `list_leagues(` lists them.
 ## Presentation: console or deck
 
 `status()` (it loads no pages; call it once per conversation) gives `presentation.format`.
-`"console"`, the default, answers as above. `"deck"` presents the trade ideas as a themed slide
-deck, built by `${CLAUDE_PLUGIN_ROOT}/deck/kit.md` (its trade recipes): read it and follow it
-for every answer with proposals, without being asked. A follow-up about one idea, a roster
+`"console"`, the default, answers as above. `"deck"` puts the trade ideas in the league's one
+themed slide deck for this matchup, next to its game plan, as `${CLAUDE_PLUGIN_ROOT}/deck/kit.md`
+says (§ 4, the trade part): read it and follow it for every answer with proposals, without
+being asked. Never a separate trade deck. A follow-up about one idea, a roster
 look-up, or "none qualify" stays in the console. The rules below apply unchanged: the deck is a
 layout of the same answer. Asked for a deck in console mode, build one; asked for text in deck
 mode, answer in the console. With no `Artifact` tool in this client, or a publish that fails,

@@ -10,7 +10,7 @@ lines as the console answer would: it is a layout, never a second opinion.
 A deck needs the `Artifact` tool (Claude Code or claude.ai with artifacts). Without it, give
 the full console answer and end it with one line:
 
-> Deck mode is on, but this client can't publish a deck, so here is the console answer.
+> Deck mode is on, but this client can't publish a deck, so here is the answer as text.
 
 Same when a publish is refused or fails: the console answer, plus that line naming the reason.
 
@@ -69,17 +69,14 @@ before writing the file; in an answer, write it without asking.
 
 ## 2. Find or create the deck
 
-One game-plan deck and one trade deck per league per matchup, each updated in place on a
-rerun. The brief and the plan carry neither the week nor your team, so take them from two calls
-that are already cached by then and load no page: `get_league_settings(league)` for
-`current_week`, `week_start` and `week_end`, and `list_leagues()` for the league's `team_name`.
-Never guess either. The titles, exactly:
-
-- game plan: `<league name> · Week <current_week> (<week_start>) game plan`
-- trade ideas: `<league name> · Week <current_week> (<week_start>) trade ideas`
-
-with `week_start` as `YYYY-MM-DD`. The league and the start date keep two leagues, or two
-seasons, from sharing a deck.
+**One deck per league per matchup**, the one place to go through to see what is going on and
+what to do: the game plan (§ 3) and the trade ideas (§ 4) are parts of it, and it ends in one
+move list. Never a second deck for the same league and matchup. The brief and the plan carry
+neither the week nor your team, so take them from two calls that are already cached by then and
+load no page: `get_league_settings(league)` for `current_week`, `week_start` and `week_end`, and
+`list_leagues()` for the league's `team_name`. Never guess either. The title, exactly:
+`<league name> · <team_name> · Week <current_week> (<week_start>)`, with `week_start` as
+`YYYY-MM-DD`, so two leagues, or two seasons, never share a deck.
 
 1. `Artifact` `list`: a deck with exactly that title is this matchup's. Update it in place
    (its `url`), following the Slides type's instructions for revising a deck.
@@ -101,9 +98,14 @@ Either way the files are:
   theme's `fonts` (each followed by the kit's fallbacks), and save it there. Change nothing else
   in it: every recipe below relies on its classes. Without a shell, write it into the deck
   folder each time instead.
-- One `project/slides/<id>.html` per slide, ids exactly as below. On an update, a recipe that
-  no longer applies (no sits this time, say) is removed from `order` and its file sent as
-  `null`; every other slide is rewritten with today's numbers.
+- One `project/slides/<id>.html` per slide, ids exactly as below, in this order: the game-plan
+  slides, then the `trade-` slides, then `checklist` last. A section per part in `sections`.
+- **An answer rewrites its own part and `checklist`, and keeps the other part.** A game-plan
+  answer rewrites the § 3 slides; a trade answer rewrites the `trade-` slides. Read the other
+  part's slides and leave them as they are, and keep its rows on `checklist`. A recipe of the
+  answer's own part that no longer applies (no sits this time, say) is removed from `order` and
+  its file sent as `null`. A deck a trade answer creates gets § 3's `cover` with the trade
+  numbers below until a game-plan answer rewrites it.
 
 Write the slide files in the scratchpad, never in the repo. Then publish as the type says, give
 the link, and stop: no preview render unless the user asks.
@@ -126,20 +128,23 @@ user's terms, numbers exactly as the tools give them, players by name with team 
 | `upgrades` | `upgrades` has any | none | `grid3` of the top three (first one `tile-dark`): add, team · position, ROS gain in `t-big`, categories helped, a `days` strip of next week's games |
 | `recommendation` | you advise something other than the engine's plan | `light2` | `grid2`: the engine's plan and yours, each with its number and cost |
 | `questions` | the user asked something specific in this conversation | none | one `tile` per question with the answer |
-| `checklist` | always | `dark` + motif `on_dark` | `mlist` of every move by `make_on` (Now first), then a `note`: "Nothing here has been done on Yahoo: every move is yours to make." plus the data-age line and every notice |
+| `checklist` | always, last, shared by both parts | `dark` + motif `on_dark` | `mlist` of every move by `make_on` (Now first), then one row per trade offer of the trade part (`m-date`: Trade, `m-move`: what you offer for what, `m-note`: to which team); then a `note`: "Nothing here has been done on Yahoo: every move and every trade is yours to make." plus each part's data-age line (with its date, so an older part shows its age) and every notice |
 
 **Honesty in the deck.** The data age, every `stale` source and every notice go on `checklist`'s
 note, in plain words; a notice that changes the plan (a site needs login, rosters unavailable)
-also goes on the cover's eyebrow. Never write a move as done.
+also goes on the cover's eyebrow. Never write a move or a trade as done.
 
-## 4. Trade recipes (trade-advisor)
+## 4. The trade part (trade-advisor)
+
+These slides sit in the league's matchup deck (§ 2), after the game plan and before
+`checklist`. The answer rewrites them and the trade rows of `checklist`; a deck it creates gets
+a `cover` whose `cover-sub` is the one-line ask and whose `stats` are how many offers, your build
+in two words, and the best offer's gain for you and for them.
 
 | id | When | Background | Holds |
 |---|---|---|---|
-| `cover` | always | `dark` + motif `on_dark` | eyebrow: league · week · today's date; `cover-title`: your `team_name`; `cover-sub`: the one-line ask; `stats`: how many offers, your build in two words, the best offer's gain for you and for them |
-| `offer-<n>` | one per offer, best first | `light2` for the first, then none | `split`: what you give and what you get (players, team · position, values), then `grid2` tiles: why it works for you, why it works for them (category fit) |
-| `message` | always | `accentbg` + motif `on_accent` | the offer worded for the other manager, as the skill writes it |
-| `checklist` | always | `dark` + motif `on_dark` | the note line: "Nothing here has been sent or accepted: every trade is yours to propose." plus the data-age line and every notice |
+| `trade-offer-<n>` | one per offer, best first | `light2` for the first, then none | eyebrow: "Trade idea <n> · <date of the data>"; `split`: what you give and what you get (players, team · position, values), then `grid2` tiles: why it works for you, why it works for them (category fit) |
+| `trade-message` | always | `accentbg` + motif `on_accent` | the best offer worded for the other manager, as the skill writes it |
 
 ## 5. The console answer in deck mode
 
@@ -152,7 +157,7 @@ Deck: <link>
 Data: <the data-age line>; <every notice, one line each>
 ```
 
-For a trade deck:
+After a trade answer (the same deck):
 
 ```markdown
 **<League> · trade ideas: <the best offer in one line>**
