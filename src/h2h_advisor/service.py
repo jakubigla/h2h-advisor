@@ -295,7 +295,8 @@ class OpponentActivity:
     adds_complete: bool  # False: adds_used is a lower bound
     expected_adds: int  # k, a ceiling: an add that does not lower our result is not modelled
     adds: list[OpponentAdd]
-    matchup_win_prob_as_rostered: float  # my odds against their roster as it stands (after IL returns)
+    # the odds before the model: their roster as it stands (after IL returns), my lineup on that outlook
+    matchup_win_prob_as_rostered: float
 
 
 class Advisor:
@@ -1530,7 +1531,12 @@ class Advisor:
         settled = {m.activated.key for m in il_moves} | {m.released.key for m in il_moves}
         parks = [e for e in park_candidates(ctx.my_roster, settings, len(il_open)) if e.player.key not in settled]
         if activity is not None:
-            as_rostered = analyze_week_ctx(replace(rostered, my_values=ctx.my_values)).matchup_win_prob
+            # the odds as they were before the model: my lineup chosen on the as-rostered outlook
+            before = analyze_week_ctx(rostered)
+            values = _build_values(
+                rostered.values, ros_cats, lineup_weights(build, before.categories, before.objective)
+            )
+            as_rostered = analyze_week_ctx(replace(rostered, my_values=values)).matchup_win_prob
             activity = replace(activity, matchup_win_prob_as_rostered=as_rostered)
         return _Week(
             settings,

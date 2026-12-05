@@ -2976,7 +2976,22 @@ def test_the_as_rostered_odds_are_the_odds_against_a_passive_opponent(make):
     active = make(active_opponent()).advisor.analyze_week(A).data
     still = make(passive(active_opponent())).advisor.analyze_week(A).data
     assert still["opponent_activity"].expected_adds == 0
-    assert active["opponent_activity"].matchup_win_prob_as_rostered == pytest.approx(still["matchup_win_prob"])
+    assert active["opponent_activity"].matchup_win_prob_as_rostered == still["matchup_win_prob"]
+
+
+def test_the_as_rostered_odds_are_the_old_ones_when_their_add_swings_a_contested_category(make):
+    # one-win league, Spare Guard and Bench Wing contest my Util; Hot Pickup steals 5 a game,
+    # so their add of him moves STL, and with it who I start
+    def world() -> World:
+        w = _crowded_util("one_win")
+        w.lines = {**w.lines, HOT.name: replace(line(HOT.pts), stl=5.0)}
+        w.matchups[A] = replace(matchup(A), my_totals=replace(line(300, 120, 70, 30), blk=200.0, stl=25.0))
+        return w
+
+    active = make(world()).advisor.analyze_week(A).data
+    still = make(passive(world())).advisor.analyze_week(A).data
+    assert [a.add.name for a in active["opponent_activity"].adds] == [HOT.name]
+    assert active["opponent_activity"].matchup_win_prob_as_rostered == still["matchup_win_prob"]
 
 
 def test_no_expected_add_reads_no_free_agents_and_leaves_the_odds_as_rostered(make):
