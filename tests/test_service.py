@@ -2885,6 +2885,27 @@ def test_opponent_activity_caches_moves_for_a_day_and_adds_for_two_hours(make):
     rig.world.loads.clear()
     opponent_activity(rig)
     assert f"y/adds/{A}/4" in rig.world.loads and f"y/league/{A}" not in rig.world.loads
+    rig.clock.advance(hours=21, minutes=30)  # 23h50m after the first read
+    rig.world.loads.clear()
+    opponent_activity(rig)
+    assert f"y/league/{A}" not in rig.world.loads
+    rig.clock.advance(minutes=20)
+    rig.world.loads.clear()
+    opponent_activity(rig)
+    assert f"y/league/{A}" in rig.world.loads
+
+
+def test_opponent_activity_reads_the_adds_again_when_the_week_turns(make):
+    rig = make()
+    opponent_activity(rig)
+    s = rig.world.settings[A]
+    rig.world.settings[A] = replace(
+        s, week_start=s.week_end + timedelta(days=1), week_end=s.week_end + timedelta(days=7)
+    )
+    rig.clock.advance(minutes=30)  # past the week's TTL, well within the adds'
+    rig.world.loads.clear()
+    opponent_activity(rig)
+    assert f"y/adds/{A}/4" in rig.world.loads
 
 
 def test_opponent_activity_is_none_with_a_notice_when_the_opponent_has_no_moves_row(make):

@@ -565,6 +565,12 @@ def test_parse_adds_reads_each_row_newest_first():
     assert sum(a.players for a in adds if a.on >= date(2026, 11, 30)) == 3
 
 
+def test_parse_adds_with_only_a_previous_link_has_no_next_page():
+    html = load("adds_90001.html").replace("Next 25", "Previous 25")
+    _, more = parsers.parse_adds(html, "90001", date(2026, 12, 5))
+    assert more is False
+
+
 def test_parse_adds_without_a_next_link_says_so():
     html = re.sub(r"<a [^>]*count=[^>]*>.*?</a>", "", load("adds_90001.html"), flags=re.DOTALL)
     _, more = parsers.parse_adds(html, "90001", date(2026, 12, 5))
@@ -616,6 +622,8 @@ def test_parse_adds_counts_every_player_a_row_adds():
         ("F-timestamp", "F-other", "transaction time"),
         ("Tst-team-name", "Tst-other", "transaction's team"),
         ("/nba/90001/16", "/nba/90001/x", "no team id"),
+        ("/nba/90001/16", "/nba/90002/16", "no team id"),
+        ("Dec 5, 10:43 am", "Dec 5, 10:43 am (edited)", "unreadable transaction time"),
         ("Dec 5, 10:43 am", "Today, 10:43 am", "unreadable transaction time"),
         ("Dec 5, 10:43 am", "Feb 30, 10:43 am", "no such day"),
         ("Dec 5, 10:43 am", "Xyz 5, 10:43 am", "unreadable transaction time"),
