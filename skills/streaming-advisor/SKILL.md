@@ -48,7 +48,8 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
 
 1. **Health.** If a notice says a site needs login, say so first; cached data can still be shown.
 2. **Read the week** (`analysis`): group categories into locked or likely, swing, and out of reach
-   (`status`, `win_prob`, now and projected totals).
+   (`status`, `win_prob`, now and projected totals). Then the opponent (`opponent_activity`): how
+   active they are and the adds the numbers assume they make (rules below).
 3. **Chase or punt**, by projected margin and games left for both sides. Name each category to
    chase or concede, with a reason ("BLK: 48%, you +3 usable games - chase"). This is your call,
    made from the numbers: never ask the user what to punt.
@@ -226,3 +227,20 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 - **A move with `if_free: true` is no claim: write it "add X on <make_on> if he is still free".** He
   is on waivers until `waiver_clear`; a claim now would drop the player he replaces then and lose his
   games before `on`. Say another team may claim X first.
+
+**The opponent**
+- **Say the headline odds count the opponent's expected adds, and give the as-rostered odds
+  beside them** ("58% with their likely adds, 64% against their roster as it stands"). A manager
+  who streams every week gains games the roster alone hides; `matchup_win_prob_as_rostered` is
+  the old number, so the user sees what the model changed.
+- **Present the opponent profile from `opponent_activity`:** moves this season, adds per week,
+  adds used and left this week, and each add they are modelled to make (who, for whom, which
+  days). With `adds_complete: false`, adds used is "at least N". Null: say their adds are not
+  counted, and why (the notice).
+- **Their adds are modelled, never made: "likely to add X", never "they added X".** The model picks
+  the free agent who hurts us most, a deliberately pessimistic read; nothing has happened on Yahoo.
+- **Flag a `contested` add and say to make it first, today, before they can.** The opponent is
+  modelled to add the same player; whoever adds him first gets him. Its gain counts denying him to
+  them, assuming they don't add someone else in his place, so it reads slightly high. If they get
+  him first, call `plan_adds` again. For a waiver player in the plan, say the opponent may claim
+  him too when the facts say so.
