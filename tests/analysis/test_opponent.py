@@ -329,6 +329,12 @@ def test_our_add_of_their_modelled_add_gives_their_drop_his_own_days_back():
     assert opp_pts(ours) == pytest.approx(20 * 3 + 10)
 
 
+def test_a_swap_on_their_side_leaves_their_modelled_adds_alone():
+    adjusted, _ = opponent_adds(ctx(), FREE, 1)  # F1 for O3
+    again = swap_context(adjusted, OPP[1], FREE[0].player, {FRI, SAT, SUN}, side="opponent")
+    assert [m.key for m in again.opp_modelled] == ["F1"]
+
+
 def test_we_may_add_their_modelled_add_only_from_the_effective_start():
     adjusted, _ = opponent_adds(ctx(), FREE, 1)  # F1 is theirs
     assert _move_days(adjusted, FREE[0], [FRI, SAT, SUN]) == [FRI]
