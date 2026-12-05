@@ -3164,3 +3164,22 @@ def test_a_waiver_add_says_the_opponent_may_claim_him_whether_a_claim_or_an_add_
     assert _contest_facts(week, replace(plan, moves=[replace(claim, claim=False, if_free=True)])) == warned
     assert _contest_facts(week, replace(plan, moves=[replace(claim, claim=False)])) == []
     assert _contest_facts(replace(week, opponent_activity=None), replace(plan, moves=[claim])) == []
+
+
+def test_the_waiver_line_says_up_to_the_cap_when_their_adds_this_week_were_not_read(make):
+    world = active_opponent()
+    world.errors[("adds", A)] = ParseError("transactions", "the layout changed")
+    brief = make(world).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert brief["opponent_activity"].adds_used is None
+    assert [f for f in brief["facts"] if "may claim him too" in f] == [
+        "Waiver Guy is on waivers: Rivals, with up to 4 add(s) left this week, may claim him too"
+    ]
+
+
+def test_the_waiver_line_says_at_most_when_their_adds_this_week_are_a_lower_bound(make):
+    world = active_opponent()
+    world.adds = (2, False)
+    brief = make(world).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert [f for f in brief["facts"] if "may claim him too" in f] == [
+        "Waiver Guy is on waivers: Rivals, with at most 2 add(s) left this week, may claim him too"
+    ]

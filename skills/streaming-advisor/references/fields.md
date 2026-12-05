@@ -45,7 +45,8 @@
   return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out;
   "Contested: <opponent> is modelled to add X too. Make that add first, today..." for each contested
   plan move, and "X is on waivers: <opponent>, with N add(s) left this week, may claim him too" for
-  each waiver move in the plan while the opponent is expected to add).
+  each waiver move in the plan while the opponent is expected to add: "up to N" when their adds this
+  week were not read, "at most N" when read only in part).
 - `opponent_activity` (below).
 
 - `sits` or `sit_reason` (also in `analyze_week(`): starts worth more on the bench. `sits` has dated

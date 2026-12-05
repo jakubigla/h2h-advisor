@@ -2401,10 +2401,20 @@ def _contest_facts(week: _Week, plan: AddPlan) -> list[str]:
             )
         elif (m.claim or m.if_free) and activity is not None and activity.expected_adds > 0:
             facts.append(
-                f"{m.add.name} is on waivers: {opponent}, with {activity.adds_left} add(s) left this week, "
+                f"{m.add.name} is on waivers: {opponent}, with {_adds_left_text(activity)} left this week, "
                 "may claim him too"
             )
     return facts
+
+
+def _adds_left_text(activity: OpponentActivity) -> str:
+    """The opponent's adds left as known: the cap when this week's adds were not read, and an
+    upper bound when they were read only in part."""
+    if activity.adds_used is None:
+        return f"up to {activity.adds_left} add(s)"
+    if not activity.adds_complete:
+        return f"at most {activity.adds_left} add(s)"
+    return f"{activity.adds_left} add(s)"
 
 
 def _analysis_data(analysis: WeekAnalysis, build: Build) -> dict[str, Any]:
