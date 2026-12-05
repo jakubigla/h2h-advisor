@@ -8,6 +8,7 @@ from datetime import date
 
 import pytest
 
+from h2h_advisor.analysis.build import Build
 from h2h_advisor.analysis.opponent import (
     OpponentAdd,
     adds_left,
@@ -18,7 +19,7 @@ from h2h_advisor.analysis.opponent import (
     weeks_played,
 )
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
-from h2h_advisor.analysis.streamers import _move_days, activate_il, swap_context
+from h2h_advisor.analysis.streamers import _move_days, activate_il, rank_streamers, swap_context
 from h2h_advisor.models import NINE_CAT, FreeAgent, LeagueSettings, Matchup, Player, RosterEntry, StatLine
 
 ZERO = StatLine()
@@ -327,6 +328,18 @@ def test_our_add_of_their_modelled_add_gives_their_drop_his_own_days_back():
     ours = swap_context(adjusted, MINE[0], FREE[0].player, {FRI, SAT, SUN})
     assert ours.active_days["O3"] == set()
     assert opp_pts(ours) == pytest.approx(20 * 3 + 10)
+
+
+def test_no_follow_up_stream_is_their_modelled_add():
+    # our F3 stream plays Friday; after it, F1 (theirs from Friday) would be too late
+    per_game = {**PER_GAME, "M1": pts(30), "D": pts(1)}
+    values = {**VALUES, "D": -3.0}
+    mine = [*MINE, RosterEntry(player("D", "ZZZ"), "BN")]
+    context = replace(ctx(values=values, scoring_type="one_win"), per_game=per_game, my_roster=mine)
+    adjusted, _ = opponent_adds(context, FREE, 1)
+    options, _ = rank_streamers(adjusted, FREE[:3], [mine[1]], "rest_of_week", Build())
+    follow_ups = {o.add.key: o.follow_up and o.follow_up.add.key for o in options}
+    assert follow_ups == {"F1": None, "F3": "F2", "F2": None}
 
 
 def test_a_swap_on_their_side_leaves_their_modelled_adds_alone():
