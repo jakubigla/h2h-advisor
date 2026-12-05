@@ -471,6 +471,9 @@ def _swap(
 def _undo_modelled(ctx: WeekContext, key: str) -> WeekContext:
     """`ctx` without the opponent's modelled add of `key`: he leaves their roster and their
     drop gets his days back. Our add of him undoes theirs; nobody counts for both teams."""
+    # ponytail: their add is not re-spent on their next-best free agent, so the gain of denying
+    # him assumes they don't replace him (0.05 expected categories high in #122's review); re-run
+    # `opponent_adds` without him if that matters.
     undone = next((m for m in ctx.opp_modelled if m.key == key), None)
     if undone is None:
         return ctx
