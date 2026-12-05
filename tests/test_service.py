@@ -171,6 +171,7 @@ class World:
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
     yahoo_status: dict[str, str] = field(default_factory=dict)  # name -> Yahoo injury status (O, Q)
     my_slots: list[str] = field(default_factory=lambda: list(MY_SLOTS))  # slot of each of MINE
+    opp_slots: list[str] = field(default_factory=lambda: ["G", "F", "C", "Util"])  # slot of each of OPP
     stale_taken: tuple[str, ...] = ()  # names Yahoo's cached taken list still misses (added since)
     week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
     raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
@@ -280,7 +281,7 @@ class FakeYahoo:
         self._load("roster", league, f"y/team/{league}/{team_id}")
         if str(team_id) == "9":
             return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(MINE, self.w.my_slots, strict=True)]
-        return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, ["G", "F", "C", "Util"], strict=True)]
+        return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, self.w.opp_slots, strict=True)]
 
     def free_agents(self, league, limit=50, position=None):
         self._load("free_agents", league, f"y/players/{league}?status=A")
@@ -1463,19 +1464,23 @@ def test_two_players_il_eligible_read_one_of_them(make):
 
 
 def test_an_open_il_slot_offers_a_park_to_the_plan_and_the_brief(make):
-    # nobody in IL (one IL slot): Spare Guard, out today, can be moved there for an add
-    rig = make(World(yahoo_status={SPARE.name: "O"}))
+    # nobody in IL (one IL slot): Spare Guard, out today, can be moved there for an add. The
+    # opponent is passive: an active one would add Hot Pickup, the add the park makes room for.
+    def spare_out() -> World:
+        return passive(World(yahoo_status={SPARE.name: "O"}))
+
+    rig = make(spare_out())
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
     assert [e.player.name for e in week.parks] == [SPARE.name] and len(week.il_open) == 1
-    (fact,) = _il_facts(make(World(yahoo_status={SPARE.name: "O"})))
+    (fact,) = _il_facts(make(spare_out()))
     assert fact.startswith(f"Open IL slot: {SPARE.name} (O) IL-eligible today")
-    plan = make(World(yahoo_status={SPARE.name: "O"})).advisor.plan_adds(A).data["plan"]
+    plan = make(spare_out()).advisor.plan_adds(A).data["plan"]
     assert [m.drop.name for m in plan.moves if m.park] == [SPARE.name]
     # the brief's plan and its streamers carry the park too
-    brief = make(World(yahoo_status={SPARE.name: "O"})).advisor.daily_brief([A]).data["leagues"][A]
+    brief = make(spare_out()).advisor.daily_brief([A]).data["leagues"][A]
     assert [m.drop.name for m in brief["potential"].moves if m.park] == [SPARE.name]
-    ranked = make(World(yahoo_status={SPARE.name: "O"})).advisor.rank_streamers(A, "rest_of_week")
+    ranked = make(spare_out()).advisor.rank_streamers(A, "rest_of_week")
     assert any(o.park and o.drop.name == SPARE.name for o in ranked.data["options"])
     # a league that does not take O in IL: no park
     world = World(yahoo_status={SPARE.name: "O"})
@@ -2923,3 +2928,189 @@ def test_opponent_activity_without_the_adds_page_leaves_adds_unknown(make):
     rig = make(world)
     activity, _ = opponent_activity(rig)
     assert activity == ManagerActivity("4", "Rivals", 40, None, True)
+
+
+def test_opponent_activity_with_no_season_moves_reads_no_adds_page(make):
+    world = World()
+    world.moves = [TeamMoves("9", "My Team", 20), TeamMoves("4", "Rivals", 0)]
+    rig = make(world)
+    activity, notices = opponent_activity(rig)
+    assert activity == ManagerActivity("4", "Rivals", 0, 0, True)
+    assert notices == []
+    assert f"y/adds/{A}/4" not in rig.world.attempts
+
+
+# -- the opponent's expected adds in the week ------------------------------------------
+
+
+def active_opponent() -> World:
+    """40 moves, k = 3. Opp Four (CHI, 14 points a game, three games left) is their lowest value:
+    Hot Pickup (GSW, 22 points, three games) for him cuts our odds."""
+    return World()
+
+
+def passive(world: World, moves: int = 3) -> World:
+    world.moves = [TeamMoves("9", "My Team", 20), TeamMoves("4", "Rivals", moves)]
+    return world
+
+
+def test_analyze_week_runs_against_the_opponents_expected_adds(make):
+    env = make(active_opponent()).advisor.analyze_week(A)
+    activity = env.data["opponent_activity"]
+    # 40 moves over 5 weeks and 2 of Wednesday's 7 days: 40 ÷ 5.286 = 7.57 a week;
+    # × 5 open days of 7 = 5.4, but 4 − 1 used leaves 3
+    assert activity.moves == 40 and activity.adds_per_week == pytest.approx(40 / (5 + 2 / 7))
+    assert (activity.adds_used, activity.adds_left, activity.adds_complete) == (1, 3, True)
+    assert activity.expected_adds == 3
+    # the second add would drop Opp Three (16 points, three games) for Meh Center (5 points, two
+    # games): that raises our odds, so one add
+    assert [(a.add.name, a.drop.name, a.games) for a in activity.adds] == [
+        (HOT.name, OPP[3].name, [date(2026, 11, 26), date(2026, 11, 27), date(2026, 11, 29)])
+    ]
+    # the opponent got stronger: the headline odds are below the as-rostered ones
+    assert env.data["matchup_win_prob"] < activity.matchup_win_prob_as_rostered
+    assert {f"yahoo:moves:{A}", f"yahoo:adds:{A}:4"} <= set(ages(env))
+
+
+def test_the_as_rostered_odds_are_the_odds_against_a_passive_opponent(make):
+    active = make(active_opponent()).advisor.analyze_week(A).data
+    still = make(passive(active_opponent())).advisor.analyze_week(A).data
+    assert still["opponent_activity"].expected_adds == 0
+    assert active["opponent_activity"].matchup_win_prob_as_rostered == still["matchup_win_prob"]
+
+
+def test_the_as_rostered_odds_are_the_old_ones_when_their_add_swings_a_contested_category(make):
+    # one-win league, Spare Guard and Bench Wing contest my Util; Hot Pickup steals 5 a game,
+    # so their add of him moves STL, and with it who I start
+    def world() -> World:
+        w = _crowded_util("one_win")
+        w.lines = {**w.lines, HOT.name: replace(line(HOT.pts), stl=5.0)}
+        w.matchups[A] = replace(matchup(A), my_totals=replace(line(300, 120, 70, 30), blk=200.0, stl=25.0))
+        return w
+
+    active = make(world()).advisor.analyze_week(A).data
+    still = make(passive(world())).advisor.analyze_week(A).data
+    assert [a.add.name for a in active["opponent_activity"].adds] == [HOT.name]
+    assert active["opponent_activity"].matchup_win_prob_as_rostered == still["matchup_win_prob"]
+
+
+def test_no_expected_add_reads_no_free_agents_and_leaves_the_odds_as_rostered(make):
+    rig = make(passive(active_opponent()))
+    data = rig.advisor.analyze_week(A).data
+    activity = data["opponent_activity"]
+    assert activity.expected_adds == 0 and activity.adds == []
+    assert data["matchup_win_prob"] == activity.matchup_win_prob_as_rostered
+    assert not any(u.startswith(f"y/players/{A}") for u in rig.world.loads)
+
+
+def test_adds_used_read_as_a_lower_bound_say_so(make):
+    world = active_opponent()
+    world.adds = (2, False)
+    activity = make(world).advisor.analyze_week(A).data["opponent_activity"]
+    assert (activity.adds_used, activity.adds_left, activity.adds_complete) == (2, 2, False)
+
+
+def test_the_as_rostered_odds_pick_my_lineup_as_the_headline_odds_do(make):
+    # Spare Guard and Bench Wing contest Util: the build's lineup values start Bench Wing.
+    # A passive opponent makes no add, so the two odds are the same week.
+    data = make(passive(_crowded_util())).advisor.analyze_week(A).data
+    assert data["opponent_activity"].adds == []
+    assert data["matchup_win_prob"] == data["opponent_activity"].matchup_win_prob_as_rostered
+
+
+def test_the_week_every_tool_builds_on_has_the_opponents_adds(make):
+    rig = make(active_opponent())
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+        fas = rig.advisor._week_free_agents(call, A, week, False)
+    assert HOT.key in {e.player.key for e in week.ctx.opp_roster}
+    # a modelled add is on no roster page: he is still a free agent for us
+    assert HOT.key in {f.player.key for f in fas}
+
+
+def test_my_swap_of_the_opponents_modelled_add_rewrites_his_days_for_both(make):
+    # our add of Hot Pickup undoes theirs: he leaves their roster, Opp Four gets his days back,
+    # and he plays for us only, on the days our add gives him
+    from h2h_advisor.analysis.streamers import _swap
+
+    ctx = _week_of(make(active_opponent())).ctx
+    as_rostered = _week_of(make(passive(active_opponent()))).ctx
+    days = sorted(SCHEDULE)
+
+    def starts(c, roster, values):
+        lineups = lineup_by_day(roster, c.per_game, values, c.schedule, days, SLOTS, c.active_days)
+        return [d for d in days if HOT.key in lineups[d]]
+
+    sunday = date(2026, 11, 29)
+    drop = next(e for e in ctx.my_roster if e.player.name == MID.name)
+    swapped = _swap(ctx, drop, HOT.player(), {sunday}, sunday)
+    assert starts(ctx, ctx.opp_roster, ctx.values) == [date(2026, 11, 26), date(2026, 11, 27), sunday]
+    assert HOT.key not in {e.player.key for e in swapped.opp_roster}
+    assert starts(swapped, swapped.opp_roster, swapped.values) == []
+    assert starts(swapped, swapped.my_roster, swapped.my_lineup_values) == [sunday]
+    four = OPP[3].key
+    assert swapped.active_days[four] == as_rostered.active_days[four]
+    assert swapped.opp_modelled == ()
+
+
+def test_the_opponents_model_never_drops_the_player_their_il_return_releases(make):
+    # Opp Three (GSW, in IL) is back Thursday; their IL plan makes room with Opp Two (now their
+    # lowest value), who keeps Wednesday's game. The modelled add drops Opp Four instead.
+    world = active_opponent()
+    world.opp_slots = ["G", "F", "IL", "Util"]
+    world.ros_edit = {OPP[1].name: {"value": 1.0}}
+    week = _week_of(make(world))
+    assert sorted(week.ctx.active_days[OPP[1].key]) == [date(2026, 11, 25)]
+    assert [(a.add.name, a.drop.name) for a in week.opponent_activity.adds] == [(HOT.name, OPP[3].name)]
+
+
+def test_the_plan_adds_the_opponents_modelled_add_first_and_counts_denying_him(make):
+    plan = make(active_opponent()).advisor.plan_adds(A).data["plan"]
+    assert [(m.add.name, m.on) for m in plan.moves if m.add.name == HOT.name] == [(HOT.name, date(2026, 11, 25))]
+    brief = make(active_opponent()).advisor.daily_brief([A]).data["leagues"][A]
+    assert [m.on for m in brief["potential"].moves if m.add.name == HOT.name] == [date(2026, 11, 25)]
+
+
+def test_the_streamers_count_denying_the_opponent_their_modelled_add(make):
+    def hot_pts(world):
+        options = make(world).advisor.rank_streamers(A, "rest_of_week").data["options"]
+        return {o.drop.name: o.per_cat_delta[Category.PTS] for o in options if o.add.name == HOT.name}
+
+    active, still = hot_pts(active_opponent()), hot_pts(passive(active_opponent()))
+    assert active and set(active) == set(still)
+    # taking him from them is worth his points to them too
+    assert all(active[name] > still[name] for name in active)
+
+
+def test_the_opponents_adds_leave_out_cached_free_agents_now_on_a_roster(make):
+    world = active_opponent()
+    world.stale_taken = (OPP[0].name,)
+    env = make(world).advisor.analyze_week(A)
+    assert any(f"1 cached free agent(s) now on a roster left out ({OPP[0].name})" in n for n in env.notices)
+    assert [a.add.name for a in env.data["opponent_activity"].adds] == [HOT.name]
+
+
+def test_without_the_opponents_moves_the_week_is_as_rostered_with_a_notice(make):
+    world = active_opponent()
+    world.moves = [TeamMoves("9", "My Team", 20)]
+    env = make(world).advisor.analyze_week(A)
+    still = make(passive(active_opponent())).advisor.analyze_week(A).data
+    assert env.data["opponent_activity"] is None
+    assert any("opponent's moves are unknown" in n for n in env.notices)
+    assert env.data["matchup_win_prob"] == pytest.approx(still["matchup_win_prob"])
+
+
+def test_without_free_agents_the_opponents_adds_are_not_modelled_with_a_notice(make, monkeypatch):
+    rig = make(active_opponent())
+    monkeypatch.setattr(rig.advisor, "_free_agents", lambda *args: None)
+    env = rig.advisor.analyze_week(A)
+    activity = env.data["opponent_activity"]
+    assert activity.expected_adds == 3 and activity.adds == []
+    assert env.data["matchup_win_prob"] == activity.matchup_win_prob_as_rostered
+    assert any("no free agents read, so the opponent's adds are not modelled" in n for n in env.notices)
+
+
+def test_daily_brief_carries_each_leagues_opponent_activity(make):
+    env = make(active_opponent()).advisor.daily_brief([A])
+    activity = env.data["leagues"][A]["opponent_activity"]
+    assert [a.add.name for a in activity.adds] == [HOT.name]

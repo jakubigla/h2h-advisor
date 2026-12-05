@@ -427,16 +427,31 @@ def activate_il(
     return current, plan
 
 
-def swap_context(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date]) -> WeekContext:
+def swap_context(
+    ctx: WeekContext,
+    drop: RosterEntry,
+    add: Player,
+    add_days: set[date],
+    side: Literal["mine", "opponent"] = "mine",
+) -> WeekContext:
     """`ctx` with `drop` released from effective_start on and `add` (on BN) active only on `add_days`.
 
-    The dropped player stays on the roster for the days before effective_start, when
+    The dropped player stays on the `side` roster for the days before effective_start, when
     the move has not yet taken effect and his games still count.
     """
-    return _swap(ctx, drop, add, add_days, release_from=effective_start(ctx.settings, ctx.today))
+    return _swap(ctx, drop, add, add_days, release_from=effective_start(ctx.settings, ctx.today), side=side)
 
 
-def _swap(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date], release_from: date) -> WeekContext:
+def _swap(
+    ctx: WeekContext,
+    drop: RosterEntry,
+    add: Player,
+    add_days: set[date],
+    release_from: date,
+    side: Literal["mine", "opponent"] = "mine",
+) -> WeekContext:
+    if side == "mine":
+        ctx = _undo_modelled(ctx, add.key)
     days = remaining_days(ctx)
     active_days = dict(ctx.active_days or {})
     kept = {d for d in days if d < release_from}
@@ -444,7 +459,33 @@ def _swap(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date],
     # The add plays only on window days he is projected to play (absent key: schedule only).
     known = (ctx.active_days or {}).get(add.key)
     active_days[add.key] = set(add_days) if known is None else set(add_days) & known
-    return replace(ctx, my_roster=[*ctx.my_roster, RosterEntry(add, "BN")], active_days=active_days)
+    roster_field = "my_roster" if side == "mine" else "opp_roster"
+    roster = [*getattr(ctx, roster_field), RosterEntry(add, "BN")]
+    return replace(ctx, **{roster_field: roster, "active_days": active_days})
+
+
+def _undo_modelled(ctx: WeekContext, key: str) -> WeekContext:
+    """`ctx` without the opponent's modelled add of `key`: he leaves their roster and their
+    drop gets his days back. Our add of him undoes theirs; nobody counts for both teams."""
+    undone = next((m for m in ctx.opp_modelled if m.key == key), None)
+    if undone is None:
+        return ctx
+    active_days = dict(ctx.active_days or {})
+    if undone.drop_days is None:
+        active_days.pop(undone.drop.player.key, None)
+    else:
+        active_days[undone.drop.player.key] = set(undone.drop_days)
+    return replace(
+        ctx,
+        opp_roster=[e for e in ctx.opp_roster if e.player.key != key],
+        active_days=active_days,
+        opp_modelled=tuple(m for m in ctx.opp_modelled if m is not undone),
+    )
+
+
+def _modelled(ctx: WeekContext, key: str) -> bool:
+    """The opponent is modelled to add him from the effective start: we may add him only then."""
+    return any(m.key == key for m in ctx.opp_modelled)
 
 
 def in_play(win_prob: float) -> float:
@@ -482,7 +523,10 @@ def _move_days(ctx: WeekContext, f: FreeAgent, days: list[date]) -> list[date]:
     add once he clears unclaimed (`PlannedMove.if_free`): the drop stays until then.
     """
     first = _claim_day(f, days) or days[0]
-    return [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
+    move_days = [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
+    if _modelled(ctx, f.player.key):  # the opponent has him from the effective start: later is too late
+        return [d for d in move_days if d == effective_start(ctx.settings, ctx.today)]
+    return move_days
 
 
 def _usable_slots(ctx: WeekContext, add_key: str, days: list[date]) -> dict[date, str]:
@@ -997,7 +1041,9 @@ def _best_follow_up(
     others = [
         f
         for f in candidates
-        if f.player.key != first_add.key and _games(ctx, f.player.nba_team, late_windows[f.player.key])
+        if f.player.key != first_add.key
+        and not _modelled(ctx, f.player.key)  # a later add of him is too late: the opponent has him
+        and _games(ctx, f.player.nba_team, late_windows[f.player.key])
     ][:FOLLOW_UP_CANDIDATES]
     follow_ups = [
         swap.option

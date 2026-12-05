@@ -70,6 +70,16 @@ class CatOutlook:
 
 
 @dataclass(frozen=True)
+class ModelledAdd:
+    """An add the opponent is modelled to make (analysis/opponent.py), kept so our own add
+    of the same player can undo it: their drop gets back the days he had before it."""
+
+    key: str  # the player they add
+    drop: RosterEntry
+    drop_days: frozenset[date] | None  # the drop's active days before the add; None: the schedule's
+
+
+@dataclass(frozen=True)
 class WeekContext:
     settings: LeagueSettings
     matchup: Matchup
@@ -85,6 +95,8 @@ class WeekContext:
     # this week, by the league objective); the opponent's lineup is chosen on `values`
     # (we do not know, or share, their build).
     my_values: dict[str, float] | None = None
+    # the opponent's modelled adds, on `opp_roster` from the effective start
+    opp_modelled: tuple[ModelledAdd, ...] = ()
 
     @property
     def my_lineup_values(self) -> dict[str, float]:
