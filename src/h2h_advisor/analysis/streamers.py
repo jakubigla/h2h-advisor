@@ -427,16 +427,29 @@ def activate_il(
     return current, plan
 
 
-def swap_context(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date]) -> WeekContext:
+def swap_context(
+    ctx: WeekContext,
+    drop: RosterEntry,
+    add: Player,
+    add_days: set[date],
+    side: Literal["mine", "opponent"] = "mine",
+) -> WeekContext:
     """`ctx` with `drop` released from effective_start on and `add` (on BN) active only on `add_days`.
 
-    The dropped player stays on the roster for the days before effective_start, when
+    The dropped player stays on the `side` roster for the days before effective_start, when
     the move has not yet taken effect and his games still count.
     """
-    return _swap(ctx, drop, add, add_days, release_from=effective_start(ctx.settings, ctx.today))
+    return _swap(ctx, drop, add, add_days, release_from=effective_start(ctx.settings, ctx.today), side=side)
 
 
-def _swap(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date], release_from: date) -> WeekContext:
+def _swap(
+    ctx: WeekContext,
+    drop: RosterEntry,
+    add: Player,
+    add_days: set[date],
+    release_from: date,
+    side: Literal["mine", "opponent"] = "mine",
+) -> WeekContext:
     days = remaining_days(ctx)
     active_days = dict(ctx.active_days or {})
     kept = {d for d in days if d < release_from}
@@ -444,7 +457,9 @@ def _swap(ctx: WeekContext, drop: RosterEntry, add: Player, add_days: set[date],
     # The add plays only on window days he is projected to play (absent key: schedule only).
     known = (ctx.active_days or {}).get(add.key)
     active_days[add.key] = set(add_days) if known is None else set(add_days) & known
-    return replace(ctx, my_roster=[*ctx.my_roster, RosterEntry(add, "BN")], active_days=active_days)
+    roster_field = "my_roster" if side == "mine" else "opp_roster"
+    roster = [*getattr(ctx, roster_field), RosterEntry(add, "BN")]
+    return replace(ctx, **{roster_field: roster, "active_days": active_days})
 
 
 def in_play(win_prob: float) -> float:

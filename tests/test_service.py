@@ -2923,3 +2923,95 @@ def test_opponent_activity_without_the_adds_page_leaves_adds_unknown(make):
     rig = make(world)
     activity, _ = opponent_activity(rig)
     assert activity == ManagerActivity("4", "Rivals", 40, None, True)
+
+
+def test_opponent_activity_with_no_season_moves_reads_no_adds_page(make):
+    world = World()
+    world.moves = [TeamMoves("9", "My Team", 20), TeamMoves("4", "Rivals", 0)]
+    rig = make(world)
+    activity, notices = opponent_activity(rig)
+    assert activity == ManagerActivity("4", "Rivals", 0, 0, True)
+    assert notices == []
+    assert f"y/adds/{A}/4" not in rig.world.attempts
+
+
+# -- the opponent's expected adds in the week ------------------------------------------
+
+
+def active_opponent() -> World:
+    """Opp Four (CHI) is worth -3: Hot Pickup (GSW, 2.0) for him gains the opponent 6 + 9."""
+    return World(ros_edit={"Opp Four": {"value": -3.0}})
+
+
+def passive(world: World, moves: int = 3) -> World:
+    world.moves = [TeamMoves("9", "My Team", 20), TeamMoves("4", "Rivals", moves)]
+    return world
+
+
+def test_analyze_week_runs_against_the_opponents_expected_adds(make):
+    env = make(active_opponent()).advisor.analyze_week(A)
+    activity = env.data["opponent_activity"]
+    # 40 moves over 5 weeks and 2 of Wednesday's 7 days: 40 ÷ 5.286 = 7.57 a week;
+    # × 5 open days of 7 = 5.4, but 4 − 1 used leaves 3
+    assert activity.moves == 40 and activity.adds_per_week == pytest.approx(40 / (5 + 2 / 7))
+    assert (activity.adds_used, activity.adds_left, activity.adds_complete) == (1, 3, True)
+    assert activity.expected_adds == 3
+    # the second add would drop Opp Three (3.0, three games) for Meh Center (-2): no gain, so one add
+    assert [(a.add.name, a.drop.name, a.games) for a in activity.adds] == [
+        (HOT.name, OPP[3].name, [date(2026, 11, 26), date(2026, 11, 27), date(2026, 11, 29)])
+    ]
+    # the opponent got stronger: the headline odds are below the as-rostered ones
+    assert env.data["matchup_win_prob"] < activity.matchup_win_prob_as_rostered
+    assert {f"yahoo:moves:{A}", f"yahoo:adds:{A}:4"} <= set(ages(env))
+
+
+def test_the_as_rostered_odds_are_the_odds_against_a_passive_opponent(make):
+    active = make(active_opponent()).advisor.analyze_week(A).data
+    still = make(passive(active_opponent())).advisor.analyze_week(A).data
+    assert still["opponent_activity"].expected_adds == 0
+    assert active["opponent_activity"].matchup_win_prob_as_rostered == pytest.approx(still["matchup_win_prob"])
+
+
+def test_no_expected_add_reads_no_free_agents_and_leaves_the_odds_as_rostered(make):
+    rig = make(passive(active_opponent()))
+    data = rig.advisor.analyze_week(A).data
+    activity = data["opponent_activity"]
+    assert activity.expected_adds == 0 and activity.adds == []
+    assert data["matchup_win_prob"] == activity.matchup_win_prob_as_rostered
+    assert not any(u.startswith(f"y/players/{A}") for u in rig.world.loads)
+
+
+def test_the_week_every_tool_builds_on_has_the_opponents_adds(make):
+    rig = make(active_opponent())
+    with rig.advisor._calling() as call:
+        week = rig.advisor._week(call, A, "rest_of_week", False)
+        fas = rig.advisor._week_free_agents(call, A, week, False)
+    assert HOT.key in {e.player.key for e in week.ctx.opp_roster}
+    # a modelled add is on no roster page: he is still a free agent for us
+    assert HOT.key in {f.player.key for f in fas}
+
+
+def test_without_the_opponents_moves_the_week_is_as_rostered_with_a_notice(make):
+    world = active_opponent()
+    world.moves = [TeamMoves("9", "My Team", 20)]
+    env = make(world).advisor.analyze_week(A)
+    still = make(passive(active_opponent())).advisor.analyze_week(A).data
+    assert env.data["opponent_activity"] is None
+    assert any("opponent's moves are unknown" in n for n in env.notices)
+    assert env.data["matchup_win_prob"] == pytest.approx(still["matchup_win_prob"])
+
+
+def test_without_free_agents_the_opponents_adds_are_not_modelled_with_a_notice(make, monkeypatch):
+    rig = make(active_opponent())
+    monkeypatch.setattr(rig.advisor, "_free_agents", lambda *args: None)
+    env = rig.advisor.analyze_week(A)
+    activity = env.data["opponent_activity"]
+    assert activity.expected_adds == 3 and activity.adds == []
+    assert env.data["matchup_win_prob"] == activity.matchup_win_prob_as_rostered
+    assert any("no free agents read, so the opponent's adds are not modelled" in n for n in env.notices)
+
+
+def test_daily_brief_carries_each_leagues_opponent_activity(make):
+    env = make(active_opponent()).advisor.daily_brief([A])
+    activity = env.data["leagues"][A]["opponent_activity"]
+    assert [a.add.name for a in activity.adds] == [HOT.name]

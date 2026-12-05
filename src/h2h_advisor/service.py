@@ -42,6 +42,7 @@ from h2h_advisor.analysis.build import (
     resolve_build,
     with_week_build,
 )
+from h2h_advisor.analysis.opponent import OpponentAdd, adds_left, adds_per_week, expected_adds, opponent_adds
 from h2h_advisor.analysis.outlook import (
     WeekAnalysis,
     WeekContext,
@@ -279,6 +280,22 @@ class _Week:
     on_rosters: tuple[Player, ...] = ()  # my and the opponent's roster pages as loaded (before any IL plan)
     # the source's day projections before any IL plan: a drop the plan makes is no projected rest
     projected_days: dict[str, set[date]] | None = None
+    # the opponent's activity and modelled adds (`_opponent_model`); None: their moves are unknown
+    opponent_activity: OpponentActivity | None = None
+
+
+@dataclass(frozen=True)
+class OpponentActivity:
+    """The opponent's profile and the adds the week's analysis assumes they make."""
+
+    moves: int  # season moves
+    adds_per_week: float
+    adds_used: int | None  # this week; None: not read
+    adds_left: int
+    adds_complete: bool  # False: adds_used is a lower bound
+    expected_adds: int  # k, a ceiling: an add that gains them nothing is not modelled
+    adds: list[OpponentAdd]
+    matchup_win_prob_as_rostered: float  # my odds against their roster as it stands (after IL returns)
 
 
 class Advisor:
@@ -548,7 +565,12 @@ class Advisor:
                 return self._envelope(call, None)
             build = self._build_for(call, lid, week)
             sits, sit_reason = plan_sits(week.ctx, build)
-            data = {**_analysis_data(analyze_week_ctx(week.ctx), build), "sits": sits, "sit_reason": sit_reason}
+            data = {
+                **_analysis_data(analyze_week_ctx(week.ctx), build),
+                "sits": sits,
+                "sit_reason": sit_reason,
+                "opponent_activity": week.opponent_activity,
+            }
             return self._envelope(call, data)
 
     def rank_streamers(
@@ -918,6 +940,8 @@ class Advisor:
         if found is None:
             call.notice(f"{settings.name}: the opponent's moves are unknown, so their adds are not modelled")
             return None
+        if found.moves == 0:  # no add this season: their adds page has no rows to read
+            return ManagerActivity(team, found.name, 0, 0, True)
         start = settings.week_start.isoformat()
         adds = self._get(
             call, f"adds:{lid}:{team}:{start}", "adds", "yahoo", f"yahoo:adds:{lid}:{team}",
@@ -1179,17 +1203,22 @@ class Advisor:
         """The free agents, less anyone on my or the opponent's roster page: the pages are
         fresher than the cached list of who is taken (an add made since is no free agent,
         nor a stream to add again)."""
-        fas = self._free_agents(call, lid, week.settings, refresh)
+        return self._free_agents_off(call, lid, week.settings, week.on_rosters, refresh)
+
+    def _free_agents_off(
+        self, call: _Call, lid: str, settings: LeagueSettings, on_rosters: Iterable[Player], refresh: bool
+    ) -> list[FreeAgent] | None:
+        fas = self._free_agents(call, lid, settings, refresh)
         if fas is None:
             return None
         # the pages as loaded, not week.ctx: the IL plan has taken out who it drops, and
         # he is still on the roster. BBM-keyed free agents match short Yahoo names too.
-        keys = {p.key for p in week.on_rosters}
+        keys = {p.key for p in on_rosters}
         rostered = keys | set(reconcile_keys(keys, (f.player.key for f in fas)).values())
         stale = [f.player.name for f in fas if f.player.key in rostered]
         if stale:
             call.notice(
-                f"{week.settings.name}: {len(stale)} cached free agent(s) now on a roster left out "
+                f"{settings.name}: {len(stale)} cached free agent(s) now on a roster left out "
                 f"({', '.join(sorted(stale))}); refresh=true reloads the list"
             )
         return [f for f in fas if f.player.key not in rostered]
@@ -1479,6 +1508,9 @@ class Advisor:
             il_skipped, il_moves, with_il = il_moves, [], ctx
         ctx = with_il
         ctx, _ = activate_il(ctx, "opponent")
+        on_rosters = tuple(e.player for e in (*mine, *opp))
+        rostered = ctx  # the opponent as rostered: the as-rostered odds are shown beside the adjusted
+        ctx, activity = self._opponent_model(call, lid, ctx, on_rosters, refresh)
         # Who starts when more players have a game than there are slots follows what can
         # still move this week (a conceded punt, a won or lost category barely counts) and,
         # in a one-win league, only the categories that make the majority.
@@ -1496,6 +1528,9 @@ class Advisor:
         # nobody the IL returns already moved (back, parked or dropped) is parked again
         settled = {m.activated.key for m in il_moves} | {m.released.key for m in il_moves}
         parks = [e for e in park_candidates(ctx.my_roster, settings, len(il_open)) if e.player.key not in settled]
+        if activity is not None:
+            as_rostered = analyze_week_ctx(replace(rostered, my_values=ctx.my_values)).matchup_win_prob
+            activity = replace(activity, matchup_win_prob_as_rostered=as_rostered)
         return _Week(
             settings,
             matchup,
@@ -1508,9 +1543,39 @@ class Advisor:
             proj_minutes,
             parks,
             il_open,
-            tuple(e.player for e in (*mine, *opp)),
+            on_rosters,
             projected_days,
+            activity,
         )
+
+    def _opponent_model(
+        self, call: _Call, lid: str, ctx: WeekContext, on_rosters: tuple[Player, ...], refresh: bool
+    ) -> tuple[WeekContext, OpponentActivity | None]:
+        """`ctx` with the opponent's expected adds made from the free agents, and their profile
+        (its as-rostered odds still to fill); `ctx` as it is when their moves are unknown."""
+        settings = ctx.settings
+        activity = self._opponent_activity(call, settings, ctx.matchup, refresh)
+        if activity is None:
+            return ctx, None
+        k = expected_adds(ctx, activity.moves, activity.adds_this_week)
+        adds: list[OpponentAdd] = []
+        if k > 0:
+            fas = self._free_agents_off(call, lid, settings, on_rosters, refresh)
+            if fas is None:
+                call.notice(f"{settings.name}: no free agents read, so the opponent's adds are not modelled")
+            else:
+                ctx, adds = opponent_adds(ctx, fas, k)
+        profile = OpponentActivity(
+            moves=activity.moves,
+            adds_per_week=adds_per_week(activity.moves, settings, ctx.today),
+            adds_used=activity.adds_this_week,
+            adds_left=adds_left(settings, activity.adds_this_week),
+            adds_complete=activity.adds_complete,
+            expected_adds=k,
+            adds=adds,
+            matchup_win_prob_as_rostered=0.0,
+        )
+        return ctx, profile
 
     def _rotation(
         self,
@@ -1867,6 +1932,7 @@ class Advisor:
             "facts": self._facts(call, lid, week, analysis),
             "sits": sits,
             "sit_reason": sit_reason,
+            "opponent_activity": week.opponent_activity,
         }
         fas = self._week_free_agents(call, lid, week, refresh)
         if fas is not None:
