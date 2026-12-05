@@ -168,6 +168,13 @@ def test_k_is_a_ceiling_an_add_that_gains_nothing_is_not_made():
     assert [a.add.key for a in adds] == ["F1"]
 
 
+def test_a_free_agent_is_added_once():
+    # O3 (-1, Saturday) then O2 (-0.5, Friday) go: F1 again for O2 would only free Friday's slot
+    values = {**VALUES, "O2": -0.5, "O3": -1.0}
+    _, adds = opponent_adds(ctx(values=values), [FREE[0]], 2)
+    assert [a.add.key for a in adds] == ["F1"]
+
+
 def test_a_free_agent_who_adds_nothing_is_not_added():
     # tomorrow league on Friday: F3 plays only Friday, before his add counts
     _, adds = opponent_adds(ctx(lineup_effective="tomorrow"), [FREE[2]], 2)

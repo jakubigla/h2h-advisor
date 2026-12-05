@@ -2981,6 +2981,20 @@ def test_no_expected_add_reads_no_free_agents_and_leaves_the_odds_as_rostered(ma
     assert not any(u.startswith(f"y/players/{A}") for u in rig.world.loads)
 
 
+def test_adds_used_read_as_a_lower_bound_say_so(make):
+    world = active_opponent()
+    world.adds = (2, False)
+    activity = make(world).advisor.analyze_week(A).data["opponent_activity"]
+    assert (activity.adds_used, activity.adds_left, activity.adds_complete) == (2, 2, False)
+
+
+def test_the_as_rostered_odds_pick_my_lineup_as_the_headline_odds_do(make):
+    # Spare Guard and Bench Wing contest Util: the build's lineup values start Bench Wing
+    data = make(_crowded_util()).advisor.analyze_week(A).data
+    assert data["opponent_activity"].adds == []
+    assert data["matchup_win_prob"] == data["opponent_activity"].matchup_win_prob_as_rostered
+
+
 def test_the_week_every_tool_builds_on_has_the_opponents_adds(make):
     rig = make(active_opponent())
     with rig.advisor._calling() as call:
