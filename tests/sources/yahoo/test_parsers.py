@@ -518,3 +518,119 @@ def test_parse_projections_needs_the_selected_view_the_games_column_full_rows_an
         parsers.parse_projections(short, "S_PSR")
     with pytest.raises(ParseError, match="no rows"):
         parsers.parse_projections(_without_player_rows(html), "S_PSR")
+
+
+# --- league home and transactions ----------------------------------------------
+
+
+def test_parse_standings_moves_reads_every_team():
+    teams = parsers.parse_standings_moves(load("league_90001.html"), "90001")
+    assert len(teams) == 16
+    assert teams[0] == parsers.TeamMoves("4", "Team 5", 33)
+    assert {t.team_id: t.moves for t in teams}["14"] == 4
+    assert {t.team_id: t.moves for t in teams}["3"] == 45
+
+
+def test_parse_standings_moves_without_the_column_raises():
+    html = load("league_90001.html").replace(">Moves<", ">Trades<")
+    with pytest.raises(ParseError, match="Moves"):
+        parsers.parse_standings_moves(html, "90001")
+
+
+def test_parse_standings_moves_without_the_table_raises():
+    with pytest.raises(ParseError, match="standingstable"):
+        parsers.parse_standings_moves("<html><body></body></html>", "90001")
+
+
+def test_parse_standings_moves_with_a_short_row_raises():
+    html = re.sub(r'<td class="Ta-c Px-sm last">.*?</td>', "", load("league_90001.html"), count=1, flags=re.DOTALL)
+    with pytest.raises(ParseError, match="fewer cells"):
+        parsers.parse_standings_moves(html, "90001")
+
+
+def test_parse_standings_moves_with_no_teams_raises():
+    html = re.sub(r"<tbody>.*</tbody>", "<tbody></tbody>", load("league_90001.html"), flags=re.DOTALL)
+    with pytest.raises(ParseError, match="no teams"):
+        parsers.parse_standings_moves(html, "90001")
+
+
+def test_parse_adds_reads_each_row_newest_first():
+    adds, more = parsers.parse_adds(load("adds_90001.html"), "90001", date(2026, 12, 5))
+    assert more is True
+    assert len(adds) == 24
+    assert {a.team_id for a in adds} == {"16"}
+    assert adds[0] == parsers.TeamAdd("16", date(2026, 12, 5), 1)
+    assert adds[-1].on == date(2026, 10, 31)
+    # the week from Monday Nov 30: the rows of Dec 1, 4 and 5
+    assert sum(a.players for a in adds if a.on >= date(2026, 11, 30)) == 3
+
+
+def test_parse_adds_with_only_a_previous_link_has_no_next_page():
+    html = load("adds_90001.html").replace("Next 25", "Previous 25")
+    _, more = parsers.parse_adds(html, "90001", date(2026, 12, 5))
+    assert more is False
+
+
+def test_parse_adds_without_a_next_link_says_so():
+    html = re.sub(r"<a [^>]*count=[^>]*>.*?</a>", "", load("adds_90001.html"), flags=re.DOTALL)
+    _, more = parsers.parse_adds(html, "90001", date(2026, 12, 5))
+    assert more is False
+
+
+def test_parse_adds_dates_a_december_row_in_january_to_last_year():
+    adds, _ = parsers.parse_adds(load("adds_90001.html"), "90001", date(2027, 1, 3))
+    assert adds[0].on == date(2026, 12, 5)
+
+
+def test_parse_adds_with_no_rows_raises_rather_than_reading_zero():
+    html = re.sub(r"<tr>.*</tr>", "", load("adds_90001.html"), flags=re.DOTALL)
+    with pytest.raises(ParseError, match="no rows"):
+        parsers.parse_adds(html, "90001", date(2026, 12, 5))
+
+
+def test_parse_adds_keeps_a_row_the_accounts_clock_dates_tomorrow_in_this_year():
+    # a European account past midnight while the US Eastern day is still Dec 4
+    adds, _ = parsers.parse_adds(load("adds_90001.html"), "90001", date(2026, 12, 4))
+    assert adds[0].on == date(2026, 12, 5)
+
+
+@pytest.mark.parametrize(
+    ("today", "stamp", "expected"),
+    [
+        (date(2026, 12, 31), "Jan 1, 2:00 am", date(2027, 1, 1)),
+        (date(2026, 12, 3), "Dec 5, 10:43 am", date(2025, 12, 5)),
+        (date(2029, 1, 5), "Feb 29, 9:00 am", date(2028, 2, 29)),
+    ],
+)
+def test_parse_adds_picks_the_latest_year_not_after_tomorrow(today, stamp, expected):
+    html = load("adds_90001.html").replace("Dec 5, 10:43 am", stamp, 1)
+    adds, _ = parsers.parse_adds(html, "90001", today)
+    assert adds[0].on == expected
+
+
+def test_parse_adds_counts_every_player_a_row_adds():
+    icon = 'title="Added Player">'
+    html = load("adds_90001.html").replace(icon, icon + '</span><span class="F-icon" title="Added Player">', 1)
+    adds, _ = parsers.parse_adds(html, "90001", date(2026, 12, 5))
+    assert adds[0].players == 2
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('title="Added Player"', 'title="Dropped Player"', "no added player"),
+        ("F-timestamp", "F-other", "transaction time"),
+        ("Tst-team-name", "Tst-other", "transaction's team"),
+        ("/nba/90001/16", "/nba/90001/x", "no team id"),
+        ("/nba/90001/16", "/nba/90002/16", "no team id"),
+        ("Dec 5, 10:43 am", "Dec 5, 10:43 am (edited)", "unreadable transaction time"),
+        ("Dec 5, 10:43 am", "Today, 10:43 am", "unreadable transaction time"),
+        ("Dec 5, 10:43 am", "Feb 30, 10:43 am", "no such day"),
+        ("Dec 5, 10:43 am", "Xyz 5, 10:43 am", "unreadable transaction time"),
+        ('class="Table Table-mid No-bdr Tst-transaction-table"', 'class="Table"', "transactions table"),
+    ],
+)
+def test_parse_adds_raises_on_a_layout_it_cannot_read(old, new, message):
+    html = load("adds_90001.html").replace(old, new, 1)
+    with pytest.raises(ParseError, match=message):
+        parsers.parse_adds(html, "90001", date(2026, 12, 5))

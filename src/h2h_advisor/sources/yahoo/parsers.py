@@ -700,6 +700,95 @@ def _projected_row(row: LexborNode, columns: dict[str, int], page: str) -> Proje
     return ProjectedRow(player, YahooProjection(games=games, per_game=totals.scale(1 / games)))
 
 
+# --- league home and transactions ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class TeamMoves:
+    team_id: str
+    name: str
+    moves: int
+
+
+def parse_standings_moves(html: str, league_id: str) -> list[TeamMoves]:
+    """Each team's season Moves, from the league home page's standings table."""
+    page = "league"
+    table = _need(_tree(html).css_first("table#standingstable"), page, "table#standingstable")
+    headers = [_norm(th.text()) for th in table.css("thead th")]
+    column = _column(headers, "Moves", page)
+    teams = []
+    for row in table.css("tbody tr"):
+        cells = row.css("td")
+        if len(cells) <= column:
+            raise ParseError(page, "standings row has fewer cells than the header")
+        teams.append(
+            TeamMoves(
+                team_id=_row_team_id(row, league_id, page),
+                name=_row_team_name(row, page),
+                moves=_int(cells[column].text(), page, "Moves"),
+            )
+        )
+    if not teams:
+        raise ParseError(page, "standings table has no teams")
+    return teams
+
+
+@dataclass(frozen=True)
+class TeamAdd:
+    """One transaction on the adds page: who added, on which day, how many players."""
+
+    team_id: str
+    on: date
+    players: int
+
+
+_STAMP = re.compile(r"([A-Z][a-z]{2}) (\d{1,2}), \d{1,2}:\d{2} [ap]m")
+
+
+def _stamp_date(text: str, today: date, page: str) -> date:
+    """``Dec 5, 10:43 am``, which has no year: the latest such day not after tomorrow.
+
+    The page shows the account's own clock, which may already be on the next day while
+    ``today`` (the NBA's, US Eastern) is not."""
+    match = _STAMP.fullmatch(_norm(text))
+    if match is None or match.group(1) not in _MONTHS:
+        raise ParseError(page, f"unreadable transaction time {_norm(text)!r}")
+    month, day = _MONTHS[match.group(1)], int(match.group(2))
+    latest = today + timedelta(days=1)
+    for year in (latest.year, latest.year - 1):
+        try:
+            on = date(year, month, day)
+        except ValueError:
+            continue  # Feb 29 outside a leap year
+        if on <= latest:
+            return on
+    raise ParseError(page, f"no such day {_norm(text)!r}")
+
+
+def parse_adds(html: str, league_id: str, today: date) -> tuple[list[TeamAdd], bool]:
+    """The rows of a transactions page filtered to adds, newest first, and whether it
+    links to a next page. The page shows times in the account's own clock, so a day
+    is the day it shows."""
+    page = "transactions"
+    tree = _tree(html)
+    table = _need(tree.css_first("table.Tst-transaction-table"), page, "the transactions table")
+    adds = []
+    for row in table.css("tr"):
+        players = sum(1 for icon in row.css("span.F-icon") if icon.attributes.get("title") == "Added Player")
+        if not players:
+            raise ParseError(page, "a row of the adds page has no added player")
+        stamp = _need(row.css_first("span.F-timestamp"), page, "a transaction time")
+        team = _need(row.css_first("a.Tst-team-name"), page, "a transaction's team")
+        match = re.search(rf"/nba/{league_id}/(\d+)/?$", team.attributes.get("href") or "")
+        if match is None:
+            raise ParseError(page, "a transaction's team link has no team id")
+        adds.append(TeamAdd(match.group(1), _stamp_date(stamp.text(), today, page), players))
+    if not adds:
+        raise ParseError(page, "the adds table has no rows")
+    more = any(_norm(a.text()).startswith("Next") for a in tree.css("a[href*='count=']"))
+    return adds, more
+
+
 def has_next_page(html: str) -> bool:
     """True when the players page links to a 'Next 25' page."""
     nav = _need(_tree(html).css_first("ul#playerspagenav1"), "players", "page navigation")

@@ -202,6 +202,26 @@ rest-of-season projection and `free_agents(limit=50)` is the top 50 by that rank
 - The first action cell links to `/nba/<lg>/addplayer?apid=<id>`. Those are links in the
   markup only; we never request them (the guard denies add URLs).
 
+### League home: `GET /nba/{league}`
+
+Fixture `yahoo/league_90001.html` (only its standings table). `table#standingstable` has the
+columns `Rank, Team, W-L-T, Pct, GB, Last Week, Waiver Bdgt, Waiver, Moves`, one `tbody tr`
+per team, the team's link `/nba/<lg>/<team>` in its second cell. `Moves` is the season's
+add/drop moves. The page is server-rendered; the standings page (`/nba/{league}/standings`,
+"Live Standings") builds its table in JavaScript and is not read.
+
+### Transactions: `GET /nba/{league}/transactions?transactionsfilter=add&mid={team}`
+
+Fixture `yahoo/adds_90001.html` (only its table and next links). One team's adds, newest
+first, 25 a page (`&count=25` for the next, linked as `Next 25`). Each row of
+`table.Tst-transaction-table` has one `span.F-icon[title="Added Player"]` per player added,
+the team's link `a.Tst-team-name` (`/nba/<lg>/<team>`) and `span.F-timestamp` like
+`Dec 5, 10:43 am`, in the account's own clock and with no year. `transactionsfilter` also
+takes `all`, `drop`, `trade` and `faab`; only `add` is read.
+
+Yahoo pages carry an anti-adblock script: when the guard blocks its loads, a few seconds after
+load it replaces the page with an error overlay. A `discover` must save within about 5 s.
+
 ## Yahoo requests that are blocked, and that is fine
 
 During discovery the page scripts tried these. The guard blocked all of them and every

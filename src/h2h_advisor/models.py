@@ -164,6 +164,20 @@ class Matchup:
 
 
 @dataclass(frozen=True)
+class ManagerActivity:
+    """How actively a manager works the waiver wire: Yahoo's season Moves for the team,
+    and the players it added this week."""
+
+    team_id: str
+    name: str
+    moves: int  # season add/drop moves, the standings table's Moves column
+    adds_this_week: int | None = None  # None: not read
+    # False when every add on the page read is from this week and the page has a next
+    # one: then adds_this_week is a lower bound.
+    adds_complete: bool = True
+
+
+@dataclass(frozen=True)
 class FreeAgent:
     player: Player
     on_waivers: bool

@@ -30,6 +30,14 @@ def test_yahoo_team():
     assert yahoo.team(52201, 9) == f"{YAHOO}/nba/52201/9"
 
 
+def test_yahoo_league_home():
+    assert yahoo.league_home(52201) == f"{YAHOO}/nba/52201"
+
+
+def test_yahoo_team_adds():
+    assert yahoo.team_adds(52201, 9) == f"{YAHOO}/nba/52201/transactions?transactionsfilter=add&mid=9"
+
+
 def test_yahoo_free_agents_first_page_is_all_available():
     assert yahoo.free_agents(52201) == f"{YAHOO}/nba/52201/players?status=A"
 
@@ -62,6 +70,8 @@ def test_yahoo_invalid_league_id_raises(bad):
         yahoo.matchup,
         yahoo.free_agents,
         lambda lg: yahoo.team(lg, 9),
+        yahoo.league_home,
+        lambda lg: yahoo.team_adds(lg, 9),
     ):
         with pytest.raises(ValueError):
             build(bad)
@@ -71,6 +81,8 @@ def test_yahoo_invalid_league_id_raises(bad):
 def test_yahoo_invalid_team_id_raises(bad):
     with pytest.raises(ValueError):
         yahoo.team(52201, bad)
+    with pytest.raises(ValueError):
+        yahoo.team_adds(52201, bad)
 
 
 @pytest.mark.parametrize("bad", [0, -1, 1.0, "6"])

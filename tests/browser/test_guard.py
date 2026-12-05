@@ -1111,6 +1111,8 @@ def test_real_yahoo_every_url_the_source_builds_is_allowed(real):
         urls.matchup(123),
         urls.matchup(123, week=6),
         urls.team(123, 4),
+        urls.league_home(123),
+        urls.team_adds(123, 4),
         *(urls.free_agents(123, status=s) for s in sorted(urls.STATUSES)),
         urls.free_agents(123, start=25, position="PG"),
         *(urls.free_agents(123, position=p) for p in sorted(urls.POSITIONS)),

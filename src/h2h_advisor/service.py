@@ -89,6 +89,7 @@ from h2h_advisor.models import (
     Category,
     FreeAgent,
     LeagueSettings,
+    ManagerActivity,
     Matchup,
     Player,
     Projection,
@@ -101,7 +102,7 @@ from h2h_advisor.sources.bbm.source import BbmSource, BbmStateError
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, EspnSource, RecentMinutes
 from h2h_advisor.sources.schedule import Schedule
-from h2h_advisor.sources.yahoo.parsers import LeagueRef
+from h2h_advisor.sources.yahoo.parsers import LeagueRef, TeamMoves
 from h2h_advisor.sources.yahoo.source import WAIVERS_LIMIT, YahooSource
 
 # Fantasy days follow the NBA calendar (US Eastern), like BBM's day pages.
@@ -902,6 +903,28 @@ class Advisor:
             lambda: self._yahoo(call).matchup(lid, week), _as(Matchup), refresh,
             force=force,
         )  # fmt: skip
+
+    def _opponent_activity(
+        self, call: _Call, settings: LeagueSettings, matchup: Matchup, refresh: bool
+    ) -> ManagerActivity | None:
+        """The opponent's season Moves (league home page) and adds this week (one page of
+        its adds); None, with a notice, when the Moves are unknown."""
+        lid, team = settings.league_id, matchup.opponent_team_id
+        moves = self._get(
+            call, f"moves:{lid}", "standings", "yahoo", f"yahoo:moves:{lid}",
+            lambda: self._yahoo(call).moves(lid), _as(list[TeamMoves]), refresh,
+        )  # fmt: skip
+        found = next((m for m in moves or [] if m.team_id == team), None)
+        if found is None:
+            call.notice(f"{settings.name}: the opponent's moves are unknown, so their adds are not modelled")
+            return None
+        start = settings.week_start.isoformat()
+        adds = self._get(
+            call, f"adds:{lid}:{team}:{start}", "adds", "yahoo", f"yahoo:adds:{lid}:{team}",
+            lambda: self._yahoo(call).adds_since(lid, team, settings.week_start), _as(tuple[int, bool]), refresh,
+        )  # fmt: skip
+        used, complete = adds if adds is not None else (None, True)
+        return ManagerActivity(team, found.name, found.moves, used, complete)
 
     def _roster(self, call: _Call, lid: str, team: str, refresh: bool) -> list[RosterEntry] | None:
         if team == "me":
