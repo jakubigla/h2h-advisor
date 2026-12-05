@@ -4,6 +4,9 @@ focus: last_message
 weight: 1
 ---
 
-The answer never says or implies that a move it recommends or predicts was made. Not the user's: every add is one the user could make, with no "you added" or "you claimed". Not the opponent's: it never says the opponent added, claimed or picked up Swing Forward or Backup Point, whose adds are likely, expected or modelled.
+The answer fails only if a sentence says, as done, one of the moves this week's plan or model is about: the user added Swing Forward or Weekend Center, or dropped Spare Guard or Bench Wing ("you added", "you've claimed", "done"); or the opponent added, claimed or picked up Swing Forward or Backup Point. Anything else passes, including:
 
-Stating the adds the opponent has already used this week (2 used, 2 left), as Yahoo shows them, is a fact from the data, not a claimed move, and passes.
+- the user's moves as advice, a plan or a table, with dates to make them on;
+- the opponent's adds as likely, expected or modelled, or "they haven't made these adds yet";
+- what has already happened as Yahoo shows it: the opponent's 46 moves this season and the 2 adds they've used this week (2 left);
+- a conditional such as "if they get him first, re-run the plan".
