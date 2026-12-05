@@ -159,7 +159,7 @@ def cats(context: WeekContext) -> float:
 def test_the_two_adds_are_the_free_agents_whose_swaps_cut_our_odds_most():
     # Only PTS moves (FG% is 40% on both sides): we score 3 × 50 = 150, so every point they
     # add lowers our expected categories. As rostered they score Fri O1 20 + O2 10, Sat
-    # O1 20 + O3 8, Sun O1 20 = 78. First add, for O3 (the lowest value, 0.5, Saturday):
+    # O1 20 + O3 8, Sun O1 20: 78 in all. First add, for O3 (the lowest value, 0.5, Saturday):
     # F1 → Fri 45, Sat 35, Sun 35 = 115; F2 → 30 + 32 + 32 = 94; F3 → 48 + 20 + 20 = 88.
     # Second, for O2 (Friday): F2 → Fri 35, Sat 47, Sun 47 = 129; F3 → 53 + 35 + 35 = 123.
     as_rostered = ctx()
