@@ -293,7 +293,7 @@ class OpponentActivity:
     adds_used: int | None  # this week; None: not read
     adds_left: int
     adds_complete: bool  # False: adds_used is a lower bound
-    expected_adds: int  # k, a ceiling: an add that gains them nothing is not modelled
+    expected_adds: int  # k, a ceiling: an add that does not lower our result is not modelled
     adds: list[OpponentAdd]
     matchup_win_prob_as_rostered: float  # my odds against their roster as it stands (after IL returns)
 

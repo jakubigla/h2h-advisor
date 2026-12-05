@@ -9,15 +9,17 @@ from datetime import date
 import pytest
 
 from h2h_advisor.analysis.opponent import (
+    CANDIDATES,
     OpponentAdd,
     adds_left,
     adds_per_week,
     expected_adds,
-    lineup_value,
     opponent_adds,
+    our_result,
     weeks_played,
 )
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
+from h2h_advisor.analysis.streamers import swap_context
 from h2h_advisor.models import NINE_CAT, FreeAgent, LeagueSettings, Matchup, Player, RosterEntry, StatLine
 
 ZERO = StatLine()
@@ -52,8 +54,9 @@ OPP = [
     RosterEntry(player("OUT", "AAA", status="O"), "BN"),
 ]
 MINE = [RosterEntry(player("M1", "AAA"), "Util")]
-# F1 every day, F2 Saturday and Sunday, F3 Friday. FW (waivers), FO (ruled out) and M1 (mine)
-# would add more than any of them, and are never the opponent's add.
+# F1 every day, F2 Saturday and Sunday, F3 Friday, all below zero by value (z-scores against
+# rostered players). FW (waivers), FO (ruled out) and M1 (mine) would hurt us more than any of
+# them, and are never the opponent's add.
 FREE = [
     FreeAgent(player("F1", "FFF"), False),
     FreeAgent(player("F2", "GGG"), False),
@@ -63,8 +66,8 @@ FREE = [
     FreeAgent(player("M1", "AAA"), False),
 ]
 VALUES = {"O1": 5.0, "O2": 1.0, "O3": 0.5, "OIL": -5.0, "OUT": -3.0, "M1": 9.0}
-VALUES |= {"F1": 3.0, "F2": 2.0, "F3": 4.5, "FW": 9.0, "FO": 9.0}
-PER_GAME = {"O1": pts(20), "O2": pts(10), "O3": pts(8), "OIL": pts(30), "OUT": pts(30), "M1": pts(25)}
+VALUES |= {"F1": -1.0, "F2": -2.0, "F3": -0.5, "FW": 9.0, "FO": 9.0}
+PER_GAME = {"O1": pts(20), "O2": pts(10), "O3": pts(8), "OIL": pts(30), "OUT": pts(30), "M1": pts(50)}
 PER_GAME |= {"F1": pts(15), "F2": pts(12), "F3": pts(18), "FW": pts(40), "FO": pts(40)}
 SCHEDULE = {
     FRI: frozenset({"AAA", "BBB", "FFF", "HHH"}),
@@ -146,30 +149,67 @@ def test_a_tomorrow_league_counts_the_days_from_tomorrow():
 # -- which ---------------------------------------------------------------------------
 
 
-def test_the_two_adds_are_the_free_agents_who_add_most_to_their_lineup():
-    # Lineup value (Util 3, by value): as rostered Fri O1+O2 6, Sat O1+O3 5.5, Sun O1 5 = 16.5.
-    # First add, for O3 (the lowest, 0.5): F1 → Fri 9, Sat 8, Sun 8 = 25 (+8.5);
-    # F3 → 20.5 (+4); F2 → 20 (+3.5). Second, for O2: F3 → Fri 12.5, Sat 8, Sun 8 = 28.5 (+3.5);
-    # F2 → Fri 8, Sat 10, Sun 10 = 28 (+3).
-    adjusted, adds = opponent_adds(ctx(), FREE, 2)
-    f1, f3, o2, o3 = (player(k, t) for k, t in (("F1", "FFF"), ("F3", "HHH"), ("O2", "BBB"), ("O3", "CCC")))
-    assert adds == [OpponentAdd(f1, o3, [FRI, SAT, SUN]), OpponentAdd(f3, o2, [FRI])]
-    assert lineup_value(adjusted, [FRI, SAT, SUN]) == pytest.approx(28.5)
-    # their points: O1 3 × 20, F1 3 × 15, F3 18 = 123 (as rostered: 60 + O2 10 + O3 8 = 78)
-    assert analyze_week(adjusted).opp_proj.pts == pytest.approx(123)
-    assert analyze_week(ctx()).opp_proj.pts == pytest.approx(78)
+def opp_pts(context: WeekContext) -> float:
+    return analyze_week(context).opp_proj.pts
 
 
-def test_k_is_a_ceiling_an_add_that_gains_nothing_is_not_made():
-    # a third add would drop O1 (5 a day) for F2 (2, two days): a loss
+def cats(context: WeekContext) -> float:
+    return analyze_week(context).expected_cats_won
+
+
+def test_the_two_adds_are_the_free_agents_whose_swaps_cut_our_odds_most():
+    # Only PTS moves (FG% is 40% on both sides): we score 3 × 50 = 150, so every point they
+    # add lowers our expected categories. As rostered they score Fri O1 20 + O2 10, Sat
+    # O1 20 + O3 8, Sun O1 20 = 78. First add, for O3 (the lowest value, 0.5, Saturday):
+    # F1 → Fri 45, Sat 35, Sun 35 = 115; F2 → 30 + 32 + 32 = 94; F3 → 48 + 20 + 20 = 88.
+    # Second, for O2 (Friday): F2 → Fri 35, Sat 47, Sun 47 = 129; F3 → 53 + 35 + 35 = 123.
+    as_rostered = ctx()
+    trials = {
+        f.player.key: swap_context(as_rostered, OPP[2], f.player, {FRI, SAT, SUN}, side="opponent") for f in FREE[:3]
+    }
+    assert {k: opp_pts(t) for k, t in trials.items()} == pytest.approx({"F1": 115, "F2": 94, "F3": 88})
+    assert cats(trials["F1"]) < cats(trials["F2"]) < cats(trials["F3"]) < cats(as_rostered)
+
+    adjusted, adds = opponent_adds(as_rostered, FREE, 2)
+    f1, f2, o2, o3 = (player(k, t) for k, t in (("F1", "FFF"), ("F2", "GGG"), ("O2", "BBB"), ("O3", "CCC")))
+    assert adds == [OpponentAdd(f1, o3, [FRI, SAT, SUN]), OpponentAdd(f2, o2, [SAT, SUN])]
+    # their points: O1 3 × 20, F1 3 × 15, F2 2 × 12 = 129
+    assert opp_pts(adjusted) == pytest.approx(129)
+    after_f1 = swap_context(as_rostered, OPP[2], f1, {FRI, SAT, SUN}, side="opponent")
+    f3_instead = swap_context(after_f1, OPP[1], player("F3", "HHH"), {FRI, SAT, SUN}, side="opponent")
+    assert opp_pts(f3_instead) == pytest.approx(123)
+    assert cats(adjusted) < cats(f3_instead)
+
+
+def test_our_result_is_the_matchup_win_probability_in_a_one_win_league():
+    one_win = analyze_week(ctx(scoring_type="one_win"))
+    categories = analyze_week(ctx())
+    assert our_result(one_win) == one_win.matchup_win_prob
+    assert our_result(categories) == categories.expected_cats_won
+
+
+def test_a_free_agent_below_zero_value_is_added_for_an_open_slot():
+    # z-score values put every free agent below zero; FN (-2) plays Saturday and Sunday, when
+    # their third Util slot is open: he adds 24 points for O3's 8, and cuts our odds
+    opp = [RosterEntry(player("O1", "AAA"), "Util"), RosterEntry(player("O3", "CCC"), "Util")]
+    fn = FreeAgent(player("FN", "GGG"), False)
+    values = {"O1": 5.0, "O3": 0.5, "FN": -2.0}
+    per_game = {**PER_GAME, "FN": pts(12)}
+    adjusted, adds = opponent_adds(replace(ctx(opp=opp, values=values), per_game=per_game), [fn], 1)
+    assert [(a.add.key, a.drop.key, a.games) for a in adds] == [("FN", "O3", [SAT, SUN])]
+    assert opp_pts(adjusted) == pytest.approx(20 * 3 + 12 * 2)
+
+
+def test_k_is_a_ceiling_an_add_that_does_not_cut_our_odds_is_not_made():
+    # a third add would drop O1 (20 a day) for F3 (18, Friday): their points fall
     _, adds = opponent_adds(ctx(), FREE, 3)
-    assert [a.add.key for a in adds] == ["F1", "F3"]
+    assert [a.add.key for a in adds] == ["F1", "F2"]
     _, adds = opponent_adds(ctx(), FREE, 1)
     assert [a.add.key for a in adds] == ["F1"]
 
 
 def test_a_free_agent_is_added_once():
-    # O3 (-1, Saturday) then O2 (-0.5, Friday) go: F1 again for O2 would only free Friday's slot
+    # O3 (-1, Saturday) then O2 (-0.5, Friday) go: F1 again for O2 would start twice on Friday
     values = {**VALUES, "O2": -0.5, "O3": -1.0}
     _, adds = opponent_adds(ctx(values=values), [FREE[0]], 2)
     assert [a.add.key for a in adds] == ["F1"]
@@ -181,24 +221,27 @@ def test_a_free_agent_who_adds_nothing_is_not_added():
     assert adds == []
 
 
-def test_no_gain_for_the_lowest_value_player_stops_the_adds():
-    # O3 (0.5) plays Saturday and Sunday: FX (0.5, the same days) gains nothing for him. O2 (1)
-    # has no game left, so FX for him would gain 1, but the drop is the lowest-value player.
+def test_no_cut_for_the_lowest_value_player_stops_the_adds():
+    # O3 (0.5) scores 8 on Saturday and Sunday: FX (the same line, the same days) cuts nothing
+    # for him. O2 (1) has no game left, so FX for him would cut our odds, but the drop is the
+    # lowest-value player.
     opp = [
         RosterEntry(player("O1", "AAA"), "Util"),
         RosterEntry(player("O2", "ZZZ"), "Util"),
         RosterEntry(player("O3", "GGG"), "Util"),
     ]
-    values = {"O1": 5.0, "O2": 1.0, "O3": 0.5, "FX": 0.5}
-    per_game = {**PER_GAME, "FX": pts(10)}
+    values = {"O1": 5.0, "O2": 1.0, "O3": 0.5, "FX": -1.0}
+    per_game = {**PER_GAME, "FX": pts(8)}
     fx = FreeAgent(player("FX", "GGG"), False)
     _, adds = opponent_adds(replace(ctx(opp=opp, values=values), per_game=per_game), [fx], 2)
     assert adds == []
 
 
-def test_a_starter_without_a_value_counts_nothing_in_their_lineup():
-    values = {k: v for k, v in VALUES.items() if k != "O2"}
-    assert lineup_value(ctx(values=values), [FRI]) == 5.0
+def test_a_drop_before_the_effective_start_still_plays_that_day():
+    # tomorrow league on Friday: O3 (Saturday only) goes first; O2 keeps his Friday game
+    adjusted, adds = opponent_adds(ctx(lineup_effective="tomorrow"), FREE, 2)
+    assert [(a.add.key, a.drop.key) for a in adds] == [("F1", "O3"), ("F2", "O2")]
+    assert opp_pts(adjusted) == pytest.approx(20 * 3 + 10 + 15 * 2 + 12 * 2)
 
 
 def test_no_add_leaves_the_opponent_as_rostered():
@@ -208,13 +251,6 @@ def test_no_add_leaves_the_opponent_as_rostered():
     assert analyze_week(adjusted).matchup_win_prob == analyze_week(as_rostered).matchup_win_prob
 
 
-def test_a_drop_before_the_effective_start_still_plays_that_day():
-    # tomorrow league on Friday: O3 (Saturday only) goes first; O2 keeps his Friday game
-    adjusted, adds = opponent_adds(ctx(lineup_effective="tomorrow"), FREE, 2)
-    assert [(a.add.key, a.drop.key) for a in adds] == [("F1", "O3"), ("F2", "O2")]
-    assert analyze_week(adjusted).opp_proj.pts == pytest.approx(20 * 3 + 10 + 15 * 2 + 12 * 2)
-
-
 def test_a_player_without_a_value_is_the_first_drop():
     values = {**VALUES, "O2": -1.0, "O3": -0.5}
     opp = [*OPP, RosterEntry(player("ONV", "ZZZ"), "BN")]
@@ -222,9 +258,20 @@ def test_a_player_without_a_value_is_the_first_drop():
     assert adds[0].drop.key == "ONV"
 
 
-def test_equal_gains_go_to_the_first_free_agent_by_key():
+def test_equal_cuts_go_to_the_first_free_agent_by_key():
     twins = [FreeAgent(player("FB", "FFF"), False), FreeAgent(player("FA", "FFF"), False)]
-    values = {**VALUES, "FA": 3.0, "FB": 3.0}
+    values = {**VALUES, "FA": -1.0, "FB": -1.0}
     per_game = {**PER_GAME, "FA": pts(15), "FB": pts(15)}
     _, adds = opponent_adds(replace(ctx(values=values), per_game=per_game), twins, 1)
     assert [a.add.key for a in adds] == ["FA"]
+
+
+def test_only_the_best_free_agents_by_value_are_tried():
+    # thirty free agents worth -1 have no game; the one who would score, worth -2, is not tried
+    idle = [FreeAgent(player(f"I{i:02d}", "ZZZ"), False) for i in range(CANDIDATES)]
+    late = FreeAgent(player("LATE", "FFF"), False)
+    values = {**VALUES, "LATE": -2.0} | {f.player.key: -1.0 for f in idle}
+    per_game = {**PER_GAME, "LATE": pts(15)} | {f.player.key: pts(15) for f in idle}
+    context = replace(ctx(values=values), per_game=per_game)
+    assert opponent_adds(context, [late, *idle], 1)[1] == []
+    assert [a.add.key for a in opponent_adds(context, [late, *idle[1:]], 1)[1]] == ["LATE"]

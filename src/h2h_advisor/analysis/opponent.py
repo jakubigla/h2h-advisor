@@ -1,8 +1,7 @@
 """The opponent's expected adds for the rest of the week: how many, from their season pace
-and adds left, and which, the free agents who add most to their lineup.
+and adds left, and which, the free agents whose adds hurt our result most.
 
-Assuming the best free agent for their open days is conservative on purpose: a weaker pick
-only helps us.
+Assuming the free agent worst for us is conservative on purpose: a weaker pick only helps us.
 """
 
 from __future__ import annotations
@@ -11,11 +10,12 @@ from dataclasses import dataclass
 from datetime import date
 from math import floor
 
-from h2h_advisor.analysis.outlook import WeekContext, remaining_days
+from h2h_advisor.analysis.outlook import WeekAnalysis, WeekContext, analyze_week, remaining_days
 from h2h_advisor.analysis.projection import INACTIVE_SLOTS, OUT_STATUSES, lineup_by_day
 from h2h_advisor.analysis.streamers import effective_start, swap_context
 from h2h_advisor.models import FreeAgent, LeagueSettings, Player
 
+CANDIDATES = 30  # free agents tried for each add, the best by value
 _NEG_INF = float("-inf")
 
 
@@ -58,45 +58,43 @@ def expected_adds(ctx: WeekContext, moves: int, used: int | None) -> int:
     return floor(min(adds_left(settings, used), pace) + 0.5)
 
 
-def lineup_value(ctx: WeekContext, days: list[date]) -> float:
-    """Σ over `days` of the values of the opponent's players who start, chosen as `project_week` does."""
-    lineups = lineup_by_day(
-        ctx.opp_roster, ctx.per_game, ctx.values, ctx.schedule, days, ctx.settings.roster_slots, ctx.active_days
-    )
-    return sum(ctx.values.get(key, 0.0) for lineup in lineups.values() for key in lineup)
+def our_result(analysis: WeekAnalysis) -> float:
+    """What our own adds raise: the matchup win probability in a one-win league, else the
+    expected categories won."""
+    return analysis.matchup_win_prob if analysis.objective == "one_win" else analysis.expected_cats_won
 
 
 def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tuple[WeekContext, list[OpponentAdd]]:
     """Up to `k` greedy adds for the opponent, from the effective start on.
 
-    Each add is the free agent (no waiver player, nobody ruled out or on either roster) whose
-    swap raises the opponent's lineup value over the open days most; he replaces their
-    lowest-value player (by `ctx.values`) of the roster before any modelled add who is in no
-    IL slot and not ruled out. An add that raises it by nothing is not made, so `k` is a ceiling.
+    Each add is the free agent whose swap lowers our result (`our_result`) most, tried among
+    the CANDIDATES best by `ctx.values` (no waiver player, nobody ruled out or on either
+    roster; equal results go to the first by key). He replaces their lowest-value player (by
+    `ctx.values`) of the roster before any modelled add who is in no IL slot and not ruled out.
+    An add that does not lower our result is not made, so `k` is a ceiling.
     """
     days = _open_days(ctx)
     rostered = {e.player.key for e in [*ctx.my_roster, *ctx.opp_roster]}
-    pool = sorted(
-        (
-            f.player
-            for f in free_agents
-            if not f.on_waivers and f.player.status not in OUT_STATUSES and f.player.key not in rostered
-        ),
-        key=lambda p: p.key,
+    eligible = (
+        f.player
+        for f in free_agents
+        if not f.on_waivers and f.player.status not in OUT_STATUSES and f.player.key not in rostered
     )
+    best_first = sorted(eligible, key=lambda p: (-ctx.values.get(p.key, _NEG_INF), p.key))
+    pool = sorted(best_first[:CANDIDATES], key=lambda p: p.key)
     drops = sorted(
         (e for e in ctx.opp_roster if e.slot not in INACTIVE_SLOTS and e.player.status not in OUT_STATUSES),
         key=lambda e: (ctx.values.get(e.player.key, _NEG_INF), e.player.key),
     )
     adds: list[OpponentAdd] = []
     for drop in drops[:k]:
-        base = lineup_value(ctx, days)
+        base = our_result(analyze_week(ctx))
         best: tuple[float, Player, WeekContext] | None = None
         for player in pool:
             trial = swap_context(ctx, drop, player, set(days), side="opponent")
-            gain = lineup_value(trial, days) - base
-            if gain > 0 and (best is None or gain > best[0]):
-                best = (gain, player, trial)
+            result = our_result(analyze_week(trial))
+            if result < base and (best is None or result < best[0]):
+                best = (result, player, trial)
         if best is None:
             break
         _, player, ctx = best

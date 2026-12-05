@@ -1463,19 +1463,23 @@ def test_two_players_il_eligible_read_one_of_them(make):
 
 
 def test_an_open_il_slot_offers_a_park_to_the_plan_and_the_brief(make):
-    # nobody in IL (one IL slot): Spare Guard, out today, can be moved there for an add
-    rig = make(World(yahoo_status={SPARE.name: "O"}))
+    # nobody in IL (one IL slot): Spare Guard, out today, can be moved there for an add. The
+    # opponent is passive: an active one would add Hot Pickup, the add the park makes room for.
+    def spare_out() -> World:
+        return passive(World(yahoo_status={SPARE.name: "O"}))
+
+    rig = make(spare_out())
     with rig.advisor._calling() as call:
         week = rig.advisor._week(call, A, "rest_of_week", False)
     assert [e.player.name for e in week.parks] == [SPARE.name] and len(week.il_open) == 1
-    (fact,) = _il_facts(make(World(yahoo_status={SPARE.name: "O"})))
+    (fact,) = _il_facts(make(spare_out()))
     assert fact.startswith(f"Open IL slot: {SPARE.name} (O) IL-eligible today")
-    plan = make(World(yahoo_status={SPARE.name: "O"})).advisor.plan_adds(A).data["plan"]
+    plan = make(spare_out()).advisor.plan_adds(A).data["plan"]
     assert [m.drop.name for m in plan.moves if m.park] == [SPARE.name]
     # the brief's plan and its streamers carry the park too
-    brief = make(World(yahoo_status={SPARE.name: "O"})).advisor.daily_brief([A]).data["leagues"][A]
+    brief = make(spare_out()).advisor.daily_brief([A]).data["leagues"][A]
     assert [m.drop.name for m in brief["potential"].moves if m.park] == [SPARE.name]
-    ranked = make(World(yahoo_status={SPARE.name: "O"})).advisor.rank_streamers(A, "rest_of_week")
+    ranked = make(spare_out()).advisor.rank_streamers(A, "rest_of_week")
     assert any(o.park and o.drop.name == SPARE.name for o in ranked.data["options"])
     # a league that does not take O in IL: no park
     world = World(yahoo_status={SPARE.name: "O"})
@@ -2939,8 +2943,9 @@ def test_opponent_activity_with_no_season_moves_reads_no_adds_page(make):
 
 
 def active_opponent() -> World:
-    """Opp Four (CHI) is worth -3: Hot Pickup (GSW, 2.0) for him gains the opponent 6 + 9."""
-    return World(ros_edit={"Opp Four": {"value": -3.0}})
+    """40 moves, k = 3. Opp Four (CHI, 14 points a game, three games left) is their lowest value:
+    Hot Pickup (GSW, 22 points, three games) for him cuts our odds."""
+    return World()
 
 
 def passive(world: World, moves: int = 3) -> World:
@@ -2956,7 +2961,8 @@ def test_analyze_week_runs_against_the_opponents_expected_adds(make):
     assert activity.moves == 40 and activity.adds_per_week == pytest.approx(40 / (5 + 2 / 7))
     assert (activity.adds_used, activity.adds_left, activity.adds_complete) == (1, 3, True)
     assert activity.expected_adds == 3
-    # the second add would drop Opp Three (3.0, three games) for Meh Center (-2): no gain, so one add
+    # the second add would drop Opp Three (16 points, three games) for Meh Center (5 points, two
+    # games): that raises our odds, so one add
     assert [(a.add.name, a.drop.name, a.games) for a in activity.adds] == [
         (HOT.name, OPP[3].name, [date(2026, 11, 26), date(2026, 11, 27), date(2026, 11, 29)])
     ]
@@ -2989,8 +2995,9 @@ def test_adds_used_read_as_a_lower_bound_say_so(make):
 
 
 def test_the_as_rostered_odds_pick_my_lineup_as_the_headline_odds_do(make):
-    # Spare Guard and Bench Wing contest Util: the build's lineup values start Bench Wing
-    data = make(_crowded_util()).advisor.analyze_week(A).data
+    # Spare Guard and Bench Wing contest Util: the build's lineup values start Bench Wing.
+    # A passive opponent makes no add, so the two odds are the same week.
+    data = make(passive(_crowded_util())).advisor.analyze_week(A).data
     assert data["opponent_activity"].adds == []
     assert data["matchup_win_prob"] == data["opponent_activity"].matchup_win_prob_as_rostered
 
