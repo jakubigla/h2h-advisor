@@ -1779,13 +1779,15 @@ class Advisor:
 
     def _held_back(self, lid: str, week: _Week, drops: list[RosterEntry]) -> list[tuple[str, str]]:
         """Each active roster player outside `drops`, with why no stream may drop him: the
-        first that holds of an IL move (the returning player, or the one making room for
-        him), keep note, never-drop (config), minutes, out, park, else worth more (above the
+        first that holds of an IL move (the returning player, the one dropped to make room for
+        him, or the one parked in IL in his place), keep note, never-drop (config), minutes, out, park, else worth more (above the
         pool's fallback). IL-slot players are no drop's price and are left out."""
         notes = {n.name_key for n in self._notes(lid) if n.kind == "keep"}
         config = self._config.never_drop_for(lid)
         returning = {m.activated.key for m in week.il_moves}
-        room = {m.released.key: m.activated.name for m in week.il_moves}
+        # a release is dropped for the return, or parked in IL in the returner's place (no drop)
+        room = {m.released.key: m.activated.name for m in week.il_moves if not m.parked}
+        parks_for = {m.released.key: m.activated.name for m in week.il_moves if m.parked}
         parked = {e.player.key for e in week.parks}
         skip = {e.player.key for e in drops}
         held = []
@@ -1796,6 +1798,7 @@ class Advisor:
             why = (
                 "back from IL" if e.player.key in returning
                 else f"makes room for {room[e.player.key]} from IL" if e.player.key in room
+                else f"moves to IL for {parks_for[e.player.key]}" if e.player.key in parks_for
                 else "keep note" if name in notes
                 else "never-drop" if name in config
                 else "minutes" if e.player.key in week.rotation
