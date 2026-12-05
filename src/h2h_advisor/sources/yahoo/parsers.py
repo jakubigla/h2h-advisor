@@ -783,6 +783,8 @@ def parse_adds(html: str, league_id: str, today: date) -> tuple[list[TeamAdd], b
         if match is None:
             raise ParseError(page, "a transaction's team link has no team id")
         adds.append(TeamAdd(match.group(1), _stamp_date(stamp.text(), today, page), players))
+    if not adds:
+        raise ParseError(page, "the adds table has no rows")
     more = any(_norm(a.text()).startswith("Next") for a in tree.css("a[href*='count=']"))
     return adds, more
 

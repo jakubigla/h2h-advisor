@@ -576,6 +576,12 @@ def test_parse_adds_dates_a_december_row_in_january_to_last_year():
     assert adds[0].on == date(2026, 12, 5)
 
 
+def test_parse_adds_with_no_rows_raises_rather_than_reading_zero():
+    html = re.sub(r"<tr>.*</tr>", "", load("adds_90001.html"), flags=re.DOTALL)
+    with pytest.raises(ParseError, match="no rows"):
+        parsers.parse_adds(html, "90001", date(2026, 12, 5))
+
+
 def test_parse_adds_keeps_a_row_the_accounts_clock_dates_tomorrow_in_this_year():
     # a European account past midnight while the US Eastern day is still Dec 4
     adds, _ = parsers.parse_adds(load("adds_90001.html"), "90001", date(2026, 12, 4))
