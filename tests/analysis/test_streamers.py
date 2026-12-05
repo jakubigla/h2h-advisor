@@ -871,6 +871,29 @@ def test_one_win_ignores_punted_category_changes():
     assert chased[0].delta_objective > with_blk[0].delta_objective
 
 
+def test_one_win_counts_a_punted_category_it_is_winning():
+    # BLK is punted but won (~81%): dropping M1, my only blocker, for an assist man lifts the
+    # swing AST but sinks BLK below 50% and the matchup with it. Only a punted category at or
+    # below 50% is conceded (frozen); a won one counts, so this stream is no gain.
+    mine = replace(_MINE, blk=5.0)
+    theirs = replace(_THEIRS, blk=3.0)
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, blk=0.0, ast=AVG.ast + 0.6)},
+        my_totals=mine,
+        opp_totals=theirs,
+        scoring_type="one_win",
+    )
+    m1 = ctx.my_roster[0]
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, m1, fas[0].player, set(WEEK_DAYS), day(0)))
+    blk = {o.category: o.win_prob for o in base.categories}[C.BLK]
+    blk_after = {o.category: o.win_prob for o in after.categories}[C.BLK]
+    assert blk > 0.75 and blk_after < 0.5
+    assert after.matchup_win_prob < base.matchup_win_prob
+    assert rank_streamers(ctx, fas, [m1], "rest_of_week", PUNT_BLK) == ([], "no move improves this week's outlook")
+
+
 def test_one_win_needs_a_real_gain():
     # Every category is already decided in my favour: no swap can raise the win probability.
     sweep = StatLine(fgm=200, fga=400, ftm=160, fta=200, pts=1000, reb=500, ast=500, stl=100, blk=100, tpm=100)
