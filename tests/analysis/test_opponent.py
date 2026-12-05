@@ -370,3 +370,16 @@ def test_the_player_their_il_return_releases_is_not_dropped_again():
     assert [(m.activated.key, m.released.key, m.on) for m in moves] == [("OIL", "O2", SAT)]
     _, adds = opponent_adds(with_il, FREE, 1, released=frozenset(m.released.key for m in moves))
     assert [a.drop.key for a in adds] == ["O3"]
+
+
+def test_no_park_option_adds_their_modelled_add_after_the_effective_start():
+    # F1 is theirs from Friday and our IL slot opens only Saturday: a park option for him
+    # would come after they have him (V2-1), and credit taking his Friday game from them.
+    # F2, not theirs, is still offered as a park.
+    park = RosterEntry(player("P", "ZZZ", status="O"), "BN")
+    per_game = {**PER_GAME, "M1": pts(30), "P": pts(0)}
+    context = replace(ctx(), my_roster=[*MINE, park], per_game=per_game)
+    adjusted, _ = opponent_adds(context, FREE, 1)
+    assert [m.key for m in adjusted.opp_modelled] == ["F1"]
+    options, _ = rank_streamers(adjusted, FREE[:3], [], "rest_of_week", Build(), parks=[park], il_open=(SAT,))
+    assert [(o.add.key, o.park, o.usable_days) for o in options] == [("F2", True, [SAT, SUN])]

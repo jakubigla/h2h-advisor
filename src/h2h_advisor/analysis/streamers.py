@@ -84,6 +84,8 @@ class StreamerOption:
     ros_cost_flag: bool = False  # drop is above his position's drop line (`drop_line`)
     follow_up: StreamerOption | None = None
     park: bool = False  # `drop` is moved to an open IL slot, not dropped: no add costs a player
+    # the opponent is modelled to add him too (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
     @property
     def score(self) -> float:
@@ -112,6 +114,8 @@ class PlannedMove:
     if_free: bool = False
     # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
     make_on: date | None = None
+    # the opponent is modelled to add him too (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
 
 @dataclass
@@ -161,6 +165,8 @@ class LongTermUpgrade:
     per_cat_ros_delta: dict[Category, float]
     usable_days_this_week: list[date]
     ros_games: float | None = None  # BBM ROS games remaining, when known
+    # the opponent is modelled to add him this week (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
 
 @dataclass(frozen=True)
@@ -467,6 +473,9 @@ def _swap(
 def _undo_modelled(ctx: WeekContext, key: str) -> WeekContext:
     """`ctx` without the opponent's modelled add of `key`: he leaves their roster and their
     drop gets his days back. Our add of him undoes theirs; nobody counts for both teams."""
+    # ponytail: their add is not re-spent on their next-best free agent, so the gain of denying
+    # him assumes they don't replace him (0.05 expected categories high in #122's review); re-run
+    # `opponent_adds` without him if that matters.
     undone = next((m for m in ctx.opp_modelled if m.key == key), None)
     if undone is None:
         return ctx
@@ -675,7 +684,9 @@ def rank_streamers(
     leagues: change in matchup win probability, punted categories frozen at their
     current win probability. `parks` are players an IL slot can take (`park_candidates`),
     from the first day in `il_open` (the day each open slot is free): an add for one of
-    them drops nobody (`park`) and counts only from that day.
+    them drops nobody (`park`) and counts only from that day. A player the opponent is
+    modelled to add (`ctx.opp_modelled`) is offered only from the effective start, when they
+    would have him.
     """
     base = analyze_week(ctx)
     if base.adds_left == 0:
@@ -721,6 +732,8 @@ def rank_streamers(
             if drop.player.key in scoring.parks:  # the slot takes him once it is free
                 window = [d for d in window if d >= il_open[0]]
                 release_from = max(release_from, il_open[0])
+            if release_from > start and _modelled(ctx, f.player.key):
+                continue  # the opponent has him from the effective start: later is too late
             swap = _evaluate(ctx, base, scoring, drop, f.player, window, release_from, adds_left_after)
             if swap is not None:
                 swaps.append(swap)

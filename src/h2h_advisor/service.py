@@ -57,7 +57,9 @@ from h2h_advisor.analysis.projection import (
 )
 from h2h_advisor.analysis.sits import plan_sits
 from h2h_advisor.analysis.streamers import (
+    AddPlan,
     IlMove,
+    LongTermUpgrade,
     StreamerOption,
     activate_il,
     drop_pool,
@@ -611,6 +613,7 @@ class Advisor:
                 parks=week.parks,
                 il_open=week.il_open,
             )
+            plan = _mark_contested(plan, week.ctx)
             claims = _claims(fas, [m.add.key for m in plan.moves], week.settings)
             return self._envelope(call, {"plan": plan, "claims": claims})
 
@@ -1817,7 +1820,7 @@ class Advisor:
         build: Build,
         max_results: int,
     ) -> tuple[list[StreamerOption], str | None]:
-        return rank_streamers_ctx(
+        options, reason = rank_streamers_ctx(
             week.ctx,
             fas,
             self._pool(lid, week, fas),
@@ -1829,6 +1832,9 @@ class Advisor:
             parks=week.parks,
             il_open=week.il_open,
         )
+        # a follow-up is never their modelled add (`_best_follow_up`): only the first add can be contested
+        modelled = _modelled_keys(week.ctx)
+        return [replace(o, contested=o.add.key in modelled) for o in options], reason
 
     def _trades(
         self,
@@ -1914,8 +1920,8 @@ class Advisor:
         fas: list[FreeAgent],
         build: Build,
         max_results: int,
-    ) -> list:
-        return long_term_upgrades_ctx(
+    ) -> list[LongTermUpgrade]:
+        upgrades = long_term_upgrades_ctx(
             week.ctx,
             fas,
             self._pool(lid, week, fas, positional=False),  # #49 left upgrades' pool as it was
@@ -1925,6 +1931,8 @@ class Advisor:
             max_results=max_results,
             ros_games=week.ros_games,
         )
+        modelled = _modelled_keys(week.ctx)
+        return [replace(u, contested=u.add.key in modelled) for u in upgrades]
 
     def _brief(self, call: _Call, lid: str, horizon: Horizon, refresh: bool) -> dict[str, Any]:
         empty = {"analysis": None, "streamers": [], "streamer_reason": None,
@@ -1966,16 +1974,20 @@ class Advisor:
                     f"agent at his position. Held back: {held}. A drop_first note on a player the user calls "
                     "droppable opens the streams"
                 )
-            plan = brief["potential"] = plan_adds_ctx(
+            plan = brief["potential"] = _mark_contested(
+                plan_adds_ctx(
+                    week.ctx,
+                    fas,
+                    pool,
+                    self._config.drop_margin,
+                    build=build,
+                    drop_first=drop_first,
+                    parks=week.parks,
+                    il_open=week.il_open,
+                ),
                 week.ctx,
-                fas,
-                pool,
-                self._config.drop_margin,
-                build=build,
-                drop_first=drop_first,
-                parks=week.parks,
-                il_open=week.il_open,
             )
+            brief["facts"].extend(_contest_facts(week, plan))
             if sits is not None and plan.moves:
                 brief["facts"].append("Sits are scored on the roster as it is, without the planned adds")
             adds = [*_option_adds(options), *(u.add.key for u in upgrades), *(m.add.key for m in plan.moves)]
@@ -2360,6 +2372,52 @@ def _option_adds(options: list[StreamerOption]) -> list[str]:
         if option.follow_up is not None:
             adds.append(option.follow_up.add.key)
     return adds
+
+
+def _modelled_keys(ctx: WeekContext) -> frozenset[str]:
+    """The free agents the opponent is modelled to add this week."""
+    return frozenset(m.key for m in ctx.opp_modelled)
+
+
+def _mark_contested(plan: AddPlan, ctx: WeekContext) -> AddPlan:
+    """`plan` with each move whose add the opponent is modelled to make marked `contested`."""
+    modelled = _modelled_keys(ctx)
+    return replace(plan, moves=[replace(m, contested=m.add.key in modelled) for m in plan.moves])
+
+
+def _contest_facts(week: _Week, plan: AddPlan) -> list[str]:
+    """The brief's lines on the plan's adds the opponent may take first.
+
+    A contested add is dated on the first day a move counts (`_move_days`), so it is made
+    today. A waiver player is never a modelled add (their claim would process only on his
+    clear day), so for an opponent expected to add this week it says they may claim him too.
+    """
+    opponent = week.matchup.opponent_name
+    activity = week.opponent_activity
+    facts = []
+    for m in plan.moves:
+        if m.contested:
+            facts.append(
+                f"Contested: {opponent} is modelled to add {m.add.name} too. Make that add first, today, "
+                f"before they can (it counts from {m.on:%a} {m.on.isoformat()}); if they get him first, "
+                "re-read the plan"
+            )
+        elif (m.claim or m.if_free) and activity is not None and activity.expected_adds > 0:
+            facts.append(
+                f"{m.add.name} is on waivers: {opponent}, with {_adds_left_text(activity)} left this week, "
+                "may claim him too"
+            )
+    return facts
+
+
+def _adds_left_text(activity: OpponentActivity) -> str:
+    """The opponent's adds left as known: the cap when this week's adds were not read, and an
+    upper bound when they were read only in part."""
+    if activity.adds_used is None:
+        return f"up to {activity.adds_left} add(s)"
+    if not activity.adds_complete:
+        return f"at most {activity.adds_left} add(s)"
+    return f"{activity.adds_left} add(s)"
 
 
 def _analysis_data(analysis: WeekAnalysis, build: Build) -> dict[str, Any]:

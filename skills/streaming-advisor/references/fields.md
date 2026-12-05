@@ -22,6 +22,9 @@
     project; their games are not counted.
   - "ESPN schedule for <date> unavailable" (Yahoo mode): no games known that day, so its streams are
     missing.
+  - "<league>: the opponent's moves are unknown, so their adds are not modelled" / "no free agents
+    read, so the opponent's adds are not modelled": the odds are against their roster as it stands
+    (`opponent_activity` is null, or has no `adds`); say the opponent's adds are not counted.
   - "daily page-load cap reached": cached data only until tomorrow.
   - a backed-off site (403/429/5xx): it is resting for a while; cached data meanwhile.
 
@@ -30,7 +33,7 @@
   (relay the notice; still show `upgrades` and `claims`). A `null` league entry failed entirely.
 - `potential`: the best use of the adds left (a `plan_adds` plan) - `matchup_win_prob`,
   `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to
-  make it; `claim` / `if_free` for a waiver player), `objective`: `categories` (it maximised
+  make it; `claim` / `if_free` for a waiver player; `contested`, below), `objective`: `categories` (it maximised
   expected categories in this week's chase categories; each move's `gain` is in categories) or `one_win` (matchup
   win probability; `gain` in probability).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
@@ -39,7 +42,12 @@
   can be dropped..." when the pool fell back to players worth more than a free agent, so a stream
   rarely pays until the user frees one; its "Held back:" list names every other active player with
   his reason: back from IL (the plan counts him), makes room for <player> from IL (dropped for that
-  return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out).
+  return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out;
+  "Contested: <opponent> is modelled to add X too. Make that add first, today..." for each contested
+  plan move, and "X is on waivers: <opponent>, with N add(s) left this week, may claim him too" for
+  each waiver move in the plan while the opponent is expected to add: "up to N" when their adds this
+  week were not read, "at most N" when read only in part).
+- `opponent_activity` (below).
 
 - `sits` or `sit_reason` (also in `analyze_week(`): starts worth more on the bench. `sits` has dated
   `moves` (`on` the day he sits, `make_on` the day to bench him, `player`, `slot` he leaves,
@@ -57,6 +65,30 @@
 - `objective` (`one_win` or `categories`), `matchup_win_prob`, `expected_cats_won`, `targets` (one-win),
   `build` (`punt`, `strong`, `weak`; `source`: `pinned` from config, `inferred`, or `week` while a
   `set_week_build(` override counts), `at_risk_strong`, `adds_left`, `days_left`.
+
+## `opponent_activity` (`daily_brief` per league, `analyze_week(`)
+The opponent's profile, and the adds the week's numbers assume they make. **The headline odds
+(`matchup_win_prob`, `expected_cats_won`, every stream's and plan's numbers) count these adds**;
+`null` when their moves are unknown (a notice says so), and then the odds are as rostered.
+- `moves`: their season moves (Yahoo's Moves column). `adds_per_week`: moves per week played.
+- `adds_used` this week (`null`: not read) and `adds_left` (the league's cap less those; the cap when
+  unknown). `adds_complete: false`: more adds than one page holds, so `adds_used` is at least that.
+- `expected_adds`: how many adds their pace gives for the days left, a ceiling: an add that would
+  not hurt us is not modelled.
+- `adds`: the adds they are modelled to make, each `add` (the free agent), `drop` (their weakest
+  player) and `games` (the days he starts for them). Modelled, never made: "likely to add",
+  never "added". Waiver players are never among them.
+- `matchup_win_prob_as_rostered`: the win chance against their roster as it stands, without
+  those adds (as the tools showed before the model). Equal to the headline when `adds` is empty.
+
+## `contested` (streamer options, plan moves and long-term upgrades)
+`contested: true`: the opponent is modelled to add this player too (`opponent_activity.adds`).
+The plan offers him only from the first day a move counts, so the add is made today, before
+they can. Its gain counts taking him from them: their drop keeps his games instead. That gain
+assumes they do not add their next-best free agent in his place, so it reads a little high.
+If they add him first, the plan's later moves no longer hold: call `plan_adds` again.
+On a long-term upgrade, `contested: true` says the opponent is likely to add him too: add him
+first, today.
 
 ## Streamer options (`rank_streamers(`)
 - `add`, `drop`, `usable_days` with `slot_by_day`, `raw_games` (not what counts), `light_days`
@@ -78,7 +110,9 @@
   <drop> to IL, add <add>"; his games from then on count for nothing, and it costs no
   long-term value (`ros_cost_flag` stays false). The brief's facts say "Open IL slot: ..."
   when one applies, and an IL return shows "<player> (O) moved to IL in his place: no drop".
-- `follow_up`: a second stream later in the week with one more add; part of the same option.
+- `follow_up`: a second stream later in the week with one more add; part of the same option. Never
+  a player the opponent is modelled to add (later is too late for him).
+- `contested`: see above.
 - `reason` instead of options: "no adds left this week", "drop pool is empty" (everyone droppable is
   protected or too valuable: a `drop_first` note opens it), "no eligible free agent" (none has a game
   he is projected to play in the horizon), "no add fits an open lineup slot" (free agents play, but
@@ -95,7 +129,8 @@
 
 ## Upgrades (`long_term_upgrades(`)
 - `add`, `drop`, `ros_value_gain`, key categories, games this week, `ros_games` (low or missing =
-  injured or few games left: the gain may not materialise - flag it).
+  injured or few games left: the gain may not materialise - flag it), `contested` (above: the
+  opponent is likely to add him too, so add him first, today).
 
 ## Claims (waivers)
 - keyed by player key: `waiver_clear` (date or null), `faab` (true = a bid league).
