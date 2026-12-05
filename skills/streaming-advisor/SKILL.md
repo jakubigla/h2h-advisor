@@ -231,9 +231,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   games before `on`. Say another team may claim X first.
 
 **The opponent**
-- **Say the headline odds count the opponent's expected adds, in the headline itself, and give
-  the as-rostered odds beside them** ("58% with their likely adds, 64% against their roster as it
-  stands"). A manager
+- **When `opponent_activity.adds` is not empty, say the headline odds count the opponent's
+  expected adds, in the headline itself, and give the as-rostered odds beside them** ("58% with
+  their likely adds, 64% against their roster as it stands"). A manager
   who streams every week gains games the roster alone hides; `matchup_win_prob_as_rostered` is
   the old number, so the user sees what the model changed.
 - **Present the opponent profile from `opponent_activity`:** moves this season, adds per week,
