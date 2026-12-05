@@ -94,7 +94,7 @@ def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tup
         best: tuple[float, Player, WeekContext] | None = None
         for player in pool:
             trial = swap_context(ctx, drop, player, set(days), side="opponent")
-            gain = round(lineup_value(trial, days) - base, 9)
+            gain = lineup_value(trial, days) - base
             if gain > 0 and (best is None or gain > best[0]):
                 best = (gain, player, trial)
         if best is None:

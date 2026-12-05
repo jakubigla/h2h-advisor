@@ -2991,6 +2991,14 @@ def test_the_week_every_tool_builds_on_has_the_opponents_adds(make):
     assert HOT.key in {f.player.key for f in fas}
 
 
+def test_the_opponents_adds_leave_out_cached_free_agents_now_on_a_roster(make):
+    world = active_opponent()
+    world.stale_taken = (OPP[0].name,)
+    env = make(world).advisor.analyze_week(A)
+    assert any(f"1 cached free agent(s) now on a roster left out ({OPP[0].name})" in n for n in env.notices)
+    assert [a.add.name for a in env.data["opponent_activity"].adds] == [HOT.name]
+
+
 def test_without_the_opponents_moves_the_week_is_as_rostered_with_a_notice(make):
     world = active_opponent()
     world.moves = [TeamMoves("9", "My Team", 20)]

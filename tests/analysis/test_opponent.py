@@ -164,6 +164,34 @@ def test_k_is_a_ceiling_an_add_that_gains_nothing_is_not_made():
     # a third add would drop O1 (5 a day) for F2 (2, two days): a loss
     _, adds = opponent_adds(ctx(), FREE, 3)
     assert [a.add.key for a in adds] == ["F1", "F3"]
+    _, adds = opponent_adds(ctx(), FREE, 1)
+    assert [a.add.key for a in adds] == ["F1"]
+
+
+def test_a_free_agent_who_adds_nothing_is_not_added():
+    # tomorrow league on Friday: F3 plays only Friday, before his add counts
+    _, adds = opponent_adds(ctx(lineup_effective="tomorrow"), [FREE[2]], 2)
+    assert adds == []
+
+
+def test_no_gain_for_the_lowest_value_player_stops_the_adds():
+    # O3 (0.5) plays Saturday and Sunday: FX (0.5, the same days) gains nothing for him. O2 (1)
+    # has no game left, so FX for him would gain 1, but the drop is the lowest-value player.
+    opp = [
+        RosterEntry(player("O1", "AAA"), "Util"),
+        RosterEntry(player("O2", "ZZZ"), "Util"),
+        RosterEntry(player("O3", "GGG"), "Util"),
+    ]
+    values = {"O1": 5.0, "O2": 1.0, "O3": 0.5, "FX": 0.5}
+    per_game = {**PER_GAME, "FX": pts(10)}
+    fx = FreeAgent(player("FX", "GGG"), False)
+    _, adds = opponent_adds(replace(ctx(opp=opp, values=values), per_game=per_game), [fx], 2)
+    assert adds == []
+
+
+def test_a_starter_without_a_value_counts_nothing_in_their_lineup():
+    values = {k: v for k, v in VALUES.items() if k != "O2"}
+    assert lineup_value(ctx(values=values), [FRI]) == 5.0
 
 
 def test_no_add_leaves_the_opponent_as_rostered():
