@@ -675,7 +675,9 @@ def rank_streamers(
     leagues: change in matchup win probability, punted categories frozen at their
     current win probability. `parks` are players an IL slot can take (`park_candidates`),
     from the first day in `il_open` (the day each open slot is free): an add for one of
-    them drops nobody (`park`) and counts only from that day.
+    them drops nobody (`park`) and counts only from that day. A player the opponent is
+    modelled to add (`ctx.opp_modelled`) is offered only from the effective start, when they
+    would have him.
     """
     base = analyze_week(ctx)
     if base.adds_left == 0:
@@ -721,6 +723,8 @@ def rank_streamers(
             if drop.player.key in scoring.parks:  # the slot takes him once it is free
                 window = [d for d in window if d >= il_open[0]]
                 release_from = max(release_from, il_open[0])
+            if release_from > start and _modelled(ctx, f.player.key):
+                continue  # the opponent has him from the effective start: later is too late
             swap = _evaluate(ctx, base, scoring, drop, f.player, window, release_from, adds_left_after)
             if swap is not None:
                 swaps.append(swap)
