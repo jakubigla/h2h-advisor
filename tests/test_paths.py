@@ -43,8 +43,3 @@ def test_outside_pytest_home_is_the_users_home(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     assert paths.home() == tmp_path
-
-
-def test_the_refusal_is_not_an_os_error():
-    """Callers turn an OSError on notes or cache into a notice; this must fail the test instead."""
-    assert not issubclass(paths.RealHomeInTests, OSError)

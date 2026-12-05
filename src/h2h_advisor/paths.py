@@ -6,10 +6,11 @@ import sys
 from pathlib import Path
 
 
-class RealHomeInTests(RuntimeError):
+class RealHomeInTests(BaseException):
     """A test reached the user's real home: notes, cache, config or the Chrome profile could be overwritten.
 
-    Not an ``OSError``, so no caller turns it into a notice: the test fails instead.
+    A ``BaseException``, like pytest's own ``Failed``, so no ``except Exception`` (a league's failure turned into a
+    notice, an unreadable notes file) swallows it: the test fails instead.
     """
 
 
