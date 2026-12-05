@@ -25,6 +25,10 @@ fnox.local.toml
 # The engineering loop's briefs, verifier reports and repros
 tmp/
 
+# `h2h-advisor discover` output: live pages (league ids, team names, tokens).
+# Only a page sanitized by scripts/sanitize_fixture.py becomes a fixture.
+tests/fixtures/raw/
+
 # OS / editor
 .DS_Store
 *.swp

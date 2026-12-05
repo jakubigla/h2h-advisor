@@ -4,13 +4,14 @@ import asyncio
 import hashlib
 import json
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
 import pytest
 from selectolax.lexbor import LexborHTMLParser
 
-from h2h_advisor import server
+from h2h_advisor import cli, server
 from h2h_advisor.sources import espn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -480,6 +481,13 @@ def nonsynthetic_league_ids(paths: list[Path], root: Path) -> dict[str, list[str
 def test_repo_league_ids_are_synthetic():
     hits = nonsynthetic_league_ids(repo_text_files(), ROOT)
     assert not hits, f"league ids that are not synthetic (real ones must never be committed): {hits}"
+
+
+def test_git_ignores_the_live_pages_discover_saves():
+    # discover writes live pages (league ids, team names, tokens) here; a `git add .` must not take them
+    page = ROOT / cli.RAW_FIXTURES_DIR / "20261205-120000.html"
+    ignored = subprocess.run(["git", "check-ignore", "-q", str(page)], cwd=ROOT, check=False)
+    assert ignored.returncode == 0, f"{cli.RAW_FIXTURES_DIR} is not in .gitignore"
 
 
 def test_shared_agent_settings_ask_the_owner_for_nothing():
