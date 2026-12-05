@@ -88,8 +88,8 @@ move lines. Then a cross-league summary:
 ```
 
 **In a deck** (`deck/kit.md`), the Opponent line is the `verdict` slide's last line, below
-`row3`, and the `cover`'s win-chance stat says it counts the opponent's likely adds, with the
-as-rostered chance beside it. A contested add's `chain` step and its `checklist` row say
+`row3`. When `opponent_activity.adds` is not empty, the `cover`'s win-chance stat says it counts
+the opponent's likely adds, with the as-rostered chance beside it. A contested add's `chain` step and its `checklist` row say
 "contested: add first, today".
 
 A league whose entry is null failed entirely: name it and relay its notice. An entry whose
