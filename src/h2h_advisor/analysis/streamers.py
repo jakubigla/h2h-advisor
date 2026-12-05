@@ -165,6 +165,8 @@ class LongTermUpgrade:
     per_cat_ros_delta: dict[Category, float]
     usable_days_this_week: list[date]
     ros_games: float | None = None  # BBM ROS games remaining, when known
+    # the opponent is modelled to add him this week (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
 
 @dataclass(frozen=True)

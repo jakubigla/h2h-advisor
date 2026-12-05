@@ -51,6 +51,7 @@ With both sits: 4.6 -> 5.1 expected categories. A lineup change, no add used.
 | Add | Drop | ROS gain | Key categories | Games this week |
 |---|---|---|---|---|
 | Steady Big (ATL, C) | Bench Wing | +1.3 | +REB, +BLK | 2 |
+| Hot Pickup (GSW, SF/PF) - **contested**: the opponent is likely to add him too: add him first, today | Spare Guard | +0.9 | +PTS, +TPM | 3 |
 ```
 
 An empty list keeps its heading with "none qualify" (plus the `reason` / `streamer_reason` for
@@ -69,6 +70,7 @@ Winning: PTS 81%, TPM 77% | Swing: AST 55%, STL 49%, FT_PCT 46% | Losing: FG_PCT
 - Usable games left: me 21, opponent 18 (+3); light day Thu
 - Best stream: add Hot Pickup, drop Bench Wing - Thu (F), Sat (Util), +3 pts win % (2 adds left after)
 - Best long-term upgrade: add Steady Big, drop Spare Guard - ROS +1.3 (+REB, +BLK), 2 games this week
+  (when `contested`: "- the opponent is likely to add him too: add him first, today")
 - Sit (only when `sits` has moves): bench Turnover Big Sat and Sun - +TO, 4.6 -> 5.1 categories
 ```
 

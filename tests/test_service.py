@@ -3183,3 +3183,14 @@ def test_the_waiver_line_says_at_most_when_their_adds_this_week_are_a_lower_boun
     assert [f for f in brief["facts"] if "may claim him too" in f] == [
         "Waiver Guy is on waivers: Rivals, with at most 2 add(s) left this week, may claim him too"
     ]
+
+
+def test_a_long_term_upgrade_adding_the_opponents_modelled_add_is_contested(make):
+    brief = make(active_opponent()).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    upgrades = make(active_opponent()).advisor.long_term_upgrades(A).data
+    for listed in (brief["upgrades"], upgrades):
+        assert HOT.name in {u.add.name for u in listed}
+        assert all(u.contested == (u.add.name == HOT.name) for u in listed)
+    still = make(passive(active_opponent())).advisor.long_term_upgrades(A).data
+    assert HOT.name in {u.add.name for u in still}
+    assert not any(u.contested for u in still)

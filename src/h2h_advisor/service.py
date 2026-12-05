@@ -59,6 +59,7 @@ from h2h_advisor.analysis.sits import plan_sits
 from h2h_advisor.analysis.streamers import (
     AddPlan,
     IlMove,
+    LongTermUpgrade,
     StreamerOption,
     activate_il,
     drop_pool,
@@ -1919,8 +1920,8 @@ class Advisor:
         fas: list[FreeAgent],
         build: Build,
         max_results: int,
-    ) -> list:
-        return long_term_upgrades_ctx(
+    ) -> list[LongTermUpgrade]:
+        upgrades = long_term_upgrades_ctx(
             week.ctx,
             fas,
             self._pool(lid, week, fas, positional=False),  # #49 left upgrades' pool as it was
@@ -1930,6 +1931,8 @@ class Advisor:
             max_results=max_results,
             ros_games=week.ros_games,
         )
+        modelled = _modelled_keys(week.ctx)
+        return [replace(u, contested=u.add.key in modelled) for u in upgrades]
 
     def _brief(self, call: _Call, lid: str, horizon: Horizon, refresh: bool) -> dict[str, Any]:
         empty = {"analysis": None, "streamers": [], "streamer_reason": None,

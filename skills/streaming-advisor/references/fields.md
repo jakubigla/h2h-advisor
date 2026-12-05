@@ -81,12 +81,14 @@ The opponent's profile, and the adds the week's numbers assume they make. **The 
 - `matchup_win_prob_as_rostered`: the win chance against their roster as it stands, without
   those adds (as the tools showed before the model). Equal to the headline when `adds` is empty.
 
-## `contested` (streamer options and plan moves)
+## `contested` (streamer options, plan moves and long-term upgrades)
 `contested: true`: the opponent is modelled to add this player too (`opponent_activity.adds`).
 The plan offers him only from the first day a move counts, so the add is made today, before
 they can. Its gain counts taking him from them: their drop keeps his games instead. That gain
 assumes they do not add their next-best free agent in his place, so it reads a little high.
 If they add him first, the plan's later moves no longer hold: call `plan_adds` again.
+On a long-term upgrade, `contested: true` says the opponent is likely to add him too: add him
+first, today.
 
 ## Streamer options (`rank_streamers(`)
 - `add`, `drop`, `usable_days` with `slot_by_day`, `raw_games` (not what counts), `light_days`
@@ -127,7 +129,8 @@ If they add him first, the plan's later moves no longer hold: call `plan_adds` a
 
 ## Upgrades (`long_term_upgrades(`)
 - `add`, `drop`, `ros_value_gain`, key categories, games this week, `ros_games` (low or missing =
-  injured or few games left: the gain may not materialise - flag it).
+  injured or few games left: the gain may not materialise - flag it), `contested` (above: the
+  opponent is likely to add him too, so add him first, today).
 
 ## Claims (waivers)
 - keyed by player key: `waiver_clear` (date or null), `faab` (true = a bid league).

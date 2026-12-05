@@ -239,7 +239,8 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   counted, and why (the notice).
 - **Their adds are modelled, never made: "likely to add X", never "they added X".** The model picks
   the free agent who hurts us most, a deliberately pessimistic read; nothing has happened on Yahoo.
-- **Flag a `contested` add and say to make it first, today, before they can.** The opponent is
+- **Flag a `contested` add (stream, plan move or long-term upgrade) and say to make it first,
+  today, before they can.** The opponent is
   modelled to add the same player; whoever adds him first gets him. Its gain counts denying him to
   them, assuming they don't add someone else in his place, so it reads slightly high. If they get
   him first, call `plan_adds` again. For a waiver player in the plan, say the opponent may claim
