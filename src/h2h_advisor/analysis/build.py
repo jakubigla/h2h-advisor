@@ -29,6 +29,16 @@ class Build:
     source: Literal["pinned", "inferred", "week", "none"] = "none"
 
 
+def conceded(build: Build, o: CatOutlook) -> bool:
+    """A punted category at or below 50% this week: given up, it earns nothing.
+
+    A punted category you are winning is not conceded: a punt says not to chase it, not to give
+    it away. Streams, sits and weights all read this one rule (#92: a copy without the 50% test
+    once scored a stream that sank a won punt as free).
+    """
+    return o.category in build.punt and o.win_prob <= 0.5
+
+
 def build_from_config(raw: dict[str, list[str]] | None) -> Build | None:
     """Parse a pinned build from config; names are `Category` values."""
     if not raw:
@@ -101,8 +111,7 @@ def category_weights(build: Build, outlook: list[CatOutlook]) -> dict[Category, 
     for o in outlook:
         c = o.category
         safe_strong = c in build.strong and o.status in _SAFE_STATUSES
-        conceded = c in build.punt and o.win_prob <= 0.5
-        weights[c] = 0.0 if conceded or safe_strong else 1.0
+        weights[c] = 0.0 if conceded(build, o) or safe_strong else 1.0
     return weights
 
 
@@ -120,8 +129,7 @@ def lineup_weights(
     targets = set(one_win_targets(build, outlook)) if objective == "one_win" else None
     weights: dict[Category, float] = {}
     for o in outlook:
-        conceded = o.category in build.punt and o.win_prob <= 0.5
-        if conceded or (targets is not None and o.category not in targets):
+        if conceded(build, o) or (targets is not None and o.category not in targets):
             weights[o.category] = 0.0
             continue
         z = _NORMAL.inv_cdf(min(max(o.win_prob, _PROB_EPS), 1 - _PROB_EPS))

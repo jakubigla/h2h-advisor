@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
 
-from h2h_advisor.analysis.build import Build, category_weights
+from h2h_advisor.analysis.build import Build, category_weights, conceded
 from h2h_advisor.analysis.outlook import (
     LIKELY_LOSS,
     LIKELY_WIN,
@@ -583,11 +583,11 @@ def _min_gain(objective: Literal["categories", "one_win"]) -> float:
 
 
 def _win_prob_delta(frozen: dict[Category, float], new: WeekAnalysis, base: WeekAnalysis) -> float:
-    """Change in matchup win probability from `base` to `new`, punted categories held at `frozen`.
+    """Change in matchup win probability from `base` to `new`, conceded categories held at `frozen`.
 
-    `frozen` holds the punted categories' win probabilities of the ORIGINAL base, so
-    chained swaps (a follow-up is scored against the first swap) add up exactly:
-    delta1 + delta2 == M(final) - M(original base), with punted cats frozen throughout.
+    `frozen` holds the conceded (punted, at or below 50%) categories' win probabilities of the
+    ORIGINAL base, so chained swaps (a follow-up is scored against the first swap) add up
+    exactly: delta1 + delta2 == M(final) - M(original base), with them frozen throughout.
     """
 
     def matchup(a: WeekAnalysis) -> float:
@@ -600,7 +600,7 @@ def _win_prob_delta(frozen: dict[Category, float], new: WeekAnalysis, base: Week
 class _Scoring:
     weights: dict[Category, float]
     objective: Literal["categories", "one_win"]
-    frozen: dict[Category, float]  # punted categories' win probability at the original base
+    frozen: dict[Category, float]  # conceded categories' win probability at the original base
     light_day_max_games: int
     ros_values: dict[str, float]
     drop_levels: dict[str, float]  # replacement level per position (`drop_levels`)
@@ -681,8 +681,8 @@ def rank_streamers(
 
     Categories leagues: change in expected categories won, counting only the categories
     still in play this week (not punted, each clamped to the swing band by `in_play`). One-win
-    leagues: change in matchup win probability, punted categories frozen at their
-    current win probability. `parks` are players an IL slot can take (`park_candidates`),
+    leagues: change in matchup win probability, conceded categories (punted, at or below 50%)
+    frozen at their current win probability; a punted category you are winning counts. `parks` are players an IL slot can take (`park_candidates`),
     from the first day in `il_open` (the day each open slot is free): an add for one of
     them drops nobody (`park`) and counts only from that day. A player the opponent is
     modelled to add (`ctx.opp_modelled`) is offered only from the effective start, when they
@@ -717,7 +717,7 @@ def rank_streamers(
     scoring = _Scoring(
         weights=category_weights(build, base.categories),
         objective=base.objective,
-        frozen={o.category: o.win_prob for o in base.categories if o.category in build.punt},
+        frozen={o.category: o.win_prob for o in base.categories if conceded(build, o)},
         light_day_max_games=light_day_max_games,
         ros_values=ctx.ros_values,
         drop_levels=drop_levels(ctx.ros_values, free_agents),

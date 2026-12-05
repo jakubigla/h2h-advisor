@@ -5,6 +5,7 @@ from h2h_advisor.analysis.build import (
     at_risk_strong,
     build_from_config,
     category_weights,
+    conceded,
     infer_build,
     lineup_weights,
     matchup_result,
@@ -137,6 +138,16 @@ def test_weights_count_a_punted_category_projected_won():
     winning = CatOutlook(C.PTS, 0.0, 0.0, 0.0, 0.0, 0.77, "swing")
     losing = CatOutlook(C.FT_PCT, 0.0, 0.0, 0.0, 0.0, 0.20, "swing")
     assert category_weights(build, [winning, losing]) == {C.PTS: 1.0, C.FT_PCT: 0.0}
+
+
+@pytest.mark.parametrize(
+    ("category", "win_prob", "given_up"),
+    [(C.PTS, 0.2, True), (C.PTS, 0.5, True), (C.PTS, 0.51, False), (C.PTS, 0.9, False), (C.AST, 0.2, False)],
+)
+def test_conceded_is_a_punt_at_or_below_half(category, win_prob, given_up):
+    # one rule for streams, sits and weights (#92): a punt you are winning is not given up
+    build = Build(punt=frozenset({C.PTS}), source="pinned")
+    assert conceded(build, CatOutlook(category, 0.0, 0.0, 0.0, 0.0, win_prob, "swing")) is given_up
 
 
 @pytest.mark.parametrize("status", ["swing", "likely_loss", "locked_loss", "tied"])
