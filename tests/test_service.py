@@ -171,6 +171,7 @@ class World:
     bbm_status: dict[str, str] = field(default_factory=dict)  # name -> BBM injury label
     yahoo_status: dict[str, str] = field(default_factory=dict)  # name -> Yahoo injury status (O, Q)
     my_slots: list[str] = field(default_factory=lambda: list(MY_SLOTS))  # slot of each of MINE
+    opp_slots: list[str] = field(default_factory=lambda: ["G", "F", "C", "Util"])  # slot of each of OPP
     stale_taken: tuple[str, ...] = ()  # names Yahoo's cached taken list still misses (added since)
     week_seq: list[int] = field(default_factory=list)  # week() answers, then the matchup's
     raise_on: dict[str, Exception] = field(default_factory=dict)  # site -> raised on fetch
@@ -280,7 +281,7 @@ class FakeYahoo:
         self._load("roster", league, f"y/team/{league}/{team_id}")
         if str(team_id) == "9":
             return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(MINE, self.w.my_slots, strict=True)]
-        return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, ["G", "F", "C", "Util"], strict=True)]
+        return [RosterEntry(self.w.yahoo_player(p), s) for p, s in zip(OPP, self.w.opp_slots, strict=True)]
 
     def free_agents(self, league, limit=50, position=None):
         self._load("free_agents", league, f"y/players/{league}?status=A")
@@ -3035,6 +3036,17 @@ def test_my_swap_of_the_opponents_modelled_add_rewrites_his_days_for_both(make):
     four = OPP[3].key
     assert swapped.active_days[four] == as_rostered.active_days[four]
     assert swapped.opp_modelled == ()
+
+
+def test_the_opponents_model_never_drops_the_player_their_il_return_releases(make):
+    # Opp Three (GSW, in IL) is back Thursday; their IL plan makes room with Opp Two (now their
+    # lowest value), who keeps Wednesday's game. The modelled add drops Opp Four instead.
+    world = active_opponent()
+    world.opp_slots = ["G", "F", "IL", "Util"]
+    world.ros_edit = {OPP[1].name: {"value": 1.0}}
+    week = _week_of(make(world))
+    assert sorted(week.ctx.active_days[OPP[1].key]) == [date(2026, 11, 25)]
+    assert [(a.add.name, a.drop.name) for a in week.opponent_activity.adds] == [(HOT.name, OPP[3].name)]
 
 
 def test_the_plan_adds_the_opponents_modelled_add_first_and_counts_denying_him(make):

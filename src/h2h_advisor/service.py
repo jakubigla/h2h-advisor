@@ -1507,10 +1507,11 @@ class Advisor:
             # the dropped player is worth more this week than the returning one adds
             il_skipped, il_moves, with_il = il_moves, [], ctx
         ctx = with_il
-        ctx, _ = activate_il(ctx, "opponent")
+        ctx, opp_il = activate_il(ctx, "opponent")
         on_rosters = tuple(e.player for e in (*mine, *opp))
         rostered = ctx  # the opponent as rostered: the as-rostered odds are shown beside the adjusted
-        ctx, activity = self._opponent_model(call, lid, ctx, on_rosters, refresh)
+        released = frozenset(m.released.key for m in opp_il)  # an IL return already drops them
+        ctx, activity = self._opponent_model(call, lid, ctx, on_rosters, released, refresh)
         # Who starts when more players have a game than there are slots follows what can
         # still move this week (a conceded punt, a won or lost category barely counts) and,
         # in a one-win league, only the categories that make the majority.
@@ -1549,7 +1550,13 @@ class Advisor:
         )
 
     def _opponent_model(
-        self, call: _Call, lid: str, ctx: WeekContext, on_rosters: tuple[Player, ...], refresh: bool
+        self,
+        call: _Call,
+        lid: str,
+        ctx: WeekContext,
+        on_rosters: tuple[Player, ...],
+        released: frozenset[str],
+        refresh: bool,
     ) -> tuple[WeekContext, OpponentActivity | None]:
         """`ctx` with the opponent's expected adds made from the free agents, and their profile
         (its as-rostered odds still to fill); `ctx` as it is when their moves are unknown."""
@@ -1564,7 +1571,7 @@ class Advisor:
             if fas is None:
                 call.notice(f"{settings.name}: no free agents read, so the opponent's adds are not modelled")
             else:
-                ctx, adds = opponent_adds(ctx, fas, k)
+                ctx, adds = opponent_adds(ctx, fas, k, released)
         profile = OpponentActivity(
             moves=activity.moves,
             adds_per_week=adds_per_week(activity.moves, settings, ctx.today),

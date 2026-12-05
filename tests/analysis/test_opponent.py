@@ -18,7 +18,7 @@ from h2h_advisor.analysis.opponent import (
     weeks_played,
 )
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
-from h2h_advisor.analysis.streamers import _move_days, swap_context
+from h2h_advisor.analysis.streamers import _move_days, activate_il, swap_context
 from h2h_advisor.models import NINE_CAT, FreeAgent, LeagueSettings, Matchup, Player, RosterEntry, StatLine
 
 ZERO = StatLine()
@@ -305,3 +305,21 @@ def test_we_may_add_their_modelled_add_only_from_the_effective_start():
     adjusted, _ = opponent_adds(ctx(), FREE, 1)  # F1 is theirs
     assert _move_days(adjusted, FREE[0], [FRI, SAT, SUN]) == [FRI]
     assert _move_days(adjusted, FREE[1], [FRI, SAT, SUN]) == [FRI, SAT, SUN]
+
+
+def test_the_player_their_il_return_releases_is_not_dropped_again():
+    # OIL comes back Saturday and they release O2 (their weakest, Friday only) for him; the
+    # model's add must not drop O2 a second time, or their full roster holds one too many
+    opp = [
+        RosterEntry(player("O1", "AAA"), "Util"),
+        RosterEntry(player("O2", "BBB"), "Util"),
+        RosterEntry(player("O3", "CCC"), "Util"),
+        RosterEntry(player("OIL", "GGG"), "IL"),
+    ]
+    values = {**VALUES, "OIL": 6.0, "O2": 0.4}
+    context = ctx(opp=opp, values=values, roster_slots={"Util": 3, "IL": 1})
+    context = replace(context, ros_values=dict(values), per_game={**PER_GAME, "OIL": pts(30)})
+    with_il, moves = activate_il(context, "opponent")
+    assert [(m.activated.key, m.released.key, m.on) for m in moves] == [("OIL", "O2", SAT)]
+    _, adds = opponent_adds(with_il, FREE, 1, released=frozenset(m.released.key for m in moves))
+    assert [a.drop.key for a in adds] == ["O3"]

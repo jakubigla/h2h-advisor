@@ -64,14 +64,17 @@ def our_result(analysis: WeekAnalysis) -> float:
     return analysis.matchup_win_prob if analysis.objective == "one_win" else analysis.expected_cats_won
 
 
-def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tuple[WeekContext, list[OpponentAdd]]:
+def opponent_adds(
+    ctx: WeekContext, free_agents: list[FreeAgent], k: int, released: frozenset[str] = frozenset()
+) -> tuple[WeekContext, list[OpponentAdd]]:
     """Up to `k` greedy adds for the opponent, from the effective start on.
 
     Each add is the free agent whose swap lowers our result (`our_result`) most, tried among
     the CANDIDATES best by `ctx.values` (no waiver player, nobody ruled out or on either
     roster; equal results go to the first by key). He replaces their lowest-value player (by
-    `ctx.values`) of the roster before any modelled add who is in no IL slot and not ruled out.
-    An add that does not lower our result is not made, so `k` is a ceiling. Each add is
+    `ctx.values`, equal values by key) of the roster before any modelled add who is in no IL
+    slot, not ruled out and not `released` (the players their IL returns already make room
+    with). An add that does not lower our result is not made, so `k` is a ceiling. Each add is
     recorded on the context (`opp_modelled`), so our own add of him can undo it.
     """
     days = _open_days(ctx)
@@ -84,7 +87,11 @@ def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tup
     best_first = sorted(eligible, key=lambda p: (-ctx.values.get(p.key, _NEG_INF), p.key))
     pool = sorted(best_first[:CANDIDATES], key=lambda p: p.key)
     drops = sorted(
-        (e for e in ctx.opp_roster if e.slot not in INACTIVE_SLOTS and e.player.status not in OUT_STATUSES),
+        (
+            e
+            for e in ctx.opp_roster
+            if e.slot not in INACTIVE_SLOTS and e.player.status not in OUT_STATUSES and e.player.key not in released
+        ),
         key=lambda e: (ctx.values.get(e.player.key, _NEG_INF), e.player.key),
     )
     adds: list[OpponentAdd] = []
