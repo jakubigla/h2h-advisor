@@ -746,16 +746,23 @@ _STAMP = re.compile(r"([A-Z][a-z]{2}) (\d{1,2}), \d{1,2}:\d{2} [ap]m")
 
 
 def _stamp_date(text: str, today: date, page: str) -> date:
-    """``Dec 5, 10:43 am`` (no year: the latest such day not after ``today``)."""
+    """``Dec 5, 10:43 am``, which has no year: the latest such day not after tomorrow.
+
+    The page shows the account's own clock, which may already be on the next day while
+    ``today`` (the NBA's, US Eastern) is not."""
     match = _STAMP.fullmatch(_norm(text))
     if match is None or match.group(1) not in _MONTHS:
         raise ParseError(page, f"unreadable transaction time {_norm(text)!r}")
     month, day = _MONTHS[match.group(1)], int(match.group(2))
-    try:
-        on = date(today.year, month, day)
-    except ValueError as exc:
-        raise ParseError(page, f"no such day {_norm(text)!r}") from exc
-    return on if on <= today else on.replace(year=today.year - 1)
+    latest = today + timedelta(days=1)
+    for year in (latest.year, latest.year - 1):
+        try:
+            on = date(year, month, day)
+        except ValueError:
+            continue  # Feb 29 outside a leap year
+        if on <= latest:
+            return on
+    raise ParseError(page, f"no such day {_norm(text)!r}")
 
 
 def parse_adds(html: str, league_id: str, today: date) -> tuple[list[TeamAdd], bool]:

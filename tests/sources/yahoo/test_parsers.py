@@ -576,6 +576,26 @@ def test_parse_adds_dates_a_december_row_in_january_to_last_year():
     assert adds[0].on == date(2026, 12, 5)
 
 
+def test_parse_adds_keeps_a_row_the_accounts_clock_dates_tomorrow_in_this_year():
+    # a European account past midnight while the US Eastern day is still Dec 4
+    adds, _ = parsers.parse_adds(load("adds_90001.html"), "90001", date(2026, 12, 4))
+    assert adds[0].on == date(2026, 12, 5)
+
+
+@pytest.mark.parametrize(
+    ("today", "stamp", "expected"),
+    [
+        (date(2026, 12, 31), "Jan 1, 2:00 am", date(2027, 1, 1)),
+        (date(2026, 12, 3), "Dec 5, 10:43 am", date(2025, 12, 5)),
+        (date(2029, 1, 5), "Feb 29, 9:00 am", date(2028, 2, 29)),
+    ],
+)
+def test_parse_adds_picks_the_latest_year_not_after_tomorrow(today, stamp, expected):
+    html = load("adds_90001.html").replace("Dec 5, 10:43 am", stamp, 1)
+    adds, _ = parsers.parse_adds(html, "90001", today)
+    assert adds[0].on == expected
+
+
 def test_parse_adds_counts_every_player_a_row_adds():
     icon = 'title="Added Player">'
     html = load("adds_90001.html").replace(icon, icon + '</span><span class="F-icon" title="Added Player">', 1)
