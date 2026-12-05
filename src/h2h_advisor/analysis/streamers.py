@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
 
-from h2h_advisor.analysis.build import Build, category_weights
+from h2h_advisor.analysis.build import Build, category_weights, conceded
 from h2h_advisor.analysis.outlook import (
     LIKELY_LOSS,
     LIKELY_WIN,
@@ -717,8 +717,7 @@ def rank_streamers(
     scoring = _Scoring(
         weights=category_weights(build, base.categories),
         objective=base.objective,
-        # a punted category at or below 50% is conceded and frozen; one you are winning counts (as in plan_sits)
-        frozen={o.category: o.win_prob for o in base.categories if o.category in build.punt and o.win_prob <= 0.5},
+        frozen={o.category: o.win_prob for o in base.categories if conceded(build, o)},
         light_day_max_games=light_day_max_games,
         ros_values=ctx.ros_values,
         drop_levels=drop_levels(ctx.ros_values, free_agents),

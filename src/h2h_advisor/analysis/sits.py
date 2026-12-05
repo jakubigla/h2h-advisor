@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal
 
-from h2h_advisor.analysis.build import Build
+from h2h_advisor.analysis.build import Build, conceded
 from h2h_advisor.analysis.outlook import WeekAnalysis, WeekContext, analyze_week, matchup_win_prob, remaining_days
 from h2h_advisor.analysis.projection import lineup_by_day
 from h2h_advisor.analysis.streamers import (
@@ -103,15 +103,15 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     """
     base = analyze_week(ctx)
     objective = base.objective
-    conceded = {o.category: o.win_prob for o in base.categories if o.category in build.punt and o.win_prob <= 0.5}
+    given_up = {o.category: o.win_prob for o in base.categories if conceded(build, o)}
     min_gain, spare = (
         (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories" else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
     def score(a: WeekAnalysis) -> float:
         if objective == "one_win":
-            return matchup_win_prob([conceded.get(o.category, o.win_prob) for o in a.categories])
-        return sum(o.win_prob for o in a.categories if o.category not in conceded)
+            return matchup_win_prob([given_up.get(o.category, o.win_prob) for o in a.categories])
+        return sum(o.win_prob for o in a.categories if o.category not in given_up)
 
     start = effective_start(ctx.settings, ctx.today)
     days = [d for d in remaining_days(ctx) if d >= start]
