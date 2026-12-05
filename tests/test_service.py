@@ -3114,3 +3114,53 @@ def test_daily_brief_carries_each_leagues_opponent_activity(make):
     env = make(active_opponent()).advisor.daily_brief([A])
     activity = env.data["leagues"][A]["opponent_activity"]
     assert [a.add.name for a in activity.adds] == [HOT.name]
+
+
+# -- contested adds ----------------------------------------------------------------------
+
+
+def test_the_plans_add_of_the_opponents_modelled_add_is_contested(make):
+    plan = make(active_opponent()).advisor.plan_adds(A).data["plan"]
+    assert [(m.add.name, m.contested) for m in plan.moves] == [
+        (HOT.name, True),
+        (WAIVER.name, False),
+        (MEH.name, False),
+    ]
+
+
+def test_a_streamer_option_adding_the_opponents_modelled_add_is_contested(make):
+    options = make(active_opponent()).advisor.rank_streamers(A, "rest_of_week").data["options"]
+    assert {(o.add.name, o.contested) for o in options} == {(HOT.name, True), (WAIVER.name, False)}
+
+
+def test_against_a_passive_opponent_nothing_is_contested_and_no_claim_is_warned_of(make):
+    brief = make(passive(active_opponent())).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert HOT.name in {m.add.name for m in brief["potential"].moves}
+    assert not any(m.contested for m in brief["potential"].moves)
+    assert not any(o.contested for o in brief["streamers"])
+    assert not any("Contested" in f or "may claim him too" in f for f in brief["facts"])
+
+
+def test_the_brief_says_to_make_the_contested_add_first_today(make):
+    brief = make(active_opponent()).advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert [m.add.name for m in brief["potential"].moves if m.contested] == [HOT.name]
+    assert [o.contested for o in brief["streamers"] if o.add.name == HOT.name] == [True]
+    assert (
+        "Contested: Rivals is modelled to add Hot Pickup too. Make that add first, today, before they can "
+        "(it counts from Wed 2026-11-25); if they get him first, re-read the plan"
+    ) in brief["facts"]
+    assert "Waiver Guy is on waivers: Rivals, with 3 add(s) left this week, may claim him too" in brief["facts"]
+
+
+def test_a_waiver_add_says_the_opponent_may_claim_him_whether_a_claim_or_an_add_if_free(make):
+    from h2h_advisor.service import _contest_facts
+
+    rig = make(active_opponent())
+    week = _week_of(rig)
+    plan = rig.advisor.plan_adds(A).data["plan"]
+    claim = next(m for m in plan.moves if m.add.name == WAIVER.name)
+    warned = ["Waiver Guy is on waivers: Rivals, with 3 add(s) left this week, may claim him too"]
+    assert _contest_facts(week, replace(plan, moves=[claim])) == warned
+    assert _contest_facts(week, replace(plan, moves=[replace(claim, claim=False, if_free=True)])) == warned
+    assert _contest_facts(week, replace(plan, moves=[replace(claim, claim=False)])) == []
+    assert _contest_facts(replace(week, opponent_activity=None), replace(plan, moves=[claim])) == []

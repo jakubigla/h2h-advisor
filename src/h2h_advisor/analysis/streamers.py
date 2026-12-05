@@ -84,6 +84,8 @@ class StreamerOption:
     ros_cost_flag: bool = False  # drop is above his position's drop line (`drop_line`)
     follow_up: StreamerOption | None = None
     park: bool = False  # `drop` is moved to an open IL slot, not dropped: no add costs a player
+    # the opponent is modelled to add him too (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
     @property
     def score(self) -> float:
@@ -112,6 +114,8 @@ class PlannedMove:
     if_free: bool = False
     # the day to make it (`make_on`): `on` counts from then; a "tomorrow" league needs the day before
     make_on: date | None = None
+    # the opponent is modelled to add him too (`ctx.opp_modelled`); set by the service
+    contested: bool = False
 
 
 @dataclass
