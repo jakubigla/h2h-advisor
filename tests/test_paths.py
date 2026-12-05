@@ -21,6 +21,13 @@ def test_under_pytest_the_real_home_is_refused(monkeypatch):
         paths.notes_file()
 
 
+def test_an_empty_override_is_no_override(monkeypatch):
+    monkeypatch.setenv("H2H_ADVISOR_HOME", "")
+
+    with pytest.raises(paths.RealHomeInTests):
+        paths.cache_db()
+
+
 def test_a_running_test_is_refused_the_real_home_even_with_pytest_unimported(monkeypatch):
     monkeypatch.delenv("H2H_ADVISOR_HOME")
     monkeypatch.delitem(sys.modules, "pytest")
