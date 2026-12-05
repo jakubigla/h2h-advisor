@@ -2,12 +2,28 @@
 
 import os
 import re
+import sys
 from pathlib import Path
+
+
+class RealHomeInTests(BaseException):
+    """A test reached the user's real home: notes, cache, config or the Chrome profile could be overwritten.
+
+    A ``BaseException``, like pytest's own ``Failed``, so no ``except Exception`` (a league's failure turned into a
+    notice, an unreadable notes file) swallows it: the test fails instead.
+    """
 
 
 def home() -> Path:
     override = os.environ.get("H2H_ADVISOR_HOME")
-    return Path(override) if override else Path.home()
+    if override:
+        return Path(override)
+    if "PYTEST_CURRENT_TEST" in os.environ or "pytest" in sys.modules:
+        raise RealHomeInTests(
+            "h2h-advisor refuses the real home folder under pytest: set H2H_ADVISOR_HOME to a temp dir "
+            "(tests/conftest.py's autouse fixture does; a test collected without it must set it itself)"
+        )
+    return Path.home()
 
 
 def _data_dir() -> Path:

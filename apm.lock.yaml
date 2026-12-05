@@ -622,7 +622,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:8db8975c8b8042b82f06570a91b1b9d8624c70f1313ae5a13d63fbad44bd5521
+  content_hash: sha256:7636f56e742d45e7f3a5090d51706cfcf4fa53b1511261c2e929defb9a89a0ca
 - kind: project-relative
   target: claude
   value: .claude/skills/agent-hygiene
@@ -3180,5 +3180,5 @@ local_deployed_file_hashes:
   .claude/rules/parsers.md: sha256:e4c3f0e500931daf6dc37647b9b92e1939411d9b2ca11f256ea633ca4cdb6724
   .claude/rules/project.md: sha256:ae1b6fb42dd88c328a73c0cdd6a6af07e5704a301c075ebfd4ade0ae3275a073
   .claude/rules/skills.md: sha256:bcae5c396c52d21a3b659997c6f6062e39f77f4c18e5085f5b7164ecedb58c74
-  .claude/rules/testing.md: sha256:8db8975c8b8042b82f06570a91b1b9d8624c70f1313ae5a13d63fbad44bd5521
+  .claude/rules/testing.md: sha256:7636f56e742d45e7f3a5090d51706cfcf4fa53b1511261c2e929defb9a89a0ca
   .codex/agents/guard-reviewer.toml: sha256:484fb43227a70370b7dda096c65e9749838dffed52bbf073abf49dd66ea3ec3d
