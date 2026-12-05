@@ -9,7 +9,6 @@ from datetime import date
 import pytest
 
 from h2h_advisor.analysis.opponent import (
-    CANDIDATES,
     OpponentAdd,
     adds_left,
     adds_per_week,
@@ -259,19 +258,23 @@ def test_a_player_without_a_value_is_the_first_drop():
 
 
 def test_equal_cuts_go_to_the_first_free_agent_by_key():
+    # the same line and days: FB is worth more, FA comes first by key
     twins = [FreeAgent(player("FB", "FFF"), False), FreeAgent(player("FA", "FFF"), False)]
-    values = {**VALUES, "FA": -1.0, "FB": -1.0}
+    values = {**VALUES, "FA": -2.0, "FB": -1.0}
     per_game = {**PER_GAME, "FA": pts(15), "FB": pts(15)}
     _, adds = opponent_adds(replace(ctx(values=values), per_game=per_game), twins, 1)
     assert [a.add.key for a in adds] == ["FA"]
 
 
-def test_only_the_best_free_agents_by_value_are_tried():
-    # thirty free agents worth -1 have no game; the one who would score, worth -2, is not tried
-    idle = [FreeAgent(player(f"I{i:02d}", "ZZZ"), False) for i in range(CANDIDATES)]
+def test_only_the_thirty_best_free_agents_by_value_are_tried():
+    # thirty free agents worth -1 have no game; the one who would score, worth -2 or of no
+    # value, is not tried
+    idle = [FreeAgent(player(f"I{i:02d}", "ZZZ"), False) for i in range(30)]
     late = FreeAgent(player("LATE", "FFF"), False)
     values = {**VALUES, "LATE": -2.0} | {f.player.key: -1.0 for f in idle}
     per_game = {**PER_GAME, "LATE": pts(15)} | {f.player.key: pts(15) for f in idle}
     context = replace(ctx(values=values), per_game=per_game)
     assert opponent_adds(context, [late, *idle], 1)[1] == []
     assert [a.add.key for a in opponent_adds(context, [late, *idle[1:]], 1)[1]] == ["LATE"]
+    unvalued = replace(context, values={k: v for k, v in values.items() if k != "LATE"})
+    assert opponent_adds(unvalued, [late, *idle], 1)[1] == []
