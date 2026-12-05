@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from h2h_advisor import paths
@@ -97,6 +99,25 @@ def test_bbm_league_id_per_league(home):
 def test_unknown_key_is_a_value_error_naming_file_and_key(home, text, key):
     _write(text)
     with pytest.raises(ValueError, match=key) as exc:
+        load_config()
+    assert str(paths.config_file()) in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "where"),
+    [
+        ("global = 1\n", "[global]"),
+        ('limits = "x"\n', "[limits]"),
+        ("ttl_s = 3\n", "[ttl_s]"),
+        ("aliases = []\n", "[aliases]"),
+        ("league = 2\n", "[league]"),
+        # one league set as a value under [league] instead of its own [league."123"] table
+        ('[league]\n"123" = 5\n', '[league."123"]'),
+    ],
+)
+def test_a_table_set_as_a_plain_value_is_a_value_error_naming_it(home, text, where):
+    _write(text)
+    with pytest.raises(ValueError, match=re.escape(f"{where} must be a table")) as exc:
         load_config()
     assert str(paths.config_file()) in str(exc.value)
 
