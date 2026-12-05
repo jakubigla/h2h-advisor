@@ -1093,10 +1093,11 @@ def test_daily_brief_reports_progress_after_each_league(make):
     assert seen == [(1, 2, A), (2, 2, B)]
 
 
-def test_daily_brief_does_not_turn_the_real_home_refusal_into_a_notice(make, monkeypatch):
+def test_daily_brief_does_not_turn_the_real_home_refusal_into_a_notice(make, monkeypatch, tmp_path):
     """A league's exception becomes a notice; the refusal of the real home (#125) must fail the test instead."""
     rig = make()
     monkeypatch.delenv("H2H_ADVISOR_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # were the guard ever broken, nothing reaches the real home
     with pytest.raises(paths.RealHomeInTests):
         rig.advisor.daily_brief()
 
