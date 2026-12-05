@@ -116,6 +116,22 @@ class YahooSource:
             for html, shown in pages
         ]
 
+    def moves(self, league_id: str | int) -> list[parsers.TeamMoves]:
+        """Every team's season Moves, from the league home page's standings."""
+        league = int(league_id)
+        return parsers.parse_standings_moves(self._get(urls.league_home(league)), str(league))
+
+    def adds_since(self, league_id: str | int, team_id: str | int, since: date) -> tuple[int, bool]:
+        """Players one team added on or after ``since``, from one page of its adds, and
+        whether that count is whole: False when every add on the page is that recent
+        and the page has a next one."""
+        league, team = int(league_id), int(team_id)
+        adds, more = parsers.parse_adds(self._get(urls.team_adds(league, team)), str(league), self._today())
+        if any(add.team_id != str(team) for add in adds):
+            raise ParseError("transactions", f"the adds page for team {team} lists another team")
+        recent = [add for add in adds if add.on >= since]
+        return sum(add.players for add in recent), len(recent) < len(adds) or not more
+
     def roster(self, league_id: str | int, team_id: str | int) -> list[RosterEntry]:
         html = self._get(urls.team(int(league_id), int(team_id)))
         return [replace(entry, player=self._rekey(entry.player)) for entry in parsers.parse_roster(html)]

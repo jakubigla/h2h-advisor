@@ -369,3 +369,43 @@ def test_taken_list_that_never_ends_is_an_error_not_a_short_list(monkeypatch):
     _, source = make({urls.free_agents(52201, n, status="T", stat="S_PSR"): page for n in (0, 25, 50)})
     with pytest.raises(ParseError, match="not read whole"):
         source.taken(52201)
+
+
+# --- moves and adds --------------------------------------------------------------
+
+TODAY_ADDS = date(2026, 12, 5)
+
+
+def test_moves_reads_the_league_home_page():
+    session, source = make({urls.league_home(90001): load("league_90001.html")})
+    moves = {t.team_id: t.moves for t in source.moves("90001")}
+    assert moves["16"] == 28
+    assert session.urls == [urls.league_home(90001)]
+
+
+def adds_source(html: str, today: date = TODAY_ADDS):
+    session = FakeSession({urls.team_adds(90001, 16): html})
+    return YahooSource(session, PlayerIndex({}), today=lambda: today)
+
+
+def test_adds_since_counts_this_weeks_adds_from_one_page():
+    source = adds_source(load("adds_90001.html"))
+    assert source.adds_since("90001", "16", date(2026, 11, 30)) == (3, True)
+
+
+def test_adds_since_is_a_lower_bound_when_the_whole_page_is_recent_and_more_follow():
+    source = adds_source(load("adds_90001.html"))
+    assert source.adds_since("90001", 16, date(2026, 10, 31)) == (24, False)
+
+
+def test_adds_since_is_whole_when_the_page_is_the_last():
+    html = re.sub(r"<a [^>]*count=[^>]*>.*?</a>", "", load("adds_90001.html"), flags=re.DOTALL)
+    source = adds_source(html)
+    assert source.adds_since("90001", 16, date(2026, 10, 31)) == (24, True)
+
+
+def test_adds_since_refuses_a_page_that_lists_another_team():
+    html = load("adds_90001.html").replace("/nba/90001/16", "/nba/90001/7", 1)
+    source = adds_source(html)
+    with pytest.raises(ParseError, match="another team"):
+        source.adds_since("90001", 16, date(2026, 11, 30))

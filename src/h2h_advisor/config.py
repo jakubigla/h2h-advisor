@@ -28,6 +28,8 @@ def _default_ttl_s() -> dict[str, int]:
     return {
         "settings": 7 * DAY,
         "matchup": 20 * 60,
+        "standings": DAY,  # the league home page's season Moves
+        "adds": 2 * HOUR,  # the opponent's adds page
         "roster": 20 * 60,
         "free_agents": 60 * 60,
         "bbm_day": 3 * HOUR,

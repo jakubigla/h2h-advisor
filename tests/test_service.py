@@ -32,6 +32,7 @@ from h2h_advisor.models import (
     Category,
     FreeAgent,
     LeagueSettings,
+    ManagerActivity,
     Matchup,
     Player,
     Projection,
@@ -45,7 +46,7 @@ from h2h_advisor.sources.bbm.parsers import BbmPage, BbmRow, parse_page
 from h2h_advisor.sources.errors import ParseError
 from h2h_advisor.sources.espn import EspnError, RecentMinutes
 from h2h_advisor.sources.yahoo import urls as yahoo_urls
-from h2h_advisor.sources.yahoo.parsers import LeagueRef, parse_league_list
+from h2h_advisor.sources.yahoo.parsers import LeagueRef, TeamMoves, parse_league_list
 from h2h_advisor.sources.yahoo.source import WAIVERS_LIMIT as YAHOO_WAIVERS_LIMIT
 
 FIXTURES = Path(__file__).parent / "fixtures" / "yahoo"
@@ -152,6 +153,10 @@ class World:
         }
     )
     matchups: dict[str, Matchup] = field(default_factory=lambda: {A: matchup(A), B: matchup(B)})
+    moves: list[TeamMoves] = field(
+        default_factory=lambda: [TeamMoves("9", "My Team", 20), TeamMoves("4", "Rivals", 40)]
+    )
+    adds: tuple[int, bool] = (1, True)  # the opponent's adds this week, whole
     league_options: dict[str, str] = field(
         default_factory=lambda: {
             "1001": "_1. Hoops League (Yahoo!)",
@@ -256,6 +261,15 @@ class FakeYahoo:
     def matchup(self, league, week=None):
         self._load("matchup", league, f"y/matchup/{league}", f"y/team/{league}/9")
         return self.w.matchups[league]
+
+    def moves(self, league):
+        self._load("moves", league, f"y/league/{league}")
+        return self.w.moves
+
+    def adds_since(self, league, team_id, since):
+        assert since == self.w.settings[league].week_start
+        self._load("adds", league, f"y/adds/{league}/{team_id}")
+        return self.w.adds
 
     def history(self, league, weeks):
         self.w.history_calls.append((league, list(weeks)))
@@ -2840,3 +2854,51 @@ def test_yahoo_mode_free_agents_without_the_taken_list_are_yahoos_never_bbms(mak
     assert all(f.projection_read for f in env.data["free_agents"])
     assert not any("bbm" in n.casefold() or "basketball monster" in n.casefold() for n in env.notices)
     assert rig.bbm_calls == []
+
+
+# -- the opponent's activity -------------------------------------------------------
+
+
+def opponent_activity(rig, league=A, refresh=False):
+    with rig.advisor._calling() as call:
+        s = rig.advisor._settings(call, league, refresh)
+        m = rig.advisor._matchup(call, league, None, refresh)
+        return rig.advisor._opponent_activity(call, s, m, refresh), call.notices
+
+
+def test_opponent_activity_reads_moves_and_this_weeks_adds(make):
+    rig = make()
+    activity, notices = opponent_activity(rig)
+    assert activity == ManagerActivity("4", "Rivals", 40, 1, True)
+    assert notices == []
+    assert f"y/league/{A}" in rig.world.loads and f"y/adds/{A}/4" in rig.world.loads
+
+
+def test_opponent_activity_caches_moves_for_a_day_and_adds_for_two_hours(make):
+    rig = make()
+    opponent_activity(rig)
+    rig.clock.advance(minutes=90)
+    rig.world.loads.clear()
+    opponent_activity(rig)
+    assert not any(u.startswith(("y/league", "y/adds")) for u in rig.world.loads)
+    rig.clock.advance(minutes=60)
+    rig.world.loads.clear()
+    opponent_activity(rig)
+    assert f"y/adds/{A}/4" in rig.world.loads and f"y/league/{A}" not in rig.world.loads
+
+
+def test_opponent_activity_is_none_with_a_notice_when_the_opponent_has_no_moves_row(make):
+    world = World()
+    world.moves = [TeamMoves("9", "My Team", 20)]
+    rig = make(world)
+    activity, notices = opponent_activity(rig)
+    assert activity is None
+    assert any("opponent's moves are unknown" in n for n in notices)
+
+
+def test_opponent_activity_without_the_adds_page_leaves_adds_unknown(make):
+    world = World()
+    world.errors[("adds", A)] = ParseError("transactions", "the layout changed")
+    rig = make(world)
+    activity, _ = opponent_activity(rig)
+    assert activity == ManagerActivity("4", "Rivals", 40, None, True)

@@ -26,6 +26,18 @@ def home() -> str:
     return f"{BASE}/nba"
 
 
+def league_home(league_id: int) -> str:
+    """The league's home page: its standings table has each manager's season Moves."""
+    return f"{BASE}/nba/{_positive_int(league_id, 'league_id')}"
+
+
+def team_adds(league_id: int, team_id: int) -> str:
+    """The league's transactions page filtered to one team's adds, newest first, 25 a page."""
+    league = _positive_int(league_id, "league_id")
+    params = {"transactionsfilter": "add", "mid": str(_positive_int(team_id, "team_id"))}
+    return f"{BASE}/nba/{league}/transactions?{urlencode(params)}"
+
+
 def league_settings(league_id: int) -> str:
     return f"{BASE}/nba/{_positive_int(league_id, 'league_id')}/settings"
 
