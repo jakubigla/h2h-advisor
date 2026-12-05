@@ -393,6 +393,12 @@ def test_adds_since_counts_this_weeks_adds_from_one_page():
     assert source.adds_since("90001", "16", date(2026, 11, 30)) == (3, True)
 
 
+def test_adds_since_counts_every_player_a_transaction_adds():
+    icon = 'title="Added Player">'
+    html = load("adds_90001.html").replace(icon, icon + '</span><span class="F-icon" title="Added Player">', 1)
+    assert adds_source(html).adds_since("90001", 16, date(2026, 11, 30)) == (4, True)
+
+
 def test_adds_since_is_a_lower_bound_when_the_whole_page_is_recent_and_more_follow():
     source = adds_source(load("adds_90001.html"))
     assert source.adds_since("90001", 16, date(2026, 10, 31)) == (24, False)

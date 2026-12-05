@@ -592,6 +592,7 @@ def test_parse_adds_counts_every_player_a_row_adds():
         ("/nba/90001/16", "/nba/90001/x", "no team id"),
         ("Dec 5, 10:43 am", "Today, 10:43 am", "unreadable transaction time"),
         ("Dec 5, 10:43 am", "Feb 30, 10:43 am", "no such day"),
+        ("Dec 5, 10:43 am", "Xyz 5, 10:43 am", "unreadable transaction time"),
         ('class="Table Table-mid No-bdr Tst-transaction-table"', 'class="Table"', "transactions table"),
     ],
 )
