@@ -1,0 +1,48 @@
+{
+ "data": {"leagues": {
+  "2002": {"name": "Hoops League D", "analysis": {
+     "objective": "one_win", "matchup_win_prob": 0.52, "expected_cats_won": 4.6,
+     "targets": ["PTS", "REB", "BLK", "FG_PCT", "TPM"],
+     "build": {"punt": ["FT_PCT"], "strong": ["REB", "BLK"], "weak": [], "source": "inferred"},
+     "at_risk_strong": [],
+     "analysis": {"adds_left": 2, "days_left": ["2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29"],
+      "categories": [
+       {"category":"FG_PCT","status":"swing","win_prob":0.51},{"category":"FT_PCT","status":"likely_loss","win_prob":0.08},
+       {"category":"TPM","status":"swing","win_prob":0.47},{"category":"PTS","status":"swing","win_prob":0.55},
+       {"category":"REB","status":"likely_win","win_prob":0.92},{"category":"AST","status":"likely_loss","win_prob":0.14},
+       {"category":"STL","status":"swing","win_prob":0.44},{"category":"BLK","status":"likely_win","win_prob":0.90},
+       {"category":"TO","status":"swing","win_prob":0.40}]}},
+   "opponent_activity": {
+     "moves": 46, "adds_per_week": 8.1, "adds_used": 2, "adds_left": 2, "adds_complete": true,
+     "expected_adds": 2,
+     "adds": [
+       {"add": {"name":"Swing Forward","nba_team":"CHA","positions":["SF","PF"],"status":null},
+        "drop": {"name":"Old Vet","nba_team":"SAC","positions":["SG"],"status":null},
+        "games": ["2026-11-25","2026-11-26","2026-11-28"]},
+       {"add": {"name":"Backup Point","nba_team":"UTA","positions":["PG"],"status":null},
+        "drop": {"name":"Cold Shooter","nba_team":"POR","positions":["SF"],"status":null},
+        "games": ["2026-11-27","2026-11-29"]}],
+     "matchup_win_prob_as_rostered": 0.61},
+   "potential": {"base_expected_cats": 4.6, "expected_cats_won": 5.1, "base_win_prob": 0.52, "matchup_win_prob": 0.66,
+     "adds_left": 2, "adds_used": 2, "objective": "one_win", "reason": null, "moves": [
+       {"on":"2026-11-25","make_on":"2026-11-25","add":{"name":"Swing Forward","nba_team":"CHA","positions":["SF","PF"],"status":null},"drop":{"name":"Spare Guard","nba_team":"NYK","positions":["SG"],"status":null},"usable_days":["2026-11-25","2026-11-26","2026-11-28"],"slot_by_day":{"2026-11-25":"F","2026-11-26":"Util","2026-11-28":"F"},"drop_days_given_up":["2026-11-27"],"gain":0.09,"adds_left_after":1,"ros_cost_flag":false,"claim":false,"if_free":false,"park":false,"contested":true},
+       {"on":"2026-11-29","make_on":"2026-11-29","add":{"name":"Weekend Center","nba_team":"ORL","positions":["C"],"status":null},"drop":{"name":"Bench Wing","nba_team":"MIA","positions":["SF"],"status":null},"usable_days":["2026-11-29"],"slot_by_day":{"2026-11-29":"C"},"drop_days_given_up":[],"gain":0.05,"adds_left_after":0,"ros_cost_flag":false,"claim":false,"if_free":false,"park":false,"contested":false}]},
+   "streamers": [
+     {"add":{"name":"Swing Forward","nba_team":"CHA","positions":["SF","PF"],"status":null},"drop":{"name":"Spare Guard"},"usable_days":["2026-11-25","2026-11-26","2026-11-28"],"slot_by_day":{"2026-11-25":"F","2026-11-26":"Util","2026-11-28":"F"},"per_cat_delta":{"PTS":0.09,"TPM":0.06,"STL":0.04,"FG_PCT":-0.01},"delta_objective":0.09,"adds_left_after":1,"contested":true},
+     {"add":{"name":"Weekend Center","nba_team":"ORL","positions":["C"],"status":null},"drop":{"name":"Bench Wing"},"usable_days":["2026-11-29"],"slot_by_day":{"2026-11-29":"C"},"per_cat_delta":{"FG_PCT":0.03,"STL":0.02},"delta_objective":0.03,"adds_left_after":1,"contested":false}],
+   "streamer_reason": null,
+   "upgrades": [],
+   "claims": {},
+   "sits": null,
+   "sit_reason": "every start is worth more than the games it costs",
+   "facts": [
+     "Close categories: FG_PCT (51%), TPM (47%), PTS (55%), STL (44%)",
+     "Usable games left: me 19, opponent 20 (-1)",
+     "Contested: Night Owls is modelled to add Swing Forward too. Make that add first, today, before they can (it counts from Wed 2026-11-25); if they get him first, re-read the plan"]
+  }}},
+ "ages": [{"source":"yahoo:matchup:2002","fetched_at":"2026-11-25T14:05:00+00:00","stale":false},
+          {"source":"yahoo:moves:2002","fetched_at":"2026-11-25T09:40:00+00:00","stale":false},
+          {"source":"yahoo:adds:2002:7","fetched_at":"2026-11-25T13:50:00+00:00","stale":false},
+          {"source":"espn:schedule","fetched_at":"2026-11-25T11:00:00+00:00","stale":false}],
+ "notices": []
+}
