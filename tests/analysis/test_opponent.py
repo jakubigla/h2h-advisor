@@ -107,6 +107,21 @@ def test_weeks_played_clamps_this_weeks_share_to_the_week():
     assert weeks_played(settings(current_week=2), date(2026, 12, 2)) == 2.0  # past its end
 
 
+TWO_WEEKS = date(2026, 12, 6)  # a 14-day matchup, Monday 23 Nov to Sunday 6 Dec
+
+
+def test_a_two_week_matchups_elapsed_days_count_in_seven_day_weeks():
+    # matchup 7, Saturday of its first week: 6 completed + 5/7, not 5/14
+    assert weeks_played(settings(week_end=TWO_WEEKS, current_week=7), SAT) == pytest.approx(6 + 5 / 7)
+    # past its end: all 14 days, two weeks
+    assert weeks_played(settings(week_end=TWO_WEEKS, current_week=2), date(2026, 12, 13)) == 3.0
+
+
+def test_a_two_week_matchups_expected_adds_count_its_open_days_in_seven_day_weeks():
+    # 40 ÷ (8 + 4/7) = 4.667 a week; × 10 open days (Fri 27 Nov to Sun 6 Dec) / 7 = 6.67 → 7
+    assert expected_adds(ctx(week_end=TWO_WEEKS, max_adds_per_week=10), 40, 1) == 7
+
+
 def test_forty_moves_over_eight_weeks_is_five_a_week():
     assert adds_per_week(40, settings(), MON) == 5.0
 

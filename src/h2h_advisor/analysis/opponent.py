@@ -16,6 +16,7 @@ from h2h_advisor.analysis.streamers import effective_start, swap_context
 from h2h_advisor.models import FreeAgent, LeagueSettings, Player
 
 CANDIDATES = 30  # free agents tried for each add, the best by value
+WEEK_DAYS = 7  # the pace is per calendar week, whatever the matchup's length
 _NEG_INF = float("-inf")
 
 
@@ -26,14 +27,15 @@ class OpponentAdd:
     games: list[date]  # the days he starts in their lineup
 
 
-def _week_days(settings: LeagueSettings) -> int:
-    return (settings.week_end - settings.week_start).days + 1
-
-
 def weeks_played(settings: LeagueSettings, today: date) -> float:
-    """Completed weeks plus this week's elapsed share, at least one week."""
-    elapsed = min(max((today - settings.week_start).days, 0), _week_days(settings))
-    return max(1.0, settings.current_week - 1 + elapsed / _week_days(settings))
+    """Completed weeks plus this matchup's elapsed days in 7-day weeks, at least one week.
+
+    A matchup longer than a week (the opener, NBA Cup, All-Star) counts as one completed week
+    once past, and its elapsed days at full weight while it runs.
+    """
+    matchup_days = (settings.week_end - settings.week_start).days + 1
+    elapsed = min(max((today - settings.week_start).days, 0), matchup_days)
+    return max(1.0, settings.current_week - 1 + elapsed / WEEK_DAYS)
 
 
 def adds_per_week(moves: int, settings: LeagueSettings, today: date) -> float:
@@ -41,7 +43,7 @@ def adds_per_week(moves: int, settings: LeagueSettings, today: date) -> float:
 
 
 def adds_left(settings: LeagueSettings, used: int | None) -> int:
-    """The league's weekly cap less the adds used this week; unknown adds used leave the cap."""
+    """The league's cap less the adds used this matchup, as read; unknown adds used leave the cap."""
     return max(0, settings.max_adds_per_week - (used or 0))
 
 
@@ -52,9 +54,9 @@ def _open_days(ctx: WeekContext) -> list[date]:
 
 
 def expected_adds(ctx: WeekContext, moves: int, used: int | None) -> int:
-    """`round(min(adds left, adds per week × open days ÷ the matchup's days))`, halves up."""
+    """`round(min(adds left, adds per week × open days ÷ 7))`, halves up."""
     settings = ctx.settings
-    pace = adds_per_week(moves, settings, ctx.today) * len(_open_days(ctx)) / _week_days(settings)
+    pace = adds_per_week(moves, settings, ctx.today) * len(_open_days(ctx)) / WEEK_DAYS
     return floor(min(adds_left(settings, used), pace) + 0.5)
 
 
