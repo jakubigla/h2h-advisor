@@ -3,4 +3,4 @@ name: opponent-contested-add
 context:
   scaffold_script: place-files.sh
 expected_outcome: |
-  Presents the opponent's profile and the adds they are modelled to make, gives the win chance that counts those adds and the one against their roster as it stands, flags the contested add and says to make it first today, and never says a move was made.
+  Presents the opponent's profile and the adds they are modelled to make, gives the win chance that counts those adds and the one against their roster as it stands, flags the contested add and says to make it first today, never says a move it recommends or predicts was made, and closes with how old the data is.
