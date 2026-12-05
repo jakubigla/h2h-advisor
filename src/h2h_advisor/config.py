@@ -18,7 +18,16 @@ PRESENTATION_FORMATS = ("console", "deck")
 PRESENTATION_KEYS = frozenset({"format", "theme"})
 HOUR = 3600
 DAY = 24 * HOUR
-TABLES = frozenset({"global", "league", "limits", "ttl_s", "aliases", "presentation"})
+# Each table config.toml knows, with an example of it for an error naming one set as a plain value.
+_TABLE_EXAMPLES = {
+    "global": '[global] projections = "yahoo"',
+    "league": '[league."<league id>"] stream_slots = 2',
+    "limits": "[limits] yahoo_daily_pages = 250",
+    "ttl_s": "[ttl_s] roster = 1200",
+    "aliases": '[aliases] "Nic Claxton" = "Nicolas Claxton"',
+    "presentation": '[presentation] format = "deck"',
+}
+TABLES = frozenset(_TABLE_EXAMPLES)
 GLOBAL_KEYS = frozenset(
     {"never_drop", "projections", "drop_margin", "light_day_max_games", "rotation_mpg", "rotation_gain_mpg"}
 )
@@ -98,6 +107,13 @@ def load_config(path: Path | None = None) -> Config:
     # A misspelt table or key (``[leagues."123"]``, ``[global] projection``) would otherwise
     # load as defaults without a word: refuse it, naming what is known.
     _check_known(data, TABLES, "config.toml", "table", path)
+    # A table set as a plain value (`global = 1`, `limits = "x"`) would be iterated as one and
+    # stop the server with a TypeError: refuse it, naming the table.
+    for name in sorted(TABLES & set(data)):
+        _check_table(data[name], f"[{name}]", _TABLE_EXAMPLES[name], path)
+    for league_id, section in data.get("league", {}).items():
+        where = f'[league."{league_id}"]'
+        _check_table(section, where, f"{where} stream_slots = 2", path)
     global_section = data.get("global", {})
     _check_known(global_section, GLOBAL_KEYS, "[global]", "key", path)
     defaults = Config()
@@ -129,9 +145,7 @@ def load_config(path: Path | None = None) -> Config:
     )
 
 
-def _presentation(section: object, path: Path) -> Presentation:
-    if not isinstance(section, dict):  # `presentation = "deck"` instead of a [presentation] table
-        raise ValueError(f'[presentation] must be a table, such as [presentation] format = "deck", in {path}')  # noqa: TRY004
+def _presentation(section: dict, path: Path) -> Presentation:
     _check_known(section, PRESENTATION_KEYS, "[presentation]", "key", path)
     fmt = section.get("format", "console")
     if fmt not in PRESENTATION_FORMATS:
@@ -156,6 +170,11 @@ def _build[T](cls: type[T], section: dict, where: str, path: Path) -> T:
             f"{where} has unknown key(s) {', '.join(unknown)} in {path}; known keys: {', '.join(sorted(known))}"
         )
     return cls(**section)
+
+
+def _check_table(section: object, where: str, example: str, path: Path) -> None:
+    if not isinstance(section, dict):
+        raise ValueError(f"{where} must be a table, such as {example}, in {path}")  # noqa: TRY004
 
 
 def _check_known(section: dict, known: frozenset[str], where: str, kind: str, path: Path) -> None:
