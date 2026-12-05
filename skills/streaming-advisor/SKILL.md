@@ -105,7 +105,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 **Reading the numbers**
 - **Never headline the as-is win chance alone; pair it with `potential`** ("23% as is, 41% with
   3 streams"; in a categories league, expected categories: "4.7 as is, 5.5 with 2 streams").
-  As-is assumes no moves, so a low number with adds left is a to-do list, not a verdict.
+  As-is assumes no moves of yours, so a low number with adds left is a to-do list, not a verdict.
+  When the opponent's adds are modelled, as-is counts theirs: label it where you give it ("52% as
+  is, counting their likely adds"), since a bare "as is" reads as their roster as it stands.
 - **Derive the week's punts yourself; never ask the user.** Concede `build.punt` categories you are
   losing plus any category under ~10% this week; chase the swing ones and `at_risk_strong`. The
   data answers it, and the user expects you to read it.
@@ -229,8 +231,9 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   games before `on`. Say another team may claim X first.
 
 **The opponent**
-- **Say the headline odds count the opponent's expected adds, and give the as-rostered odds
-  beside them** ("58% with their likely adds, 64% against their roster as it stands"). A manager
+- **When `opponent_activity.adds` is not empty, say the headline odds count the opponent's
+  expected adds, in the headline itself, and give the as-rostered odds beside them** ("58% with
+  their likely adds, 64% against their roster as it stands"). A manager
   who streams every week gains games the roster alone hides; `matchup_win_prob_as_rostered` is
   the old number, so the user sees what the model changed.
 - **Present the opponent profile from `opponent_activity`:** moves this season, adds per week,
