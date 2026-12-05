@@ -483,11 +483,13 @@ def test_repo_league_ids_are_synthetic():
     assert not hits, f"league ids that are not synthetic (real ones must never be committed): {hits}"
 
 
-def test_git_ignores_the_live_pages_discover_saves():
-    # discover writes live pages (league ids, team names, tokens) here; a `git add .` must not take them
-    page = ROOT / cli.RAW_FIXTURES_DIR / "20261205-120000.html"
+@pytest.mark.parametrize("cwd", [".", "tests", "src/h2h_advisor"])
+def test_git_ignores_the_live_pages_discover_saves(cwd):
+    # discover writes live pages (league ids, team names, tokens) under the folder it runs from;
+    # a `git add .` must not take them
+    page = ROOT / cwd / cli.RAW_FIXTURES_DIR / "20261205-120000.html"
     ignored = subprocess.run(["git", "check-ignore", "-q", str(page)], cwd=ROOT, check=False)
-    assert ignored.returncode == 0, f"{cli.RAW_FIXTURES_DIR} is not in .gitignore"
+    assert ignored.returncode == 0, f"{page.relative_to(ROOT)} is not ignored by .gitignore"
 
 
 def test_shared_agent_settings_ask_the_owner_for_nothing():
