@@ -18,7 +18,7 @@ from h2h_advisor.analysis.opponent import (
     weeks_played,
 )
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week
-from h2h_advisor.analysis.streamers import swap_context
+from h2h_advisor.analysis.streamers import _move_days, swap_context
 from h2h_advisor.models import NINE_CAT, FreeAgent, LeagueSettings, Matchup, Player, RosterEntry, StatLine
 
 ZERO = StatLine()
@@ -278,3 +278,30 @@ def test_only_the_thirty_best_free_agents_by_value_are_tried():
     assert [a.add.key for a in opponent_adds(context, [late, *idle[1:]], 1)[1]] == ["LATE"]
     unvalued = replace(context, values={k: v for k, v in values.items() if k != "LATE"})
     assert opponent_adds(unvalued, [late, *idle], 1)[1] == []
+
+
+# -- our add of a player they are modelled to add ---------------------------------------
+
+
+def test_our_add_of_their_modelled_add_takes_him_from_them():
+    # they add F1 for O3 and F2 for O2; ours of F1 leaves them O1, O3 back and F2:
+    # Fri O1 20, Sat O1 20 + O3 8 + F2 12, Sun O1 20 + F2 12, 92 in all
+    adjusted, _ = opponent_adds(ctx(), FREE, 2)
+    ours = swap_context(adjusted, MINE[0], FREE[0].player, {FRI, SAT, SUN})
+    assert "F1" not in {e.player.key for e in ours.opp_roster}
+    assert opp_pts(ours) == pytest.approx(92)
+    assert [m.key for m in ours.opp_modelled] == ["F2"]
+
+
+def test_our_add_of_their_modelled_add_gives_their_drop_his_own_days_back():
+    # O3 is projected to play none of his days: back on their roster, he still plays none
+    adjusted, _ = opponent_adds(replace(ctx(), active_days={"O3": set()}), FREE, 1)
+    ours = swap_context(adjusted, MINE[0], FREE[0].player, {FRI, SAT, SUN})
+    assert ours.active_days["O3"] == set()
+    assert opp_pts(ours) == pytest.approx(20 * 3 + 10)
+
+
+def test_we_may_add_their_modelled_add_only_from_the_effective_start():
+    adjusted, _ = opponent_adds(ctx(), FREE, 1)  # F1 is theirs
+    assert _move_days(adjusted, FREE[0], [FRI, SAT, SUN]) == [FRI]
+    assert _move_days(adjusted, FREE[1], [FRI, SAT, SUN]) == [FRI, SAT, SUN]

@@ -3012,6 +3012,49 @@ def test_the_week_every_tool_builds_on_has_the_opponents_adds(make):
     assert HOT.key in {f.player.key for f in fas}
 
 
+def test_my_swap_of_the_opponents_modelled_add_rewrites_his_days_for_both(make):
+    # our add of Hot Pickup undoes theirs: he leaves their roster, Opp Four gets his days back,
+    # and he plays for us only, on the days our add gives him
+    from h2h_advisor.analysis.streamers import _swap
+
+    ctx = _week_of(make(active_opponent())).ctx
+    as_rostered = _week_of(make(passive(active_opponent()))).ctx
+    days = sorted(SCHEDULE)
+
+    def starts(c, roster, values):
+        lineups = lineup_by_day(roster, c.per_game, values, c.schedule, days, SLOTS, c.active_days)
+        return [d for d in days if HOT.key in lineups[d]]
+
+    sunday = date(2026, 11, 29)
+    drop = next(e for e in ctx.my_roster if e.player.name == MID.name)
+    swapped = _swap(ctx, drop, HOT.player(), {sunday}, sunday)
+    assert starts(ctx, ctx.opp_roster, ctx.values) == [date(2026, 11, 26), date(2026, 11, 27), sunday]
+    assert HOT.key not in {e.player.key for e in swapped.opp_roster}
+    assert starts(swapped, swapped.opp_roster, swapped.values) == []
+    assert starts(swapped, swapped.my_roster, swapped.my_lineup_values) == [sunday]
+    four = OPP[3].key
+    assert swapped.active_days[four] == as_rostered.active_days[four]
+    assert swapped.opp_modelled == ()
+
+
+def test_the_plan_adds_the_opponents_modelled_add_first_and_counts_denying_him(make):
+    plan = make(active_opponent()).advisor.plan_adds(A).data["plan"]
+    assert [(m.add.name, m.on) for m in plan.moves if m.add.name == HOT.name] == [(HOT.name, date(2026, 11, 25))]
+    brief = make(active_opponent()).advisor.daily_brief([A]).data["leagues"][A]
+    assert [m.on for m in brief["potential"].moves if m.add.name == HOT.name] == [date(2026, 11, 25)]
+
+
+def test_the_streamers_count_denying_the_opponent_their_modelled_add(make):
+    def hot_pts(world):
+        options = make(world).advisor.rank_streamers(A, "rest_of_week").data["options"]
+        return {o.drop.name: o.per_cat_delta[Category.PTS] for o in options if o.add.name == HOT.name}
+
+    active, still = hot_pts(active_opponent()), hot_pts(passive(active_opponent()))
+    assert active and set(active) == set(still)
+    # taking him from them is worth his points to them too
+    assert all(active[name] > still[name] for name in active)
+
+
 def test_the_opponents_adds_leave_out_cached_free_agents_now_on_a_roster(make):
     world = active_opponent()
     world.stale_taken = (OPP[0].name,)

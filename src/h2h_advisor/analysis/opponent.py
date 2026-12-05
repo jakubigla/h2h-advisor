@@ -6,11 +6,11 @@ Assuming the free agent worst for us is conservative on purpose: a weaker pick o
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from math import floor
 
-from h2h_advisor.analysis.outlook import WeekAnalysis, WeekContext, analyze_week, remaining_days
+from h2h_advisor.analysis.outlook import ModelledAdd, WeekAnalysis, WeekContext, analyze_week, remaining_days
 from h2h_advisor.analysis.projection import INACTIVE_SLOTS, OUT_STATUSES, lineup_by_day
 from h2h_advisor.analysis.streamers import effective_start, swap_context
 from h2h_advisor.models import FreeAgent, LeagueSettings, Player
@@ -71,7 +71,8 @@ def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tup
     the CANDIDATES best by `ctx.values` (no waiver player, nobody ruled out or on either
     roster; equal results go to the first by key). He replaces their lowest-value player (by
     `ctx.values`) of the roster before any modelled add who is in no IL slot and not ruled out.
-    An add that does not lower our result is not made, so `k` is a ceiling.
+    An add that does not lower our result is not made, so `k` is a ceiling. Each add is
+    recorded on the context (`opp_modelled`), so our own add of him can undo it.
     """
     days = _open_days(ctx)
     rostered = {e.player.key for e in [*ctx.my_roster, *ctx.opp_roster]}
@@ -97,7 +98,10 @@ def opponent_adds(ctx: WeekContext, free_agents: list[FreeAgent], k: int) -> tup
                 best = (result, player, trial)
         if best is None:
             break
-        _, player, ctx = best
+        _, player, trial = best
+        before = (ctx.active_days or {}).get(drop.player.key)
+        modelled = ModelledAdd(player.key, drop, None if before is None else frozenset(before))
+        ctx = replace(trial, opp_modelled=(*trial.opp_modelled, modelled))
         pool.remove(player)
         lineups = lineup_by_day(
             ctx.opp_roster, ctx.per_game, ctx.values, ctx.schedule, days, ctx.settings.roster_slots, ctx.active_days
