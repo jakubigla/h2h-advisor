@@ -257,6 +257,19 @@ def test_a_player_without_a_value_is_the_first_drop():
     assert adds[0].drop.key == "ONV"
 
 
+def test_their_own_player_listed_as_a_free_agent_is_never_their_add():
+    # O1 (20 every day) a second time would cut our odds most
+    _, adds = opponent_adds(ctx(), [*FREE, FreeAgent(player("O1", "AAA"), False)], 2)
+    assert [a.add.key for a in adds] == ["F1", "F2"]
+
+
+def test_equal_value_drops_fall_to_the_key():
+    opp = [OPP[0], OPP[2], OPP[1], *OPP[3:]]  # O3 listed before O2
+    values = {**VALUES, "O2": 0.5}
+    _, adds = opponent_adds(ctx(opp=opp, values=values), FREE, 1)
+    assert adds[0].drop.key == "O2"
+
+
 def test_equal_cuts_go_to_the_first_free_agent_by_key():
     # the same line and days: FB is worth more, FA comes first by key
     twins = [FreeAgent(player("FB", "FFF"), False), FreeAgent(player("FA", "FFF"), False)]
