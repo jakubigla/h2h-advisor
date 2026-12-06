@@ -25,6 +25,7 @@
   <a href="#install-in-claude-desktop">Claude Desktop</a> ·
   <a href="#yahoo-or-basketball-monster">Yahoo or Basketball Monster</a> ·
   <a href="#what-you-can-ask">What you can ask</a> ·
+  <a href="#the-cockpit-every-league-on-one-page">The cockpit</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#what-it-will-never-do">What it will never do</a>
 </p>
@@ -47,6 +48,9 @@ you through logging in to Yahoo (and Basketball Monster if you use it), finds yo
 writes your config, asking before each step.
 
 **4.** Ask: *"how am I doing in all my leagues?"*
+
+**5.** Ask: *"open the cockpit"*. Every league, its plan and one to-do list open on a page in
+your browser (see [the cockpit](#the-cockpit-every-league-on-one-page)).
 
 Using Claude Desktop instead? See [Install in Claude Desktop](#install-in-claude-desktop).
 
@@ -208,7 +212,7 @@ Run `login` again whenever Claude says a site **needs login**.
     <td width="33%" valign="top"><b>🗄️ Cached</b><br><sub>Matchups and rosters for 20 min, free agents 60 min, daily projections 3 h, rest-of-season 12 h, settings 7 days. A repeat question opens no browser.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><b>🏀 All leagues in one prompt</b><br><sub>One call covers the week outlook, top streamers, upgrades and waiver claims for every league.</sub></td>
+    <td valign="top"><b>🏀 All leagues in one prompt</b><br><sub>One call covers the week outlook, top streamers, upgrades and waiver claims for every league, and the cockpit shows them all on one local page with one to-do list.</sub></td>
     <td valign="top"><b>📅 This week vs Long-term</b><br><sub>Streaming options for the days left are kept apart from rest-of-season upgrades.</sub></td>
     <td valign="top"><b>🎯 Plays your format</b><br><sub>Ranks moves by expected categories won, or by the chance of winning the matchup in One Win leagues. Respects your build and never-drop list.</sub></td>
   </tr>
@@ -257,24 +261,65 @@ uv run --directory /absolute/path/to/h2h-advisor h2h-advisor cockpit            
 uv run --directory /absolute/path/to/h2h-advisor h2h-advisor cockpit --no-open  # prints its URL
 ```
 
-The cockpit is a page served on your Mac only (127.0.0.1). Its home lists every H2H league:
-the matchup, the win chance (or expected categories) as is and with the planned moves, adds
-left, the next move and how old the data is, under one **To do** list across leagues, today's
-moves first. A league's page holds its category scoreboard and build, the dated add plan, sits,
-waiver claims, long-term upgrades, the opponent's activity, trade ideas ("not scanned yet" until
-they are cached), your notes, every fact and notice, and each source's age.
+A second ask, or a second `cockpit`, reuses the page already running rather than starting
+another.
 
-The cockpit only reads what is cached: it never opens Chrome or loads a page from Yahoo,
-Basketball Monster or ESPN, and it changes nothing anywhere. Its data comes from asking Claude
-for the brief, or from a refresh in a terminal, which runs the same guarded reads as the tools
-(the rest-of-week brief for every league, then each league's trade ideas) without Claude:
+<p align="center">
+  <img alt="The cockpit's home page on two made-up leagues: the status strip, one To do list across leagues grouped by day, and one row per league with the win numbers as is and with moves, adds left, the next move and the data's age" src="docs/assets/readme/cockpit-home.png" width="100%">
+</p>
+
+**The home page** has three parts:
+
+- **A status strip:** the projection source, whether you are logged in to each site, and the
+  age of the oldest data shown, with a count of stale sources.
+- **To do:** every move across your leagues, grouped by the day to make it, today's first. Each
+  names its league and links to it. It holds the add plan's moves, claims to place now
+  (a waiver add must be claimed before he clears), "add if he is still free" moves, IL parks and
+  sits. A move another manager is likely to make too is flagged *contested: make it first*.
+- **One row per league:** the matchup (week, opponent, scoring), the win chance in a One Win
+  league or expected categories otherwise, both **as is** and **with moves** (the add plan's own
+  total, never recalculated), adds left, the next move, the oldest data's age with a stale count,
+  and a badge for each league's notices.
+
+**A league's page** holds everything for that matchup:
+
+- its own to-do list;
+- the category scoreboard (now, projected, win chance, status) with the build: season or this
+  week's, and any strong category that is not safe this week;
+- the dated add plan (the day to make each move, the day it counts from, the add, the drop, the
+  days he plays, the gain and the adds left after it);
+- sits, waiver claims and long-term upgrades;
+- the opponent: moves this season, adds a week and this week, the adds the model assumes they make,
+  and the win chance against their roster as it stands;
+- trade ideas, or *not scanned yet* until a trade scan for the league is cached;
+- your notes and week builds for that league, every fact and notice, and a table of each source
+  with when it was fetched and whether it is fresh or stale.
+
+**It only reads the cache.** The cockpit never opens Chrome or loads a page from Yahoo,
+Basketball Monster or ESPN, and it changes nothing anywhere: every move on it is yours to make
+by hand. Each league says it shows cached data and how to get fresher numbers. A league or
+source with nothing cached says so, and the page shows *no data* instead of *fresh*. The numbers
+are kept for a minute, so reloading the page is instant.
+
+**Fresh data** comes from two places. Asking Claude for the brief refreshes what it reads. A
+refresh in a terminal runs the same guarded reads as the tools without Claude, so it costs no
+tokens: the rest-of-week brief for every league, then each league's trade ideas. It loads only
+what is out of date and counts against the same daily page caps:
 
 ```sh
 uv run --directory /absolute/path/to/h2h-advisor h2h-advisor refresh
 ```
 
-Only the link it opened can reach the page (it sets a cookie), and the server stops on its own
-after two hours unused.
+**Only you can reach it.**
+- The page is served on 127.0.0.1 only, on a free port.
+- The link it opens carries a one-time secret that it swaps for a cookie. Every page needs that
+  cookie and a `127.0.0.1` or `localhost` address. A request from another website gets 403.
+- It answers only GET and HEAD and loads nothing from the network.
+- It stops after two hours without a visit, or when the Mac logs out.
+
+A limit: browsers send cookies for 127.0.0.1 to every local port, so another local server you
+open in the same browser also receives the cockpit's cookie. That matters only on a Mac shared
+with another user ([#158](https://github.com/jakubigla/h2h-advisor/issues/158)).
 
 ## Tools
 
@@ -316,6 +361,9 @@ flowchart LR
     chrome --> yahoo["Yahoo Fantasy NBA"]
     chrome -.->|"projections = bbm"| bbm["Basketball Monster"]
     advisor -->|"plain GET"| espn["ESPN public API<br>schedule · game logs"]
+    refresh["h2h-advisor refresh<br>(terminal, no Claude)"] --> advisor
+    cache --> cached["Cache-only advisor<br>no browser · no ESPN"]
+    cached --> cockpit["Cockpit page<br>127.0.0.1 · your browser"]
 ```
 
 Claude calls a tool. The advisor answers from the cache when it is fresh. Otherwise it loads
@@ -325,6 +373,13 @@ and the game schedule from ESPN's public scoreboard; with Basketball Monster, fr
 projection pages and the games table of its daily pages. Then it projects the rest of the week
 from those projections and the games each player has left, and ranks the moves. Only one Claude session drives the browser at a time.
 Other sessions answer from the cache.
+
+The cockpit is a separate process with its own advisor, one that has no browser and no ESPN
+source. It runs the same brief and trade analysis on whatever the cache holds, marks every
+source past its cache time as stale, and serves the result as plain HTML on 127.0.0.1.
+Because it never opens Chrome, it never competes with a Claude session for the browser or uses
+up a daily page cap. `h2h-advisor refresh` is the other way round: the tools' own advisor,
+guard and caps, run from a terminal to fill the cache.
 
 ESPN is read outside the browser, with no login and nothing about you. Besides the Yahoo-mode
 schedule, its public game logs give one signal. Projections lag a role change, so a player
@@ -384,6 +439,10 @@ season build is back on its own. It shapes this matchup only: rest-of-season val
 long-term upgrades, trades) keep the season build. It sits in the same notes file and shows with
 the notes. An older install sharing the file drops week builds on its next note write: update both.
 
+The cockpit has no settings. While it runs, it keeps its pid, port, secret and start time in
+`~/.local/share/h2h-advisor/cockpit.json` (readable only by you), and its errors in
+`cockpit.log` beside it, which never records the secret. It removes `cockpit.json` when it stops.
+
 Drop candidates are ranked by rest-of-season value **for the league's build**: the mean of the
 category values (Basketball Monster's, or z-scores of Yahoo's projections) over the categories
 not punted. A shot-blocker who scores
@@ -404,6 +463,11 @@ little is not a throwaway on a punt-points team.
 | **Yahoo's list of rostered players is unavailable** | Basketball Monster mode only. Who is free normally comes from Yahoo's rosters (every player on no team). The list did not load this time, so it came from Basketball Monster's league view, which only follows Yahoo when you sync it there. An add shown may already be taken. |
 | **set bbm_league_id for &lt;league&gt;** | Basketball Monster mode, only with the notice above: the league's name did not match a Basketball Monster league either, so free agents came from Yahoo's first two players pages. The notice lists each Basketball Monster league as `<value> = <name>`. Run `/h2h-advisor:setup` to pick it, or set `bbm_league_id` to that value in the config. |
 | **could not read the &lt;page&gt; page** | The site changed its layout and the parser no longer reads it. That piece of data is missing until the parser is updated. |
+| The cockpit says **the cockpit shows cached data and loads no pages** | Always shown: the cockpit never loads pages. Each source's age is in the league's data table. For fresher numbers run `h2h-advisor refresh` in a terminal, or ask Claude for the brief, then reload the page. |
+| The cockpit says **Nothing is cached yet** | No brief has run on this Mac yet. Run `h2h-advisor refresh` or ask Claude for the brief. |
+| A league says **No week analysis from the cache** | Something its week needs (the matchup, a roster, the projections) is not cached. Its notices name what. A refresh fills it. |
+| Trade ideas say **Not scanned yet** | No trade scan for that league is cached. Ask Claude for trade ideas in it, or run `h2h-advisor refresh`. |
+| The cockpit link stopped working | The page stops after two hours unused, or at logout. Ask Claude to open the cockpit again, or run `h2h-advisor cockpit`. A copied link from earlier will not work, because each start has a new secret. |
 | **That Chrome profile is already open** (from `login`) | The h2h-advisor Chrome is still running. Quit it with Cmd+Q and run `login` again. |
 | The tools do not show up | In Claude Code, run `/mcp` to see the server's error. In Claude Desktop, check that both paths in `claude_desktop_config.json` are absolute, then quit and reopen the app. |
 
@@ -422,7 +486,9 @@ little is not a throwaway on a punt-points team.
 > - hide that it is automated or try to get around bot detection: on a login page or captcha it
 >   stops and asks you to log in;
 > - send your data anywhere else. It talks only to Yahoo Fantasy, Basketball Monster (when it is
->   your source) and ESPN's public NBA API, which it asks for the schedule and game logs only.
+>   your source) and ESPN's public NBA API, which it asks for the schedule and game logs only;
+> - serve your leagues to anything but your own Mac: the cockpit listens on 127.0.0.1 only, only
+>   once you open it, and stops after two hours unused.
 
 ## Development
 
