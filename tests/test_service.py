@@ -2040,6 +2040,29 @@ def test_a_punt_you_are_winning_counts_in_the_lineup_in_both_league_types(make):
     assert values["one_win"] > 0.0
 
 
+def test_one_win_league_lineup_values_only_the_targeted_categories(make):
+    # a player whose only category is outside the one-win targets (and not punted) is worth
+    # nothing in a one-win lineup, while a categories league counts him
+    from h2h_advisor.analysis.build import Build, one_win_targets
+
+    def off_target(ctx):
+        targets = set(one_win_targets(Build(), analyze_week_ctx(ctx).categories))
+        return [c for c in NINE_CAT if c not in targets]
+
+    off = off_target(_week_of(make(_crowded_util("one_win"))).ctx)
+    assert off
+    values = {}
+    for scoring in ("categories", "one_win"):
+        world = _crowded_util(scoring)
+        world.ros_edit = {WING.name: {"cats": {off[0]: 2.0}}}
+        ctx = _week_of(make(world)).ctx
+        if scoring == "one_win":
+            assert off[0] in off_target(ctx)
+        values[scoring] = ctx.my_lineup_values[WING.key]
+    assert values["categories"] > 0.0
+    assert values["one_win"] == 0.0
+
+
 def test_build_ros_leaves_punted_categories_out():
     from h2h_advisor.service import _build_ros
 
