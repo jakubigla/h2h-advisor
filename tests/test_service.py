@@ -3401,6 +3401,20 @@ def test_failing_trade_ideas_in_the_cockpit_keep_the_leagues_brief(make, monkeyp
         assert league["notices"] == [f"{league['name']}: trade ideas: odd taken list"]
 
 
+def test_the_cockpit_shows_a_note_and_a_week_build_only_in_the_league_they_apply_to(make):
+    rig = make()
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    note = rig.advisor.add_note("keep", WING.name, A, "starter out").data["note"]
+    everywhere = rig.advisor.add_note("drop_first", SPARE.name, "all").data["note"]
+    build = rig.advisor.set_week_build(A, punt=["TO"], strong=["AST"]).data["week_build"]
+
+    first, second = cache_only(rig, Config(projections="bbm")).cockpit().data["leagues"]
+
+    assert (first["league_id"], second["league_id"]) == (A, B)
+    assert first["notes"] == [note, everywhere] and first["week_builds"] == [build]
+    assert second["notes"] == [everywhere] and second["week_builds"] == []
+
+
 def test_the_cockpit_to_do_list_puts_todays_moves_first_and_names_each_league(make, monkeypatch):
     today, fri, sat = date(2026, 11, 25), date(2026, 11, 27), date(2026, 11, 28)
     hot, wing, waiver = HOT.player(), WING.player(), WAIVER.player()
