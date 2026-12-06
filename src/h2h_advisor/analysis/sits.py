@@ -102,11 +102,12 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     sit that changes nothing (an equal bench player takes the slot) is never a step. The plan is the shortest prefix within the spare gain of the best one, listed
     only when its total clears the plan bar, which is also what keeps noise out.
 
-    In one-win, a plan never lowers the real chance (the raw ``matchup_win_prob``, with a
-    conceded punt counted as it falls), as ``plan_adds`` and ``rank_streamers`` never do: a
+    A plan never lowers the real objective, the one a conceded punt counts in as it falls, as
+    ``plan_adds`` and ``rank_streamers`` never do: the raw ``matchup_win_prob`` in one-win, the
+    raw ``expected_cats_won`` (every category, unweighted and unclamped) in categories (#165). A
     prefix below the base is never the plan. It is judged on the whole prefix, not each sit,
     since sits pay only together. With a punt conceded, a second greedy ranks the sits by the
-    raw chance, so a plan that goes around the start sinking the punt is found too when the
+    raw objective, so a plan that goes around the start sinking the punt is found too when the
     held greedy takes that start first; the plan is the shortest kept prefix of either within
     the spare gain of the best kept one.
     """
@@ -121,6 +122,10 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
         if objective == "one_win":
             return matchup_win_prob([given_up.get(o.category, o.win_prob) for o in a.categories])
         return sum(o.win_prob for o in a.categories if o.category not in given_up)
+
+    def raw(a: WeekAnalysis) -> float:
+        """The real objective: nothing held or left out, so a sunk conceded punt counts."""
+        return a.matchup_win_prob if objective == "one_win" else a.expected_cats_won
 
     start = effective_start(ctx.settings, ctx.today)
     days = [d for d in remaining_days(ctx) if d >= start]
@@ -155,18 +160,20 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
         return steps
 
     def keeps_real_chance(step: _Step) -> bool:
-        return objective != "one_win" or round(step.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
+        return round(raw(step.analysis) - raw(base), 9) >= 0
 
     runs = [greedy(score)]
-    if objective == "one_win" and given_up:
-        runs.append(greedy(lambda a: a.matchup_win_prob))
+    if given_up:
+        runs.append(greedy(raw))
     # every prefix of either run: (its total on the score, whether it keeps the real chance)
     prefixes = [[(score(s.analysis) - base_score, keeps_real_chance(s)) for s in steps] for steps in runs]
     kept_totals = [t for run in prefixes for t, ok in run if ok]
     best_total = max(kept_totals, default=None)
     if best_total is None or best_total < min_gain:
         if any(t >= min_gain for run in prefixes for t, _ in run):
-            return None, "no bench move clears the bar without lowering your real chance of winning the week"
+            if objective == "one_win":
+                return None, "no bench move clears the bar without lowering your real chance of winning the week"
+            return None, "no bench move clears the bar without lowering your expected categories won"
         return None, "no bench move clears the bar: no start is worth benching for the games it costs"
     bar = max(best_total - spare, min_gain)
     # the shortest kept prefix of either run within the spare gain of the best; on a tie the
