@@ -18,8 +18,8 @@ from h2h_advisor import paths
 from h2h_advisor import service as service_module
 from h2h_advisor.analysis.outlook import analyze_week as analyze_week_ctx
 from h2h_advisor.analysis.projection import lineup_by_day
-from h2h_advisor.analysis.sits import SitPlan
-from h2h_advisor.analysis.streamers import IlMove
+from h2h_advisor.analysis.sits import Sit, SitPlan
+from h2h_advisor.analysis.streamers import AddPlan, IlMove, PlannedMove
 from h2h_advisor.analysis.value import z_values
 from h2h_advisor.browser.ratelimit import DailyCapReached
 from h2h_advisor.browser.session import BrowserBusy, FetchFailed, NeedsLogin, PageResult
@@ -3258,3 +3258,217 @@ def test_a_long_term_upgrade_adding_the_opponents_modelled_add_is_contested(make
     still = make(passive(_with_a_second_upgrade(active_opponent()))).advisor.long_term_upgrades(A).data
     assert HOT.name in {u.add.name for u in still}
     assert not any(u.contested for u in still)
+
+
+# -- the cockpit: every league from the cache, on a cache-only Advisor ------------------
+
+
+def cache_only(rig: Rig, config: Config) -> Advisor:
+    """A cache-only Advisor over the rig's cache (filled by the rig's own tools); its
+    session factory is the rig's, so any session it asked for would be counted."""
+    world = rig.world
+    return Advisor(
+        config,
+        rig.cache,
+        rig.factory,
+        rig.clock,
+        yahoo_source=lambda session, index, today: FakeYahoo(session, world),
+        bbm_source=lambda session, index: FakeBbm(session, world),
+        cache_only=True,
+    )
+
+
+def test_the_cockpit_shows_every_league_as_the_brief_and_trades_give_it_from_the_cache(make):
+    rig = yahoo_rig(make, espn=FakeScoreboard(mpg=28.0))
+    brief = rig.advisor.daily_brief("all", horizon="rest_of_week")
+    trades = {lid: rig.advisor.find_trades(lid).data for lid in (A, B)}
+    calls, attempts = rig.factory.calls, len(rig.world.attempts)
+
+    env = Advisor.cached(YAHOO, rig.cache, rig.clock).cockpit()
+
+    assert [league["league_id"] for league in env.data["leagues"]] == [A, B]
+    assert [league["name"] for league in env.data["leagues"]] == ["Hoops League", "Big Men League"]
+    for league in env.data["leagues"]:
+        lid = league["league_id"]
+        assert league["brief"] == brief.data["leagues"][lid]  # the brief's plan, sits and adds left
+        assert league["trades"] == trades[lid]
+        assert league["matchup"] == rig.world.matchups[lid] and league["settings"].current_week == 6
+        assert league["team"] == {A: "My Team", B: "My Other Team"}[lid]
+        assert {f"yahoo:matchup:{lid}", f"yahoo:taken:{lid}", "espn:schedule", "espn:minutes"} <= {
+            a.source for a in league["ages"]
+        }
+        assert all(a.fetched_at == NOW and not a.stale for a in league["ages"])
+        assert league["notices"] == []
+        assert league["todo"] == service_module.cockpit_todo(lid, league["name"], league["brief"], NOW.date())
+    assert env.data["today"] == date(2026, 11, 25) and env.data["projections"] == "yahoo"
+    assert env.data["sites"]["yahoo"]["logged_in"] is True
+    assert [a.source for a in env.ages] == ["yahoo:leagues"] and env.notices == []
+    assert (rig.factory.calls, len(rig.world.attempts)) == (calls, attempts)
+
+
+def test_the_cache_only_advisor_never_calls_its_session_factory_even_when_everything_is_stale(make):
+    config = Config(projections="yahoo", ttl_s=dict.fromkeys(Config().ttl_s, 60))
+    rig = yahoo_rig(make, config=config, espn=FakeScoreboard(mpg=28.0, fail_days={date(2026, 11, 29)}))
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    rig.clock.advance(minutes=10)
+    calls, attempts = rig.factory.calls, len(rig.world.attempts)
+
+    env = cache_only(rig, config).cockpit()
+
+    assert (rig.factory.calls, len(rig.world.attempts)) == (calls, attempts)
+    assert env.ages[0].stale is True
+    assert env.notices == [service_module.CACHE_ONLY_NOTICE]
+    assert "h2h-advisor refresh" in service_module.CACHE_ONLY_NOTICE
+    for league in env.data["leagues"]:
+        assert league["brief"]["analysis"] is not None
+        # past weeks never change, so history is cached for good; every other source is past its TTL
+        fresh = [a.source for a in league["ages"] if not a.stale]
+        assert len(league["ages"]) > 10 and fresh == [f"yahoo:history:{league['league_id']}"]
+        assert service_module.CACHE_ONLY_NOTICE in league["notices"]
+        assert service_module.BUSY_NOTICE not in league["notices"]
+    with pytest.raises(service_module.CacheOnly):
+        Advisor.cached(config, rig.cache, rig.clock)._session_factory()
+
+
+def test_the_cockpit_keeps_espn_data_past_its_ttl_as_stale_and_says_why(make):
+    ttl = {**Config().ttl_s, "espn_schedule": 60, "espn_minutes": 60}  # only ESPN's data goes stale
+    config = Config(projections="yahoo", ttl_s=ttl)
+    rig = yahoo_rig(make, config=config, espn=FakeScoreboard(mpg=28.0))
+    brief = rig.advisor.daily_brief("all", horizon="rest_of_week")
+    rig.clock.advance(minutes=10)
+
+    env = cache_only(rig, config).cockpit()
+
+    for league in env.data["leagues"]:
+        assert league["brief"] == brief.data["leagues"][league["league_id"]]  # the old minutes still count
+        stale = {a.source for a in league["ages"] if a.stale}
+        assert stale == {"espn:schedule", "espn:minutes"}
+        assert league["notices"] == [service_module.CACHE_ONLY_NOTICE]
+
+
+def test_the_cockpit_has_no_trade_ideas_when_a_page_they_need_was_never_cached(make):
+    world = World(errors={("taken", A): ParseError("players", "the layout changed")})
+    rig = make(world)
+    rig.advisor.daily_brief([A], horizon="rest_of_week")
+
+    league = cache_only(rig, Config(projections="bbm")).cockpit().data["leagues"][0]
+
+    assert league["brief"]["analysis"] is not None
+    assert league["trades"] is None
+    assert f"no cached data for yahoo:taken:{A}" in league["notices"]
+
+
+def test_the_cockpit_of_an_empty_cache_has_no_league_and_names_the_refresh(make):
+    rig = make()
+    env = cache_only(rig, Config(projections="bbm")).cockpit()
+    assert env.data["leagues"] == [] and env.data["todo"] == []
+    assert env.notices == [service_module.CACHE_ONLY_NOTICE, "no cached data for yahoo:leagues"]
+    assert rig.factory.calls == 0
+
+
+def test_a_league_that_fails_in_the_cockpit_is_a_notice_of_its_own(make, monkeypatch):
+    rig = make()
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    advisor = cache_only(rig, Config(projections="bbm"))
+    brief = advisor._brief
+
+    def failing(call, lid, horizon, refresh):
+        if lid == B:
+            raise RuntimeError("odd cache")
+        return brief(call, lid, horizon, refresh)
+
+    monkeypatch.setattr(advisor, "_brief", failing)
+    first, second = advisor.cockpit().data["leagues"]
+    assert first["brief"] is not None and first["notices"] == []
+    assert (second["brief"], second["todo"]) == (None, [])
+    assert second["trades"]["proposals"]  # built apart: a failed brief keeps the trade ideas
+    assert (second["settings"], second["matchup"]) == (None, None)
+    assert second["notices"] == ["Big Men League: odd cache"]
+
+
+def test_failing_trade_ideas_in_the_cockpit_keep_the_leagues_brief(make, monkeypatch):
+    rig = make()
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    advisor = cache_only(rig, Config(projections="bbm"))
+
+    def failing(call, lid, *args):
+        raise RuntimeError("odd taken list")
+
+    monkeypatch.setattr(advisor, "_trades", failing)
+    for league in advisor.cockpit().data["leagues"]:
+        assert league["brief"]["analysis"] is not None and league["matchup"] is not None
+        assert league["trades"] is None
+        assert league["notices"] == [f"{league['name']}: trade ideas: odd taken list"]
+
+
+def test_the_cockpit_shows_a_note_and_a_week_build_only_in_the_league_they_apply_to(make):
+    rig = make()
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    note = rig.advisor.add_note("keep", WING.name, A, "starter out").data["note"]
+    everywhere = rig.advisor.add_note("drop_first", SPARE.name, "all").data["note"]
+    build = rig.advisor.set_week_build(A, punt=["TO"], strong=["AST"]).data["week_build"]
+
+    first, second = cache_only(rig, Config(projections="bbm")).cockpit().data["leagues"]
+
+    assert (first["league_id"], second["league_id"]) == (A, B)
+    assert first["notes"] == [note, everywhere] and first["week_builds"] == [build]
+    assert second["notes"] == [everywhere] and second["week_builds"] == []
+
+
+def test_the_cockpit_to_do_list_puts_todays_moves_first_and_names_each_league(make, monkeypatch):
+    today, fri, sat = date(2026, 11, 25), date(2026, 11, 27), date(2026, 11, 28)
+    hot, wing, waiver = HOT.player(), WING.player(), WAIVER.player()
+    hurt = replace(SPARE.player(), status="O")
+
+    def move(on, add, drop, **kw):
+        return PlannedMove(on, add, drop, [on], {on: "Util"}, [on], 0.1, 1, **kw)
+
+    def plan(*moves):
+        return AddPlan(0.4, 4.5, 0.5, 4.8, 2, 1, list(moves))
+
+    sits = SitPlan(
+        [Sit(sat, STAR.player(), "G", 0.02, {}, make_on=fri)],
+        {sat: [SPARE.player()]},
+        "categories", 4.5, 4.6, 0.4, 0.45,
+    )  # fmt: skip
+    briefs = {
+        A: {"potential": plan(move(sat, hot, wing, contested=True)), "sits": sits, "claims": {}},
+        B: {
+            "potential": plan(
+                move(fri, waiver, wing, claim=True, make_on=fri),
+                move(sat, hot, hurt, park=True),
+                move(today, MEH.player(), wing, if_free=True),
+            ),
+            "sits": None,
+            "claims": {waiver.key: {"waiver_clear": "2026-11-27", "faab": True}},
+        },
+    }
+    rig = make()
+    rig.advisor.list_leagues()
+    advisor = cache_only(rig, Config(projections="bbm"))
+    monkeypatch.setattr(advisor, "_brief", lambda call, lid, horizon, refresh: briefs[lid])
+    monkeypatch.setattr(advisor, "_trades", lambda *args: None)
+
+    env = advisor.cockpit()
+    todo = env.data["todo"]
+
+    assert [(t.day, t.league, t.kind) for t in todo] == [
+        (today, "Big Men League", "claim"),
+        (today, "Big Men League", "if_free"),
+        (fri, "Hoops League", "sit"),
+        (sat, "Hoops League", "add"),
+        (sat, "Big Men League", "park"),
+    ]
+    assert [t.text for t in todo] == [
+        "Place a FAB bid for Waiver Guy, dropping Bench Wing when he clears (counts from Fri 2026-11-27)",
+        "Add Meh Center if he is still free, dropping Bench Wing (counts from Wed 2026-11-25)",
+        "Move Star Guard to the bench before his Sat 2026-11-28 game, and start Spare Guard in the open slot",
+        "Add Hot Pickup, dropping Bench Wing (counts from Sat 2026-11-28)",
+        "Move Spare Guard (O) to IL and add Hot Pickup, no drop (counts from Sat 2026-11-28)",
+    ]
+    assert [t.contested for t in todo] == [False, False, False, True, False]
+    # a league's own list is by day too: the sit to make Friday before the add made Saturday
+    assert [t.kind for t in env.data["leagues"][0]["todo"]] == ["sit", "add"]
+    assert {t.league_id for t in todo if t.league == "Hoops League"} == {A}
+    plain = service_module.cockpit_todo(A, "Hoops", {"potential": plan(move(fri, waiver, wing, claim=True))}, today)
+    assert plain[0].text.startswith("Place a waiver claim for Waiver Guy")

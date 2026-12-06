@@ -34,6 +34,7 @@ Lookups, read when you need them:
 | More than 3 streamers or 5 upgrades | moves | `rank_streamers(league, horizon=..., max_results=N)`, `long_term_upgrades(league, max_results=N)` |
 | Only the category outlook | status | `analyze_week(league)` |
 | "Should I bench someone for TO?" / sit players to protect a category | moves | `daily_brief(leagues=["<league>"], horizon="rest_of_week")`, read `sits` |
+| "Open the cockpit" / "show me everything" / every league on one page | - | `open_cockpit()` (loads no pages; give the URL it returns) |
 | Login, caps, cache health | - | `status()` (loads no pages) |
 | A roster, the opponent's, free agents | - | `get_roster(league, team="me" or "opponent")`, `get_free_agents(league)` |
 | "Who usually beats me in X?" | - | `get_history(league)` |
@@ -69,6 +70,9 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
    Then the **Sit** list from `sits`, whenever it has moves (rules below).
 6. **Long-term upgrades** from `upgrades` / `long_term_upgrades(`, whenever any exist.
 7. **Answer** with the mode's template, ending with the data-age line, or as a deck (below).
+   After an all-leagues brief, add one line: every league's plan, sits, upgrades and trade ideas
+   are also on one page, the cockpit ("say *open the cockpit*"). It shows only what is cached:
+   this brief, or `h2h-advisor refresh` in a terminal, fills it.
    When `status()` says `presentation.format` is `"deck"` and this answer would be a deck but
    no `Artifact` tool is here, the console answer's last line is: "Deck mode is on, but this
    client can't publish a deck, so here is the answer as text."

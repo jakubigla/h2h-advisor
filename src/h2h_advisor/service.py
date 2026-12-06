@@ -55,7 +55,7 @@ from h2h_advisor.analysis.projection import (
     lineup_by_day,
     projected_rest,
 )
-from h2h_advisor.analysis.sits import plan_sits
+from h2h_advisor.analysis.sits import SitPlan, plan_sits
 from h2h_advisor.analysis.streamers import (
     AddPlan,
     IlMove,
@@ -112,6 +112,12 @@ from h2h_advisor.sources.yahoo.source import WAIVERS_LIMIT, YahooSource
 NBA_TZ = ZoneInfo("America/New_York")
 REFRESH_FLOOR_S = 120
 BUSY_NOTICE = "browser busy in another session; showing cached data"
+# A cache-only Advisor (the cockpit's) loads no page: what is not fresh is shown as cached.
+CACHE_ONLY_NOTICE = (
+    "the cockpit shows cached data and loads no pages: for fresher data run h2h-advisor refresh "
+    "in a terminal, or ask Claude for the brief"
+)
+COCKPIT_TRADES = 10  # trade ideas per league in the cockpit, as find_trades gives by default
 # The server cannot know where the plugin is installed, so the path stays a placeholder.
 LOGIN_HINT = (
     "run /h2h-advisor:setup, or in a terminal: uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
@@ -313,7 +319,10 @@ class Advisor:
         bbm_source: Callable[..., BbmSource] = BbmSource,
         espn_source: EspnSource | None = None,
         notes_file: Path | None = None,
+        cache_only: bool = False,
     ) -> None:
+        """``cache_only``: never load a page nor call ``session_factory`` or ESPN; every
+        source is served from the cache, stale when past its TTL (``Advisor.cached``)."""
         self._config = config
         self._notes_file = notes_file  # None: paths.notes_file(), resolved per call
         self._cache = cache
@@ -321,10 +330,26 @@ class Advisor:
         self._clock = clock
         self._yahoo_factory = yahoo_source
         self._bbm_factory = bbm_source
-        self._espn = espn_source  # None: recent minutes are not checked
+        self._espn = espn_source  # None: recent minutes are not checked (but cached ones, cache-only)
+        self._cache_only = cache_only
         self._index = PlayerIndex(config.aliases)
         self._lock = threading.RLock()
         self._call: _Call | None = None
+
+    @classmethod
+    def cached(
+        cls,
+        config: Config,
+        cache: Cache,
+        clock: Callable[[], datetime],
+        *,
+        notes_file: Path | None = None,
+    ) -> Advisor:
+        """The cockpit's Advisor: it reads only the cache, the notes and the config. Its
+        session factory refuses to open a browser and it has no ESPN source, so nothing it
+        does loads a page from any site; what is not fresh is shown stale, with
+        ``CACHE_ONLY_NOTICE``."""
+        return cls(config, cache, _no_browser, clock, notes_file=notes_file, cache_only=True)
 
     # -- public: plain data ----------------------------------------------------------
 
@@ -688,6 +713,61 @@ class Advisor:
                     progress(done, len(wanted), league)
             return self._envelope(call, {"leagues": out})
 
+    def cockpit(self) -> Envelope:
+        """Every league's view for the cockpit, in one call.
+
+        Each league (the league list's order) is one call of its own, so its ages and
+        notices are its own: the rest-of-week brief (``daily_brief``'s), the trade ideas
+        (``find_trades``' defaults; None when a page they need is missing), the notes and
+        week builds that count today, and its to-do list (``cockpit_todo``). ``todo`` is
+        every league's, by the day to make each move. The envelope's ages and notices are
+        the league list's. Meant for a cache-only Advisor (``Advisor.cached``); on another
+        it loads what is stale, as the tools do.
+        """
+        with self._calling() as call:
+            refs = self._leagues(call) or []
+            listed = self._envelope(call, None)
+        today = self._today()
+        leagues = [self._cockpit_league(ref, today) for ref in refs]
+        data = {
+            "today": today,
+            "projections": self._config.projections,
+            "sites": self.status().data["sites"],
+            "leagues": leagues,
+            "todo": sorted((t for league in leagues for t in league["todo"]), key=lambda t: t.day),
+        }
+        return Envelope(data, listed.ages, listed.notices)
+
+    def _cockpit_league(self, ref: LeagueRef, today: date) -> dict[str, Any]:
+        lid = ref.league_id
+        with self._calling() as call:
+            try:
+                brief: dict[str, Any] | None = self._brief(call, lid, "rest_of_week", False)
+                # the week and the opponent as the brief read them (memoised in the call)
+                settings, matchup = self._settings(call, lid, False), self._matchup(call, lid, None, False)
+            except Exception as exc:  # noqa: BLE001 - one league must not sink the cockpit
+                call.notice(f"{ref.name}: {exc}")
+                brief, settings, matchup = None, None, None
+            try:  # apart, so trade ideas that fail keep the brief
+                trades = self._trades(call, lid, None, None, COCKPIT_TRADES, False)
+            except Exception as exc:  # noqa: BLE001
+                call.notice(f"{ref.name}: trade ideas: {exc}")
+                trades = None
+            return {
+                "league_id": lid,
+                "name": ref.name,
+                "team": ref.team_name,
+                "settings": settings,
+                "matchup": matchup,
+                "brief": brief,
+                "trades": trades,
+                "notes": self._notes(lid),
+                "week_builds": self._week_builds(lid),
+                "todo": cockpit_todo(lid, ref.name, brief, today) if brief else [],
+                "ages": list(call.ages.values()),
+                "notices": list(call.notices),
+            }
+
     # -- call plumbing ---------------------------------------------------------------
 
     @contextmanager
@@ -761,8 +841,11 @@ class Advisor:
         Outcome: "ok"; "parse" (the page changed layout); "failed" (this request
         failed: fetch error, BBM state, a source's ValueError);
         "blocked" (the site cannot be used for the rest of the call: busy browser,
-        login needed, daily cap).
+        login needed, daily cap; or a cache-only Advisor, which never fetches).
         """
+        if self._cache_only:
+            call.notice(CACHE_ONLY_NOTICE)
+            return "blocked", None
         if site in BROWSER_SITES and site not in call.backed_off:
             until = self._backoff_until(site)
             if until is not None:
@@ -1082,7 +1165,7 @@ class Advisor:
         A day ESPN cannot give is its cached teams when there are any (stale), else it
         is left out, with a notice: an unknown day, never a day without games.
         """
-        if self._espn is None:
+        if self._espn is None and not self._cache_only:
             call.notice("ESPN is not available here: the NBA schedule is unknown")
             return {}
         # day -> (teams, None when unknown; fetched at; stale), for every day of the call
@@ -1099,6 +1182,10 @@ class Advisor:
             fresh = item is not None and Cache.is_fresh(item, ttl, now)
             if item is not None and ((fresh and not refresh) or Cache.is_fresh(item, REFRESH_FLOOR_S, now)):
                 memo[day] = (frozenset(item.value), item.fetched_at, False)
+                continue
+            if self._espn is None:  # cache-only: the day as cached, stale; never cached, unknown
+                call.notice(CACHE_ONLY_NOTICE)
+                memo[day] = (None, None, True) if item is None else (frozenset(item.value), item.fetched_at, True)
                 continue
             try:
                 teams = self._espn.teams_playing(day)
@@ -1614,7 +1701,7 @@ class Advisor:
         cached per player. Fail-soft: an unreachable ESPN leaves the check out with a
         notice and never stops the brief.
         """
-        if self._espn is None:
+        if self._espn is None and not self._cache_only:
             return {}
         weakest = sorted(
             (
@@ -1631,6 +1718,7 @@ class Advisor:
         found: dict[str, RecentMinutes] = {}
         fetched_at: list[datetime] = []
         todo: list[Player] = []
+        old_cached = False  # cache-only: an entry past its TTL was used
         for player in weakest:
             # The key names the cached shape: recent minutes with the season mean, which
             # Yahoo mode measures them against (an entry without it would keep everyone).
@@ -1640,8 +1728,12 @@ class Advisor:
             ):
                 found[player.key] = _decode(RecentMinutes, item.value)
                 fetched_at.append(item.fetched_at)
-            else:
+            elif self._espn is not None:
                 todo.append(player)
+            elif item is not None:  # cache-only: an old entry beats none; a missing one claims nothing
+                found[player.key] = _decode(RecentMinutes, item.value)
+                fetched_at.append(item.fetched_at)
+                old_cached = True
         failed: list[str] = []
         if todo:
             with ThreadPoolExecutor(max_workers=4) as pool:
@@ -1660,7 +1752,7 @@ class Advisor:
         if failed:
             call.notice("ESPN game logs unavailable for " + ", ".join(failed) + ": recent minutes not checked for them")
         if fetched_at:
-            call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed))
+            call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed) or old_cached)
         floor, gain = self._config.rotation_mpg, self._config.rotation_gain_mpg
         baseline = (
             {key: m.season_mpg for key, m in found.items() if m.season_mpg is not None}
@@ -2122,6 +2214,61 @@ class Advisor:
 
 
 # -- helpers -------------------------------------------------------------------------
+
+
+class CacheOnly(RuntimeError):
+    """A cache-only Advisor was asked for a browser session."""
+
+
+def _no_browser() -> AbstractContextManager[BrowserSession]:
+    """The cache-only Advisor's session factory: it never opens a browser."""
+    raise CacheOnly("the cockpit reads only the cache and never opens a browser")
+
+
+@dataclass(frozen=True)
+class TodoItem:
+    """One move of the cockpit's to-do list, dated as the skills date it."""
+
+    day: date  # the day to make it: `make_on` (today for a claim, placed now)
+    on: date  # the first day it counts
+    league_id: str
+    league: str
+    kind: Literal["add", "claim", "if_free", "park", "sit"]
+    text: str
+    contested: bool = False  # the opponent is modelled to add him too: make it first
+
+
+def cockpit_todo(lid: str, league: str, brief: dict[str, Any], today: date) -> list[TodoItem]:
+    """A league's to-do list from its brief: the plan's moves (a claim placed today, the
+    rest on `make_on`) and the sits (on `make_on`), by the day to make them."""
+    items: list[TodoItem] = []
+    plan: AddPlan | None = brief.get("potential")
+    claims = brief.get("claims") or {}
+    for m in plan.moves if plan else []:
+        counts = f"counts from {m.on:%a} {m.on.isoformat()}"
+        day = m.make_on or m.on
+        kind: Literal["add", "claim", "if_free", "park"]
+        if m.claim:
+            bid = "a FAB bid" if claims.get(m.add.key, {}).get("faab") else "a waiver claim"
+            kind, day = "claim", today
+            text = f"Place {bid} for {_with_status(m.add)}, dropping {m.drop.name} when he clears ({counts})"
+        elif m.if_free:
+            kind = "if_free"
+            text = f"Add {_with_status(m.add)} if he is still free, dropping {m.drop.name} ({counts})"
+        elif m.park:
+            kind = "park"
+            text = f"Move {_with_status(m.drop)} to IL and add {_with_status(m.add)}, no drop ({counts})"
+        else:
+            kind = "add"
+            text = f"Add {_with_status(m.add)}, dropping {m.drop.name} ({counts})"
+        items.append(TodoItem(day, m.on, lid, league, kind, text, m.contested))
+    sits: SitPlan | None = brief.get("sits")
+    for s in sits.moves if sits else []:
+        starts = sits.starts.get(s.on, [])
+        instead = f", and start {', '.join(p.name for p in starts)} in the open slot" if starts else ""
+        text = f"Move {s.player.name} to the bench before his {s.on:%a} {s.on.isoformat()} game{instead}"
+        items.append(TodoItem(s.make_on or s.on, s.on, lid, league, "sit", text))
+    return sorted(items, key=lambda t: t.day)
 
 
 def _check_horizon(horizon: str) -> None:

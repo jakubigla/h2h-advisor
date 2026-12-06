@@ -1,11 +1,12 @@
-"""MCP server: the Advisor service as thirteen read-only tools and three note tools over stdio.
+"""MCP server: the Advisor service as sixteen read-only tools and four note tools over stdio.
 
 A thin layer. Each tool forwards its parameters to one ``Advisor`` method and
 returns the resulting ``Envelope`` as JSON (dates ISO, enums by value). Nothing here
 can navigate, click, type or fetch an arbitrary URL. The note tools write only the
 local notes file (the user's short-lived guidance), never Yahoo or Basketball Monster. The Advisor, and with it the
 cache and browser plumbing, is built on the first tool call; starting the server
-opens no browser and touches no network.
+opens no browser and touches no network. ``open_cockpit`` starts or reuses the local cockpit
+page (``h2h_advisor.cockpit``), which reads only the cache.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from h2h_advisor.browser.guard import GuardRules
 from h2h_advisor.browser.ratelimit import RateLimiter
 from h2h_advisor.browser.session import BrowserSession
 from h2h_advisor.cache import Cache, jsonable
+from h2h_advisor.cockpit import launch as cockpit_launch
 from h2h_advisor.config import load_config
 from h2h_advisor.service import Advisor, Envelope
 from h2h_advisor.sources.espn import EspnSource
@@ -53,7 +55,9 @@ INSTRUCTIONS = (
     "(two weeks unless until is given), the analysis follows the active ones, and "
     "the note tools write only a local file. Guidance on categories for this "
     "matchup ('this week punt TO', 'we can win AST', 'we need points') goes to "
-    "set_week_build: it overrides the season build until the matchup ends."
+    "set_week_build: it overrides the season build until the matchup ends. "
+    "'Open the cockpit' or 'show me everything': open_cockpit opens a local page with every "
+    "league's advisors from the cache, which `h2h-advisor refresh` or daily_brief fills."
 )
 
 Horizon = Literal["today", "rest_of_week"]
@@ -344,6 +348,22 @@ def league_progress(ctx: Context | None) -> Callable[[int, int, str], None]:
 )
 def status() -> dict[str, Any]:
     return _respond("status")
+
+
+@_tool(
+    "Open the cockpit",
+    "Starts (or reuses) the cockpit, a page on this computer (127.0.0.1) with every H2H league at "
+    "once: matchup, win chance as is and with the planned moves, add plan, sits, claims, upgrades, "
+    "opponent, trade ideas when cached, and one to-do list; and opens it in the browser. Returns its "
+    "URL. The page reads only the local cache and loads no page from any site: daily_brief or "
+    "`h2h-advisor refresh` in a terminal brings fresher data.",
+    open_world=False,
+)
+def open_cockpit() -> dict[str, Any]:
+    result = cockpit_launch.open_cockpit()
+    if "error" in result:
+        raise ToolError(f"could not open the cockpit: {result['error']}")
+    return result
 
 
 def _note_tool(title: str, description: str, *, idempotent: bool) -> Any:

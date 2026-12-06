@@ -28,6 +28,7 @@ TOOLS = {
     "get_history",
     "daily_brief",
     "status",
+    "open_cockpit",
 }
 NOTE_TOOLS = {"add_note", "list_notes", "remove_note", "set_week_build"}
 NOW = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
@@ -340,6 +341,28 @@ def test_advisor_value_errors_become_tool_errors(monkeypatch):
     monkeypatch.setattr(server, "get_advisor", lambda: Failing())
     with pytest.raises(ToolError, match="matches no league"):
         call("rank_streamers", league="xyz")
+
+
+def test_open_cockpit_starts_or_reuses_the_local_page_without_the_advisor(monkeypatch):
+    opened = []
+
+    def open_cockpit():
+        opened.append(True)
+        return {"url": "http://127.0.0.1:5555/open?token=t", "reused": True, "opened": True}
+
+    monkeypatch.setattr(server.cockpit_launch, "open_cockpit", open_cockpit)
+    monkeypatch.setattr(server, "get_advisor", lambda: pytest.fail("the cockpit tool must not build the advisor"))
+    assert payload("open_cockpit") == {"url": "http://127.0.0.1:5555/open?token=t", "reused": True, "opened": True}
+    assert opened == [True]
+    tool = next(t for t in run(server.mcp.list_tools()) if t.name == "open_cockpit")
+    assert tool.annotations.open_world_hint is False and "loads no page from any site" in tool.description
+    assert "open_cockpit" in server.INSTRUCTIONS
+
+
+def test_open_cockpit_failure_is_a_tool_error(monkeypatch):
+    monkeypatch.setattr(server.cockpit_launch, "open_cockpit", lambda: {"error": "the cockpit server did not start"})
+    with pytest.raises(ToolError, match="could not open the cockpit: the cockpit server did not start"):
+        call("open_cockpit")
 
 
 def test_serve_does_not_open_browser(home, monkeypatch):

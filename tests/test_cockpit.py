@@ -1,0 +1,852 @@
+"""The cockpit: its pages rendered from a model, and its server on 127.0.0.1.
+
+The model is built by hand here (the service tests build it from the cache): every
+section's states, and hostile text where a page of another site could put it. The server
+runs for real on 127.0.0.1 in a thread; nothing touches a live site.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import http.client
+import os
+import runpy
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from h2h_advisor import paths
+from h2h_advisor.analysis.build import Build
+from h2h_advisor.analysis.opponent import OpponentAdd
+from h2h_advisor.analysis.outlook import CatOutlook, WeekAnalysis
+from h2h_advisor.analysis.sits import Sit, SitPlan
+from h2h_advisor.analysis.streamers import AddPlan, LongTermUpgrade, PlannedMove, StreamerOption
+from h2h_advisor.analysis.trades import Candidate, Proposal
+from h2h_advisor.cockpit import launch, model, render, server
+from h2h_advisor.models import NINE_CAT, Category, LeagueSettings, Matchup, Player, StatLine
+from h2h_advisor.notes import Note, WeekBuild
+from h2h_advisor.service import CACHE_ONLY_NOTICE, Envelope, OpponentActivity, SourceAge, TodoItem
+
+NOW = datetime(2026, 11, 25, 17, 0, tzinfo=UTC)
+WED, THU, FRI, SAT = (date(2026, 11, d) for d in (25, 26, 27, 28))
+A, B = "52201", "55501"
+EVIL = '<script>alert("x")</script>'
+EVIL_ESCAPED = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"
+TOKEN = "t0ken-for-tests"
+
+
+def player(name: str, team: str = "LAL", status: str | None = None) -> Player:
+    return Player(f"{name}|{team}", name, team, ("PG",), status)
+
+
+HOT, WING, WAIVER, STAR = player("Hot Pickup", "GSW"), player("Bench Wing"), player("Waiver Guy", "CHI"), player("Star")
+
+
+def settings(lid: str, name: str, scoring: str = "categories") -> LeagueSettings:
+    return LeagueSettings(lid, name, NINE_CAT, {"G": 1, "BN": 2}, 4, date(2026, 11, 23), date(2026, 11, 29), 6,
+                          "today", scoring_type=scoring)  # fmt: skip
+
+
+def matchup(lid: str, opponent: str = "Rivals") -> Matchup:
+    return Matchup(lid, 6, "4", opponent, StatLine(), StatLine(), 1)
+
+
+def analysis(objective: str = "categories") -> dict:
+    cats = [
+        CatOutlook(Category.FG_PCT, 0.471, 0.462, 0.468, 0.459, 0.62, "swing"),
+        CatOutlook(Category.PTS, 300, 320, 540, 562, 0.31, "likely_loss"),
+        CatOutlook(Category.REB, 120, 100, 230, 200, 0.97, "locked_win"),
+    ]
+    week = WeekAnalysis(cats, 4.7, StatLine(), StatLine(), 2, [WED, THU, FRI], 0.23, objective)
+    data = {
+        "analysis": week,
+        "objective": objective,
+        "expected_cats_won": 4.7,
+        "matchup_win_prob": 0.23,
+        "build": Build(strong=frozenset({Category.PTS}), punt=frozenset({Category.FT_PCT}), source="week"),
+        "at_risk_strong": [Category.PTS],
+    }
+    if objective == "one_win":
+        data["targets"] = [Category.REB, Category.FG_PCT]
+    return data
+
+
+def move(on: date, add: Player, drop: Player, **kw) -> PlannedMove:
+    return PlannedMove(on, add, drop, [on, SAT], {on: "Util"}, [on], 0.42, 1, **kw)
+
+
+def full_brief(objective: str = "categories") -> dict:
+    plan = AddPlan(
+        0.23, 4.7, 0.41, 5.5, 2, 1,
+        [move(FRI, HOT, WING, make_on=THU, contested=True, ros_cost_flag=True),
+         move(SAT, WAIVER, WING, claim=True), move(SAT, player("Free Later"), WING, if_free=True),
+         move(WED, player("Parked Add"), player("Hurt Guy", status="O"), park=True)],
+        objective="one_win" if objective == "one_win" else "categories",
+    )  # fmt: skip
+    follow = StreamerOption(HOT, WING, [SAT], [SAT], {}, 1, [], 0.1, {}, 0, "categories", 0.1)
+    option = StreamerOption(
+        player("Streamer"), WING, [THU], [THU], {}, 1, [], 0.2, {}, 1, "categories", 0.2, follow_up=follow
+    )
+    return {
+        "name": "Hoops League",
+        "analysis": analysis(objective),
+        "facts": ["Usable games left: me 20, opponent 18 (+2)"],
+        "potential": plan,
+        "sits": SitPlan([Sit(SAT, STAR, "G", 0.05, {}, make_on=FRI)], {SAT: [WING]}, "categories", 4.7, 4.8, 0.2, 0.3),
+        "sit_reason": None,
+        "streamers": [option],
+        "streamer_reason": None,
+        "upgrades": [LongTermUpgrade(player("Long Haul"), WING, 0.61, {}, [THU, SAT], contested=True)],
+        "claims": {WAIVER.key: {"waiver_clear": "2026-11-27", "faab": True}, "Gone|NYK": {"waiver_clear": None,
+                   "faab": False}},
+        "opponent_activity": OpponentActivity(40, 3.1, 2, 2, False, 1, [OpponentAdd(player("Their Add"), player("Their Drop"),
+                                                                                    [THU, FRI])], 0.29),
+    }  # fmt: skip
+
+
+def proposal(team_name: str = "Third Team") -> Proposal:
+    give = Candidate(player("My Guard"), "9", "My Team", 40, 1.1, {})
+    get = Candidate(player("Their Big"), "5", team_name, 42, 1.0, {})
+    return Proposal("5", team_name, give, get, 0.31, 0.12, "works_for_both", {}, {}, frozenset(), flags=("injured",))
+
+
+def todo(lid: str, name: str, day: date, text: str, contested: bool = False) -> TodoItem:
+    return TodoItem(day, day, lid, name, "add", text, contested)
+
+
+def league_view(lid: str = A, name: str = "Hoops League", **over) -> dict:
+    view = {
+        "league_id": lid,
+        "name": name,
+        "team": "My Team",
+        "settings": settings(lid, name),
+        "matchup": matchup(lid),
+        "brief": full_brief(),
+        "trades": {"proposals": [proposal()], "reason": None},
+        "notes": [
+            Note(3, "keep", "Bench Wing", lid, "starter out", WED, WED),
+            Note(4, "drop_first", "Spare Guard", "all", "", WED, date(2026, 12, 6)),
+        ],
+        "week_builds": [WeekBuild(2, lid, ("TO",), ("AST",), "their bigs", WED, date(2026, 11, 29))],
+        "todo": [todo(lid, name, WED, "Add Hot Pickup, dropping Bench Wing", contested=True)],
+        "ages": [
+            SourceAge(f"yahoo:matchup:{lid}", NOW - timedelta(minutes=12), False),
+            SourceAge(f"yahoo:roster:{lid}:9", NOW - timedelta(hours=3), True),
+            SourceAge("espn:schedule", None, True),
+            SourceAge("espn:minutes", NOW - timedelta(seconds=10), False),
+        ],
+        "notices": [CACHE_ONLY_NOTICE],
+    }
+    return {**view, **over}
+
+
+SITES = {
+    "yahoo": {"used": True, "logged_in": True, "login_reason": None},
+    "bbm": {"used": False, "reason": 'projections = "yahoo": Basketball Monster is never read'},
+}
+
+
+def cockpit(leagues: list[dict], notices: list[str] | None = None, sites: dict | None = None) -> Envelope:
+    items = sorted((t for lg in leagues for t in lg["todo"]), key=lambda t: t.day)
+    data = {"today": WED, "projections": "yahoo", "sites": sites or SITES, "leagues": leagues, "todo": items}
+    return Envelope(data, [SourceAge("yahoo:leagues", NOW - timedelta(days=2), False)], notices or [])
+
+
+def one_win_league() -> dict:
+    return league_view(
+        B, "Big Men League",
+        settings=settings(B, "Big Men League", "one_win"),
+        brief=full_brief("one_win"),
+        todo=[todo(B, "Big Men League", SAT, "Place a FAB bid for Waiver Guy")],
+        notices=[],
+        ages=[SourceAge(f"yahoo:matchup:{B}", NOW - timedelta(minutes=20), False)],
+    )  # fmt: skip
+
+
+# -- the pages ------------------------------------------------------------------------
+
+
+def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
+    page = render.home(cockpit([league_view(), one_win_league()], ["the league list is old"]), NOW, "n0nce")
+
+    assert '<style nonce="n0nce">' in page and "<script" not in page
+    assert "Projections:</b> Yahoo" in page and "Yahoo:</b> logged in" in page
+    assert "Basketball Monster:</b> not used" in page
+    assert 'Oldest data shown:</b> 2 d ago<span class="tag stale">2 stale</span>' in page
+    assert "the league list is old" in page
+    # to do: today first, each naming its league with a link to it
+    assert page.index("Today, Wed 25 Nov") < page.index("Sat 28 Nov")
+    assert '<a href="/league/52201">Hoops League</a>: Add Hot Pickup, dropping Bench Wing' in page
+    assert "contested: make it first" in page
+    assert '<a href="/league/55501">Big Men League</a>: Place a FAB bid for Waiver Guy' in page
+    # one row per league: matchup, as is and with the plan's moves, adds left, next move, data
+    assert "Week 6 (Mon 23 Nov - Sun 29 Nov), every category counts, vs Rivals" in page
+    assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
+    assert "one win: a majority of categories" in page and ">23%<" in page and ">41%<" in page
+    assert "Wed 25 Nov: Add Hot Pickup, dropping Bench Wing" in page
+    assert 'oldest 3 h ago<span class="tag stale">2 stale</span>' in page
+    assert 'oldest 20 min ago<span class="tag fresh">fresh</span>' in page
+    assert ">1 notice<" in page
+    assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
+
+
+def test_home_counts_a_leagues_notices_in_its_badge():
+    two = league_view(notices=[CACHE_ONLY_NOTICE, "the free agents are missing"])
+    page = render.home(cockpit([two, one_win_league()]), NOW, "n0nce")
+    assert ">2 notices<" in page and ">1 notice<" not in page and ">0 notices<" not in page
+
+
+def test_a_league_page_holds_every_advisor_of_that_league():
+    page = render.league(cockpit([league_view()]), league_view(), NOW, "n0nce")
+
+    for text in (
+        # scoreboard and build
+        "0.471", "0.462", ">540<", ">562<", ">62%<", "likely loss", "locked win",
+        "Build (this week&#x27;s):</b> punt FT_PCT; strong PTS", "Strong but not safe this week:</b> PTS",
+        # the dated plan
+        "Expected categories 4.7 as is, 5.5 with these moves; adds left 2.",
+        "Thu 26 Nov", "claim: place it now", "if still free", "IL park, no drop", "drop costs season value",
+        "Hurt Guy", "+0.42", "Fri, Sat",
+        # sits, claims, upgrades, opponent
+        "Star", "Bench Wing", "+0.05",
+        "Waiver Guy: on waivers, clears 2026-11-27 (a FAB bid)", "Gone|NYK: on waivers, clears not this week (a claim)",
+        "Long Haul", "+0.61",
+        "40 moves this season, 3.1 adds a week", "Adds this week: at least 2 used, 2 left; the model expects 1",
+        "Win chance against their roster as it stands: 29%",
+        "Likely to add Their Add for Their Drop (plays Thu, Fri): modelled, not made",
+        # trades, notes, facts, data, to do, notices
+        "Third Team", "My Guard", "Their Big", "+0.31", "+0.12", "works for both", "injured",
+        "you propose any trade on Yahoo by hand",
+        "#2 week build: punt TO; strong AST, until 2026-11-29 (their bigs)",
+        "#3 keep Bench Wing, ends today (starter out)", "#4 drop first Spare Guard, until 2026-12-06",
+        "Usable games left: me 20, opponent 18 (+2)",
+        "yahoo:roster:52201:9", "2026-11-25 14:00 UTC", "never fetched", "just now",
+        "To do in this league", "Add Hot Pickup, dropping Bench Wing",
+        "h2h-advisor refresh",
+    ):  # fmt: skip
+        assert text in page, text
+    assert "Hoops League</a>:" not in page  # its own to-do list does not repeat the league
+
+
+def test_a_one_win_league_page_gives_the_win_chance_and_the_categories_to_win():
+    league = one_win_league()
+    page = render.league(cockpit([league]), league, NOW, "n")
+    assert "Win chance 23% as is, 41% with these moves" in page
+    assert "Categories to win (a majority):</b> FG_PCT, REB" in page
+    assert "Win chance 23% as is, 41% with the planned moves" in page
+
+
+def test_hostile_text_from_a_page_is_escaped_everywhere():
+    evil = player(EVIL)
+    brief = full_brief()
+    brief["potential"] = replace(brief["potential"], moves=[move(FRI, evil, WING)])
+    brief["facts"] = [f"Your notes: keep {EVIL}"]
+    league = league_view(
+        name=EVIL,
+        team=EVIL,
+        matchup=matchup(A, opponent=EVIL),
+        brief=brief,
+        trades={"proposals": [proposal(EVIL)], "reason": None},
+        notices=[f"could not read {EVIL}"],
+        todo=[todo(A, EVIL, WED, f"Add {EVIL}")],
+    )
+    model_ = cockpit([league], [EVIL])
+    for page in (render.home(model_, NOW, "n"), render.league(model_, league, NOW, "n")):
+        assert EVIL not in page
+        assert EVIL_ESCAPED in page
+    assert render.message(EVIL, EVIL, "n").count(EVIL_ESCAPED) == 3  # title, heading, text
+
+
+def test_an_empty_cache_says_so_and_names_the_refresh_command():
+    sites = {
+        "yahoo": {"used": True, "logged_in": None, "login_reason": None},
+        **{k: v for k, v in SITES.items() if k != "yahoo"},
+    }
+    page = render.home(cockpit([], [CACHE_ONLY_NOTICE, "no cached data for yahoo:leagues"], sites), NOW, "n")
+    assert "Nothing is cached yet. Run h2h-advisor refresh in a terminal" in page
+    assert "no cached data for yahoo:leagues" in page
+    assert "login not checked yet" in page
+    assert "To do" not in page
+
+
+def test_a_league_with_nothing_cached_shows_its_notices_and_no_trades_scanned():
+    league = league_view(brief=None, trades=None, settings=None, matchup=None, todo=[],
+                         ages=[SourceAge("yahoo:settings:52201", None, True)],
+                         notices=["no cached data for yahoo:settings:52201"])  # fmt: skip
+    sites = {**SITES, "yahoo": {"used": True, "logged_in": False, "login_reason": "redirected to login"}}
+    model_ = cockpit([league], sites=sites)
+    home, page = render.home(model_, NOW, "n"), render.league(model_, league, NOW, "n")
+    assert "matchup not in the cache" in home and "nothing planned" in home and "never fetched" in home
+    assert "needs login (redirected to login): run /h2h-advisor:setup" in home
+    assert "Nothing to do: no planned move or sit." in home
+    assert render.NO_WEEK in page and "Not scanned yet: ask Claude for trade ideas" in page
+    assert "no cached data for yahoo:settings:52201" in page
+    assert "No active note or week build." in render.league(
+        model_, {**league, "notes": [], "week_builds": []}, NOW, "n"
+    )
+
+
+def test_a_league_whose_build_failed_before_any_read_is_never_shown_fresh():
+    failed = league_view(brief=None, trades=None, settings=None, matchup=None, todo=[], ages=[],
+                         notices=["Hoops League: odd cache"])  # fmt: skip
+    home = render.home(cockpit([failed]), NOW, "n")
+    assert 'oldest never fetched<span class="tag stale">no data</span>' in home
+    assert 'class="tag fresh"' not in home
+
+
+def test_a_league_page_explains_every_empty_section():
+    brief = full_brief()
+    brief.update(
+        potential=AddPlan(0.4, 4.6, 0.4, 4.6, 0, 4, [], reason="no adds left", objective="categories"),
+        sits=None,
+        sit_reason="every start is worth his games",
+        claims={},
+        upgrades=[],
+        opponent_activity=None,
+        facts=[],
+    )
+    league = league_view(brief=brief, settings=None, trades={"proposals": [], "reason": "none qualify: no swap"})
+    page = render.league(cockpit([league]), league, NOW, "n")
+    for text in (
+        "Expected categories 4.6 as is, 4.6 with these moves; adds left 0.",
+        "None qualify: no adds left",
+        "None: every start is worth his games",
+        "None of the adds named here is on waivers.",
+        "None: no free agent beats anyone on the roster for the season.",
+        "Their moves are unknown, so their adds are not counted",
+        "none qualify: no swap",
+        "Week 6, vs Rivals",
+    ):
+        assert text in page, text
+    assert "<h2>Facts</h2>" not in page
+    brief.update(potential=None, sits=None, sit_reason=None, opponent_activity=replace(
+        full_brief()["opponent_activity"], adds_used=None, adds=[]))  # fmt: skip
+    page = render.league(cockpit([league]), league, NOW, "n")
+    assert "No plan: the free agents are not in the cache." in page and "None: no sit pays" in page
+    assert "Adds this week: unknown used" in page
+    assert ">-<" in render.home(cockpit([league]), NOW, "n")  # no plan: nothing "with moves"
+    complete = replace(full_brief()["opponent_activity"], adds_complete=True)
+    brief.update(opponent_activity=complete)
+    assert "Adds this week: 2 used" in render.league(cockpit([league]), league, NOW, "n")
+
+
+# -- the model kept between loads ----------------------------------------------------
+
+
+def test_the_model_is_kept_for_a_minute_then_rebuilt():
+    built, clock = [], [100.0]
+
+    def build():
+        built.append(clock[0])
+        return cockpit([])
+
+    kept = model.Kept(build, keep_s=60, clock=lambda: clock[0])
+    first = kept.get()
+    clock[0] += 59
+    assert kept.get() is first and built == [100.0]
+    clock[0] += 1
+    kept.get()
+    assert built == [100.0, 160.0]
+
+
+def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
+    env = model.build()
+    assert env.data["leagues"] == [] and env.data["projections"] == "yahoo"
+    assert "no cached data for yahoo:leagues" in env.notices
+    assert model.now().tzinfo is UTC
+
+
+# -- the server -----------------------------------------------------------------------
+
+
+class Running:
+    def __init__(self, httpd: server.CockpitServer) -> None:
+        self.httpd = httpd
+        self.port = httpd.port
+        self.host = f"127.0.0.1:{httpd.port}"
+
+    def request(self, method: str, path: str, *, host: str | None = None, cookie: bool = True, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        conn.putheader("Host", host or self.host)
+        if cookie:
+            conn.putheader("Cookie", f"{server.COOKIE}={TOKEN}")
+        for k, v in (headers or {}).items():
+            conn.putheader(k, v)
+        conn.endheaders()
+        response = conn.getresponse()
+        body = response.read()
+        conn.close()
+        return response, body.decode()
+
+
+def serve(httpd: server.CockpitServer) -> threading.Thread:
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    return thread
+
+
+@pytest.fixture
+def running():
+    loads = []
+
+    def build():
+        loads.append(1)
+        return cockpit([league_view(), one_win_league()])
+
+    httpd = server.CockpitServer(TOKEN, model.Kept(build), now=lambda: NOW)
+    thread = serve(httpd)
+    up = Running(httpd)
+    up.loads = loads
+    yield up
+    httpd.shutdown()
+    httpd.server_close()
+    thread.join()
+
+
+def test_the_token_url_sets_a_strict_cookie_and_redirects_home(running):
+    response, _ = running.request("GET", f"/open?token={TOKEN}", cookie=False)
+    assert response.status == 303 and response.getheader("Location") == "/"
+    cookie = response.getheader("Set-Cookie")
+    assert cookie.startswith(f"{server.COOKIE}={TOKEN};") and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    assert running.request("GET", "/open?token=wrong", cookie=False)[0].status == 403
+    assert running.request("GET", "/open", cookie=False)[0].status == 403
+
+
+def test_pages_need_the_cookie_and_answer_with_a_strict_policy(running):
+    response, body = running.request("GET", "/")
+    assert response.status == 200 and "Hoops League" in body and "Big Men League" in body
+    csp = response.getheader("Content-Security-Policy")
+    assert "default-src 'none'" in csp and "style-src 'nonce-" in csp and "frame-ancestors 'none'" in csp
+    assert response.getheader("Cache-Control") == "no-store"
+    response, body = running.request("GET", f"/league/{B}")
+    assert response.status == 200 and "Categories to win" in body
+    assert running.request("GET", "/league/999")[0].status == 404
+    assert running.request("GET", "/elsewhere")[0].status == 404
+    assert running.request("GET", "/", host=f"localhost:{running.port}")[0].status == 200
+    response, body = running.request("HEAD", "/")
+    assert response.status == 200 and body == "" and int(response.getheader("Content-Length")) > 0
+    # what a HEAD sends on the wire: the headers and no body (http.client never reads one)
+    with socket.create_connection(("127.0.0.1", running.port), timeout=5) as raw:
+        raw.sendall(f"HEAD / HTTP/1.0\r\nHost: {running.host}\r\nCookie: {server.COOKIE}={TOKEN}\r\n\r\n".encode())
+        received = b""
+        while chunk := raw.recv(65536):
+            received += chunk
+    head, _, rest = received.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.0 200") and rest == b""
+    # the ping proves the token without a cookie; it needs a nonce and keeps no one's request up
+    response, body = running.request("GET", "/ping?nonce=abc", cookie=False)
+    assert response.status == 200 and body == server.proof(TOKEN, "abc") and TOKEN not in body
+    assert running.request("GET", "/ping", cookie=False)[0].status == 403
+    assert running.request("GET", "/ping?nonce=abc", cookie=False, host="evil.example")[0].status == 403
+    assert running.loads == [1]  # the model is built once and kept between loads
+
+
+@pytest.mark.parametrize(
+    ("host", "cookie", "headers"),
+    [
+        (None, False, None),  # no cookie
+        ("evil.example", True, None),  # DNS rebinding: another Host
+        ("127.0.0.1:1", True, None),  # another port
+        (None, True, {"Sec-Fetch-Site": "cross-site"}),  # started by another site
+        (None, True, {"Sec-Fetch-Site": "same-site"}),
+        (None, False, {"Cookie": "other=1"}),  # a cookie, but not the cockpit's
+        (None, False, {"Cookie": f"{server.COOKIE}=wrong"}),
+    ],
+)
+def test_requests_without_the_cookie_from_another_host_or_another_site_are_refused(running, host, cookie, headers):
+    response, body = running.request("GET", "/", host=host, cookie=cookie, headers=headers)
+    assert response.status == 403
+    assert "h2h-advisor cockpit" in body and "Hoops League" not in body
+    assert running.loads == []
+
+
+def test_the_token_url_is_refused_from_another_host_or_site(running):
+    assert running.request("GET", f"/open?token={TOKEN}", host="evil.example", cookie=False)[0].status == 403
+    headers = {"Sec-Fetch-Site": "cross-site"}
+    assert running.request("GET", f"/open?token={TOKEN}", cookie=False, headers=headers)[0].status == 403
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND", "FOO"])
+def test_any_method_but_get_and_head_is_not_allowed(running, method):
+    response, body = running.request(method, "/")
+    assert response.status == 405
+    assert response.getheader("Allow") == "GET, HEAD"
+    assert response.getheader("Cache-Control") == "no-store"
+    assert response.getheader("Content-Security-Policy").startswith("default-src 'none';")
+    assert "changes nothing" in body
+    assert running.loads == []
+
+
+def test_a_handler_has_no_other_attribute_it_was_not_given():
+    with pytest.raises(AttributeError, match="elsewhere"):
+        server.Handler.__getattr__(object.__new__(server.Handler), "elsewhere")
+
+
+def test_the_server_logs_no_request_line_so_the_token_never_reaches_its_log(running, capfd):
+    running.request("GET", f"/open?token={TOKEN}", cookie=False)
+    running.request("GET", "/")
+    running.request("GET", "/open?token=wrong", cookie=False)
+    out, err = capfd.readouterr()
+    assert TOKEN not in out + err and "GET /" not in out + err
+
+
+def test_a_connection_that_sends_nothing_is_dropped():
+    assert server.CockpitServer.__init__.__defaults__[-1] == server.CONN_TIMEOUT_S == 30
+    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])), conn_timeout=0.2)
+    thread = serve(httpd)
+    try:
+        with socket.create_connection(("127.0.0.1", httpd.port), timeout=5) as idle:
+            started = time.monotonic()
+            assert idle.recv(1024) == b""  # closed by the server, not timed out here
+            assert time.monotonic() - started < 4
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
+def test_a_model_that_cannot_be_built_is_an_error_page():
+    def broken():
+        raise ValueError("config.toml: [ttl_s] roster must be a whole number")
+
+    httpd = server.CockpitServer(TOKEN, model.Kept(broken))
+    thread = serve(httpd)
+    try:
+        response, body = Running(httpd).request("GET", "/")
+        assert response.status == 500
+        assert "could not read h2h-advisor&#x27;s config or cache" in body and "roster must be" in body
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
+def test_the_server_stops_after_its_idle_time():
+    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+    port = httpd.port
+    started = time.monotonic()
+    server.serve_until_idle(httpd, idle_s=0.3, poll_s=0.05)
+    assert time.monotonic() - started < 5
+    with pytest.raises(OSError), socket.create_connection(("127.0.0.1", port), timeout=1):
+        pass
+
+
+@pytest.mark.parametrize(("path", "cookie"), [("/", True), (f"/open?token={TOKEN}", False)])
+def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, cookie):
+    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+    up = Running(httpd)
+    thread = threading.Thread(target=server.serve_until_idle, args=(httpd, 0.6, 0.05), daemon=True)
+    thread.start()
+    for _ in range(6):  # 1.2 s of requests, twice the idle time
+        time.sleep(0.2)
+        assert up.request("GET", path, cookie=cookie)[0].status in (200, 303)
+        up.request("GET", "/", cookie=False)  # refused: no cookie
+    assert thread.is_alive()
+    for _ in range(8):  # only refused requests and pings from here: they do not keep it up
+        time.sleep(0.2)
+        with contextlib.suppress(OSError):
+            up.request("GET", "/", cookie=False)
+            up.request("GET", "/ping?nonce=n", cookie=False)
+    assert not thread.is_alive()  # gone 1.6 s after the last owner's request, while pings came
+
+
+def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit(monkeypatch):
+    handlers = []
+    monkeypatch.setattr(server.signal, "signal", lambda sig, handler: handlers.append((sig, handler)))
+    done = threading.Thread(target=server.main, kwargs={"idle_s": 1.0}, daemon=True)
+    done.start()
+    path = paths.cockpit_file()
+    deadline = time.monotonic() + 5
+    while server.read_state(path) is None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    state = server.read_state(path)
+    assert state is not None and state.pid == os.getpid()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert state.url == f"http://127.0.0.1:{state.port}/open?token={state.token}"
+    assert launch.answers(state)
+    done.join(timeout=10)
+    assert not done.is_alive() and not path.exists()
+    assert not launch.answers(state)
+    assert handlers == [(signal.SIGTERM, server._stop)]
+
+
+def test_a_terminated_server_process_removes_its_state_file():
+    proc = subprocess.Popen([sys.executable, "-m", "h2h_advisor.cockpit"])  # the tests' home, from the env
+    path = paths.cockpit_file()
+    try:
+        deadline = time.monotonic() + 15
+        while server.read_state(path) is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        state = server.read_state(path)
+        assert state is not None and state.pid == proc.pid and launch.answers(state)
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=10) == 0
+        assert not path.exists()
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_sigterm_unwinds_the_server_so_it_removes_its_state_file(monkeypatch):
+    seen = []
+
+    def serve(httpd, idle_s, poll_s):
+        seen.append(server.read_state(paths.cockpit_file()))
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(5)  # the handler raises here, in the main thread
+        httpd.server_close()
+
+    monkeypatch.setattr(server, "serve_until_idle", serve)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(SystemExit) as stopped:
+            server.main()
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert stopped.value.code == 0
+    assert seen[0] is not None and seen[0].pid == os.getpid()
+    assert not paths.cockpit_file().exists()
+
+
+def test_a_state_file_that_is_not_the_servers_reads_as_none(tmp_path):
+    bad = tmp_path / "cockpit.json"
+    bad.write_text('{"pid": "x"}')
+    assert server.read_state(bad) is None
+    assert server.read_state(tmp_path / "missing.json") is None
+
+
+def test_module_entry_point_runs_the_server(monkeypatch):
+    monkeypatch.setattr(server, "main", lambda: 7)
+    with pytest.raises(SystemExit) as exit_:
+        runpy.run_module("h2h_advisor.cockpit", run_name="__main__")
+    assert exit_.value.code == 7
+
+
+# -- the launcher ---------------------------------------------------------------------
+
+
+def _start_in_thread(started: list):
+    """A ``start`` for ``launch.ensure``: a server in this process, its state recorded."""
+
+    def start() -> int:
+        httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+        started.append((httpd, serve(httpd)))
+        pid = os.getpid()  # alive, as a started server's pid is
+        server.write_state(paths.cockpit_file(), server.ServerState(pid, httpd.port, TOKEN, NOW.isoformat()))
+        return pid
+
+    return start
+
+
+@pytest.fixture
+def started():
+    servers: list = []
+    yield servers
+    for httpd, thread in servers:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
+def test_the_launcher_reuses_a_live_server_and_replaces_a_dead_one(started):
+    with socket.socket() as probe:  # a port nothing listens on any more
+        probe.bind(("127.0.0.1", 0))
+        dead = probe.getsockname()[1]
+    server.write_state(paths.cockpit_file(), server.ServerState(1, dead, "old", NOW.isoformat()))
+
+    first = launch.ensure(_start_in_thread(started))
+    assert first.reused is False and len(started) == 1
+    assert first.url == f"http://127.0.0.1:{started[0][0].port}/open?token={TOKEN}"
+
+    again = launch.ensure(_start_in_thread(started))
+    assert again == launch.Opened(first.url, reused=True) and len(started) == 1
+
+
+def test_open_cockpit_opens_the_browser_unless_told_not_to(started, monkeypatch):
+    opened = []
+    monkeypatch.setattr(launch.webbrowser, "open", lambda url: opened.append(url) or True)
+    result = launch.open_cockpit(start=_start_in_thread(started))
+    assert result == {"url": opened[0], "reused": False, "opened": True}
+    assert launch.open_cockpit(open_browser=False, start=_start_in_thread(started)) == {
+        "url": opened[0],
+        "reused": True,
+        "opened": False,
+    }
+    assert len(opened) == 1
+
+
+def test_a_live_server_that_is_not_the_one_started_is_not_taken_for_it(started):
+    live = _start_in_thread(started)
+
+    def start_another() -> int:  # the state file names a live server, but not this start's
+        live()
+        return 1
+
+    with pytest.raises(RuntimeError, match="did not start"):
+        launch.ensure(start_another, wait_s=0.3, sleep=lambda s: time.sleep(0.01))
+
+
+def test_another_server_on_the_recorded_port_is_not_the_cockpit():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Other(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"something else")
+
+        def log_message(self, *args):
+            pass
+
+    other = HTTPServer(("127.0.0.1", 0), Other)
+    thread = threading.Thread(target=other.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        assert not launch.answers(server.ServerState(1, other.server_address[1], TOKEN, NOW.isoformat()))
+    finally:
+        other.shutdown()
+        other.server_close()
+        thread.join()
+
+
+def test_a_stranger_answering_on_the_recorded_port_is_not_adopted_and_never_sees_the_token(started):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = []
+
+    class Stranger(BaseHTTPRequestHandler):  # answers what the old ping answered: a constant
+        def do_GET(self):
+            seen.append((self.path, dict(self.headers)))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"h2h-advisor-cockpit")
+
+        def log_message(self, *args):
+            pass
+
+    stranger = HTTPServer(("127.0.0.1", 0), Stranger)
+    thread = threading.Thread(target=stranger.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        old = server.ServerState(os.getpid(), stranger.server_address[1], "old-token", NOW.isoformat())
+        server.write_state(paths.cockpit_file(), old)  # a live pid, and a port that answers
+        opened = launch.ensure(_start_in_thread(started))
+    finally:
+        stranger.shutdown()
+        stranger.server_close()
+        thread.join()
+    assert opened.reused is False and len(started) == 1
+    assert seen and all("old-token" not in path and "Cookie" not in headers for path, headers in seen)
+
+
+def test_a_recorded_pid_that_is_not_alive_is_never_reused(started, monkeypatch):
+    first = launch.ensure(_start_in_thread(started))
+    monkeypatch.setattr(launch, "alive", lambda pid: False)  # the server answers, but its pid is gone
+    again = launch.ensure(_start_in_thread(started))
+    assert again.reused is False and len(started) == 2 and again.url != first.url
+
+
+def test_alive_is_a_live_process_of_this_user(monkeypatch):
+    assert launch.alive(os.getpid())
+    assert not launch.alive(0) and not launch.alive(-1)  # process groups, not a process
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    assert not launch.alive(gone.pid)
+
+    def denied(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(launch.os, "kill", denied)  # another user's process
+    assert not launch.alive(os.getpid())
+
+
+def test_the_launchers_ping_goes_straight_to_the_server_whatever_proxy_the_environment_names(started, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    proxied = []
+
+    class Proxy(BaseHTTPRequestHandler):  # records what reaches it, answers nothing useful
+        def do_GET(self):
+            proxied.append(self.path)
+            self.send_response(502)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    proxy = HTTPServer(("127.0.0.1", 0), Proxy)
+    thread = threading.Thread(target=proxy.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        _start_in_thread(started)()
+        assert launch.answers(server.read_state(paths.cockpit_file()))
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        thread.join()
+    assert proxied == []
+
+
+def test_two_launchers_at_once_start_one_server(started):
+    start = _start_in_thread(started)
+
+    def slow_start() -> int:  # long enough for the other launcher to look for a server meanwhile
+        time.sleep(0.3)
+        return start()
+
+    opened: list[launch.Opened] = []
+    launchers = [threading.Thread(target=lambda: opened.append(launch.ensure(slow_start))) for _ in range(2)]
+    for t in launchers:
+        t.start()
+    for t in launchers:
+        t.join(timeout=20)
+    assert len(started) == 1
+    assert sorted(o.reused for o in opened) == [False, True] and opened[0].url == opened[1].url
+
+
+def test_a_server_that_never_answers_is_an_error(monkeypatch):
+    with pytest.raises(RuntimeError, match="did not start") as failed:
+        launch.ensure(lambda: 99, wait_s=0.2, sleep=lambda s: time.sleep(0.01))
+
+    def ensure(start):
+        raise failed.value
+
+    monkeypatch.setattr(launch, "ensure", ensure)
+    result = launch.open_cockpit(start=lambda: 99)
+    assert set(result) == {"error"} and "cockpit.log" in result["error"]
+
+
+def test_the_launcher_starts_the_server_module_detached(monkeypatch):
+    seen = {}
+
+    class Proc:
+        pid = 31337
+
+    def popen(argv, **kwargs):
+        seen.update(argv=argv, **kwargs)
+        return Proc()
+
+    monkeypatch.setattr(launch.subprocess, "Popen", popen)
+    log = paths.cockpit_log()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("from before\n")
+    log.chmod(0o644)
+    assert launch.start_server() == 31337
+    assert stat.S_IMODE(log.stat().st_mode) == 0o600  # the log is the owner's only
+    assert log.read_text() == "from before\n"  # appended to, not replaced
+    assert seen["argv"][1:] == ["-m", "h2h_advisor.cockpit"]
+    assert seen["start_new_session"] is True and seen["stdin"] is launch.subprocess.DEVNULL
+    assert paths.cockpit_log().exists()
