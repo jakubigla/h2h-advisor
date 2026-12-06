@@ -6,8 +6,10 @@ when `H2H_ADVISOR_HOME` is set. No file means every default applies.
 ## Schema
 
 An unknown table, an unknown key in `[global]`, a league table, `[limits]`, `[ttl_s]` or `[presentation]`, or a value of
-the wrong type (`never_drop` not a list of names, an `[aliases]` value not a name, a `[ttl_s]` value not whole seconds)
-fails loading, and then every tool errors.
+the wrong type (`never_drop` not a list of names, an `[aliases]` value not a name, a `[ttl_s]` value or a count such as
+`stream_slots`, `max_adds`, `light_day_max_games` or a `[limits]` page cap not a whole number, `drop_margin`, the
+`rotation_*` minutes or a `[limits]` delay not a number, `bbm_league_id` not text) fails loading, and then every tool
+errors. An unquoted `bbm_league_id = 30101` is read as `"30101"`.
 
 ```toml
 [global]
