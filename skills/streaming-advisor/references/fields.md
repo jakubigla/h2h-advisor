@@ -35,7 +35,8 @@
   `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to
   make it; `claim` / `if_free` for a waiver player; `contested`, below), `objective`: `categories` (it maximised
   expected categories in this week's chase categories; each move's `gain` is in categories) or `one_win` (matchup
-  win probability; `gain` in probability).
+  win probability; `gain` in probability, with a conceded punt held at its current chance, so the gains can add up
+  to more than `matchup_win_prob` rises; a plan never lowers the real chance).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
   usable games me vs opponent, light days, no-game days, close categories, kept-off-drop-list players,
   "Your notes" - the user's active notes and week build with `#id`, until when and why, and "Only <names>
