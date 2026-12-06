@@ -212,16 +212,25 @@ def test_advisor_skills_do_not_assume_basketball_monster(name):
     assert "in Yahoo mode" in text
 
 
+GUIDE = ROOT / "docs" / "guide"
+
+
 def readme() -> str:
     return (ROOT / "README.md").read_text(encoding="utf-8")
 
 
-def test_readme_config_example_loads(tmp_path):
+def guide(page: str) -> str:
+    return (GUIDE / page).read_text(encoding="utf-8")
+
+
+def test_config_example_loads(tmp_path):
     from h2h_advisor.analysis.build import build_from_config
     from h2h_advisor.config import load_config
 
-    blocks = re.findall(r"```toml\n(.*?)```", readme(), re.DOTALL)
-    assert len(blocks) == 1, "the README has exactly one config example"
+    pages = [readme(), *(p.read_text(encoding="utf-8") for p in sorted(GUIDE.glob("*.md")))]
+    blocks = [b for text in pages for b in re.findall(r"```toml\n(.*?)```", text, re.DOTALL)]
+    assert len(blocks) == 1, "the docs hold exactly one config example"
+    assert "```toml" in guide("configuration.md")
     path = tmp_path / "config.toml"
     path.write_text(blocks[0], encoding="utf-8")
     config = load_config(path)
@@ -232,10 +241,9 @@ def test_readme_config_example_loads(tmp_path):
         build_from_config(league.build)
 
 
-def test_readme_says_basketball_monster_is_optional_and_what_yahoo_mode_gives_up():
-    text = readme()
-    assert "A Basketball Monster membership: optional" in text
-    section = text.split("## Yahoo or Basketball Monster\n", 1)[1].split("\n## ", 1)[0]
+def test_docs_say_basketball_monster_is_optional_and_what_yahoo_mode_gives_up():
+    assert "A Basketball Monster membership: optional" in guide("install.md")
+    section = guide("projections.md").split("# Yahoo or Basketball Monster\n", 1)[1]
     for phrase in (
         '`projections = "yahoo"`, the default',
         "No Basketball Monster tags",
@@ -247,21 +255,36 @@ def test_readme_says_basketball_monster_is_optional_and_what_yahoo_mode_gives_up
         assert phrase in section, phrase
 
 
-def test_readme_links_point_to_repo_files():
-    targets = re.findall(r'(?:src|srcset|href)="([^"#:]+)"', readme())
-    targets += re.findall(r"\]\(([^)#:\s]+)\)", readme())
-    assert targets
-    for target in targets:
-        assert (ROOT / target).exists(), target
+@pytest.mark.parametrize("page", ["README.md", *(f"docs/guide/{p.name}" for p in sorted(GUIDE.glob("*.md")))])
+def test_doc_links_point_to_repo_files_and_headings(page):
+    path = ROOT / page
+    text = path.read_text(encoding="utf-8")
+    links = re.findall(r'(?:src|srcset|href)="([^":]+)"', text) + re.findall(r"\]\(([^):\s]+)\)", text)
+    assert links
+    for link in links:
+        target, _, anchor = link.partition("#")
+        file = (path.parent / target).resolve() if target else path
+        assert file.exists(), link
+        if anchor and file.suffix == ".md":
+            heads = re.findall(r"^#+ (.+)$", file.read_text(encoding="utf-8"), re.MULTILINE)
+            slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in heads}
+            assert anchor in slugs, link
 
 
-def test_readme_names_every_tool_and_desktop_config():
-    text = readme()
+def test_readme_links_every_guide_page_and_each_links_back():
+    for page in GUIDE.glob("*.md"):
+        assert f"docs/guide/{page.name}" in readme(), page.name
+        assert "[← README](../../README.md)" in page.read_text(encoding="utf-8"), page.name
+
+
+def test_docs_name_every_tool_and_desktop_config():
+    tools = guide("tools.md")
     for tool in server_tools():
-        assert f"`{tool}`" in text, tool
-    assert "claude_desktop_config.json" in text
-    assert "claude plugin install h2h-advisor@h2h-advisor" in text
-    assert "/h2h-advisor:setup" in text
+        assert f"`{tool}`" in tools, tool
+    assert "claude_desktop_config.json" in guide("install.md")
+    for text in (readme(), guide("install.md")):
+        assert "claude plugin install h2h-advisor@h2h-advisor" in text
+        assert "/h2h-advisor:setup" in text
 
 
 # SHA-256 of the casefolded real league and team names that must never be
