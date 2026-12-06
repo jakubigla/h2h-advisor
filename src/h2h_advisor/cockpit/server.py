@@ -220,7 +220,12 @@ class Handler(BaseHTTPRequestHandler):
     def _not_allowed(self) -> None:
         self._message(HTTPStatus.METHOD_NOT_ALLOWED, "Not allowed", READ_ONLY_METHODS, {"Allow": ALLOWED})
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_TRACE = do_CONNECT = _not_allowed
+    def __getattr__(self, name: str) -> Callable[[], None]:
+        """Any other method a client names (``do_<METHOD>``, a made-up one too) is 405, not the
+        standard library's bare 501."""
+        if name.startswith("do_"):
+            return self._not_allowed
+        raise AttributeError(name)
 
 
 FORBIDDEN = "Open the cockpit with h2h-advisor cockpit in a terminal, or by asking Claude to open it."

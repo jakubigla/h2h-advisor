@@ -475,12 +475,20 @@ def test_the_token_url_is_refused_from_another_host_or_site(running):
     assert running.request("GET", f"/open?token={TOKEN}", cookie=False, headers=headers)[0].status == 403
 
 
-@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND", "FOO"])
 def test_any_method_but_get_and_head_is_not_allowed(running, method):
     response, body = running.request(method, "/")
     assert response.status == 405
     assert response.getheader("Allow") == "GET, HEAD"
+    assert response.getheader("Cache-Control") == "no-store"
+    assert response.getheader("Content-Security-Policy").startswith("default-src 'none';")
     assert "changes nothing" in body
+    assert running.loads == []
+
+
+def test_a_handler_has_no_other_attribute_it_was_not_given():
+    with pytest.raises(AttributeError, match="elsewhere"):
+        server.Handler.__getattr__(object.__new__(server.Handler), "elsewhere")
 
 
 def test_the_server_logs_no_request_line_so_the_token_never_reaches_its_log(running, capfd):
