@@ -271,7 +271,8 @@ def home(model: Envelope, now: datetime, nonce: str) -> str:
         week = (brief.get("analysis") or {}).get("analysis")
         measured, as_is, with_moves = _headline(brief)
         nxt = league["todo"][0] if league["todo"] else None
-        notices = _tag(f"{len(league['notices'])} notices", "stale") if league["notices"] else ""
+        count = len(league["notices"])
+        notices = _tag(f"{count} notice{'' if count == 1 else 's'}", "stale") if count else ""
         rows.append(
             _row(
                 f'<a href="/league/{_e(league["league_id"])}">{_e(league["name"])}</a>{notices}'

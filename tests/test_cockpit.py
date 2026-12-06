@@ -191,8 +191,14 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert "Wed 25 Nov: Add Hot Pickup, dropping Bench Wing" in page
     assert 'oldest 3 h ago<span class="tag stale">2 stale</span>' in page
     assert 'oldest 20 min ago<span class="tag fresh">fresh</span>' in page
-    assert "1 notices" in page
+    assert ">1 notice<" in page
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
+
+
+def test_home_counts_a_leagues_notices_in_its_badge():
+    two = league_view(notices=[CACHE_ONLY_NOTICE, "the free agents are missing"])
+    page = render.home(cockpit([two, one_win_league()]), NOW, "n0nce")
+    assert ">2 notices<" in page and ">1 notice<" not in page and ">0 notices<" not in page
 
 
 def test_a_league_page_holds_every_advisor_of_that_league():
