@@ -8,17 +8,21 @@
   ``/league/<id>`` (one league; 404 for one the cache does not list).
 - The model is ``model.Kept``: the cache-only Advisor's cockpit, rebuilt at most once a minute.
 - Its state (pid, port, token, started) goes to ``paths.cockpit_file()`` (mode 0600); it exits
-  after ``IDLE_S`` without a request.
+  after ``IDLE_S`` without a request, or on SIGTERM, and removes the file either way.
+- ``/ping?nonce=<n>`` needs no cookie: it answers ``proof(token, n)``, an HMAC, so the launcher
+  learns the server holds the token without sending it.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import signal
 import threading
 import time
 from collections.abc import Callable
@@ -37,7 +41,6 @@ HOST = "127.0.0.1"
 IDLE_S = 2 * 3600
 CONN_TIMEOUT_S = 30.0  # a connection that sends nothing is dropped
 COOKIE = "h2h_cockpit"
-PING = b"h2h-advisor-cockpit"
 LEAGUE_PATH = re.compile(r"/league/([0-9]{1,20})")
 ALLOWED = "GET, HEAD"
 
@@ -172,13 +175,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/open":
             self._open(url.query)
             return
+        if url.path == "/ping":
+            self._ping(url.query)
+            return
         if not self._cookie_ok():
             self._refuse()
             return
         self.server.last_request = time.monotonic()
-        if url.path == "/ping":
-            self._send(HTTPStatus.OK, PING, type_="text/plain")
-            return
         match = LEAGUE_PATH.fullmatch(url.path)
         if url.path != "/" and match is None:
             self._message(HTTPStatus.NOT_FOUND, "Not found", NOT_FOUND)
@@ -207,6 +210,13 @@ class Handler(BaseHTTPRequestHandler):
         cookie = f"{COOKIE}={self.server.token}; HttpOnly; SameSite=Strict; Path=/"
         self._send(HTTPStatus.SEE_OTHER, b"", headers={"Location": "/", "Set-Cookie": cookie})
 
+    def _ping(self, query: str) -> None:
+        nonce = parse_qs(query).get("nonce", [""])[0]
+        if not nonce:
+            self._refuse()
+            return
+        self._send(HTTPStatus.OK, proof(self.server.token, nonce), type_="text/plain")
+
     def _not_allowed(self) -> None:
         self._message(HTTPStatus.METHOD_NOT_ALLOWED, "Not allowed", READ_ONLY_METHODS, {"Allow": ALLOWED})
 
@@ -224,6 +234,15 @@ def _nonce() -> str:
     return secrets.token_urlsafe(16)
 
 
+def proof(token: str, nonce: str) -> str:
+    """What ``/ping`` answers to ``nonce``: only a holder of ``token`` can give it."""
+    return hmac.new(token.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+
+
+def _stop(signum: int, frame: object) -> None:
+    raise SystemExit(0)  # unwinds through main's finally, which removes the state file
+
+
 def serve_until_idle(httpd: CockpitServer, idle_s: float, poll_s: float = 5.0) -> None:
     """Serve until ``idle_s`` pass without a request, then stop and close the socket."""
     thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True)
@@ -239,11 +258,12 @@ def serve_until_idle(httpd: CockpitServer, idle_s: float, poll_s: float = 5.0) -
 
 def main(idle_s: float = IDLE_S) -> int:
     """The detached server process: bind, record the state file, serve until idle."""
+    signal.signal(signal.SIGTERM, _stop)  # a logout or a kill still removes the state file
     httpd = CockpitServer(secrets.token_urlsafe(32))
     state = ServerState(os.getpid(), httpd.port, httpd.token, datetime.now(UTC).isoformat())
     path = paths.cockpit_file()
-    write_state(path, state)
     try:
+        write_state(path, state)
         serve_until_idle(httpd, idle_s, poll_s=min(5.0, idle_s / 4))
     finally:
         if read_state(path) == state:  # a newer server may have taken the file

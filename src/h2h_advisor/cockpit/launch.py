@@ -1,14 +1,18 @@
 """Start or reuse the cockpit server: ``h2h-advisor cockpit`` and the ``open_cockpit`` tool.
 
-A server that answers on the port its state file names is reused. Otherwise a new one is
-started detached (its own session, so it outlives the caller) and waited for until it
-answers. Nothing here loads a page from any site: the only request is the ping to 127.0.0.1.
+A server is reused when the pid its state file names is alive and the server on the port it
+names proves it holds the recorded token (``answers``). Otherwise a new one is started
+detached (its own session, so it outlives the caller) and waited for until it answers.
+Nothing here loads a page from any site: the only request is the ping to 127.0.0.1, and it
+carries a nonce, never the token.
 """
 
 from __future__ import annotations
 
 import fcntl
+import hmac
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -19,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from h2h_advisor import paths
-from h2h_advisor.cockpit.server import COOKIE, HOST, PING, ServerState, read_state
+from h2h_advisor.cockpit.server import HOST, ServerState, proof, read_state
 
 START_WAIT_S = 15.0
 
@@ -31,18 +35,30 @@ class Opened:
 
 
 def answers(state: ServerState, timeout: float = 2.0) -> bool:
-    """True when the server the state file names is up and is the cockpit."""
+    """True when the server on the recorded port proves it holds the recorded token: it
+    answers a fresh nonce with its HMAC, so a stranger on that port learns nothing."""
+    nonce = secrets.token_hex(16)
     req = urllib.request.Request(
-        f"http://{HOST}:{state.port}/ping",
-        headers={"Cookie": f"{COOKIE}={state.token}", "Host": f"{HOST}:{state.port}"},
+        f"http://{HOST}:{state.port}/ping?nonce={nonce}", headers={"Host": f"{HOST}:{state.port}"}
     )
     # Straight to 127.0.0.1: no proxy from the environment.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(req, timeout=timeout) as r:
-            return r.status == 200 and r.read() == PING
+            return r.status == 200 and hmac.compare_digest(r.read(), proof(state.token, nonce).encode())
     except OSError:
         return False
+
+
+def alive(pid: int) -> bool:
+    """True when ``pid`` is a live process of this user."""
+    if pid <= 0:  # 0 and below name process groups, not one process
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:  # gone, or another user's
+        return False
+    return True
 
 
 def start_server() -> int:
@@ -74,7 +90,7 @@ def ensure(
     with open(path.with_suffix(".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one launcher at a time starts a server
         state = read_state(path)
-        if state is not None and answers(state):
+        if state is not None and alive(state.pid) and answers(state):
             return Opened(state.url, reused=True)
         pid = start()
         deadline = time.monotonic() + wait_s

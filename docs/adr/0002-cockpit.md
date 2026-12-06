@@ -38,8 +38,11 @@ An on-demand localhost server with a cache-only advisor. `h2h-advisor cockpit` a
   HttpOnly, SameSite=Strict cookie. Every other request needs that cookie and a Host of
   `127.0.0.1:<port>` or `localhost:<port>` (no DNS rebinding), else 403, as is a request the
   browser marks cross-site. GET and HEAD only; any other method is 405.
-- **Gone when idle:** it exits after 2 hours without a request. Its pid, port, token and start
-  time sit in `<data>/cockpit.json` (mode 0600), which the launcher reads to reuse it.
+- **Gone when idle:** it exits after 2 hours without a request, or on SIGTERM. Its pid, port,
+  token and start time sit in `<data>/cockpit.json` (mode 0600), removed when it exits. The
+  launcher reuses it only when that pid is alive and the server proves it holds the token: it
+  answers the launcher's nonce with an HMAC under the token, so the token is never sent to
+  whatever holds the port.
 - **Server-side pages**, standard library only (`http.server`), every value escaped, one inline
   stylesheet under a per-response CSP nonce, no script, nothing fetched from the network.
 - **A cache-only advisor** (`Advisor.cached`): its session factory refuses to open a browser, it

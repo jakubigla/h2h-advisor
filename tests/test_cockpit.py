@@ -11,8 +11,11 @@ import contextlib
 import http.client
 import os
 import runpy
+import signal
 import socket
 import stat
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -439,7 +442,11 @@ def test_pages_need_the_cookie_and_answer_with_a_strict_policy(running):
             received += chunk
     head, _, rest = received.partition(b"\r\n\r\n")
     assert head.startswith(b"HTTP/1.0 200") and rest == b""
-    assert running.request("GET", "/ping")[1] == server.PING.decode()
+    # the ping proves the token without a cookie; it needs a nonce and keeps no one's request up
+    response, body = running.request("GET", "/ping?nonce=abc", cookie=False)
+    assert response.status == 200 and body == server.proof(TOKEN, "abc") and TOKEN not in body
+    assert running.request("GET", "/ping", cookie=False)[0].status == 403
+    assert running.request("GET", "/ping?nonce=abc", cookie=False, host="evil.example")[0].status == 403
     assert running.loads == [1]  # the model is built once and kept between loads
 
 
@@ -525,7 +532,7 @@ def test_the_server_stops_after_its_idle_time():
         pass
 
 
-@pytest.mark.parametrize(("path", "cookie"), [("/ping", True), (f"/open?token={TOKEN}", False)])
+@pytest.mark.parametrize(("path", "cookie"), [("/", True), (f"/open?token={TOKEN}", False)])
 def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, cookie):
     httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
     up = Running(httpd)
@@ -536,15 +543,18 @@ def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, co
         assert up.request("GET", path, cookie=cookie)[0].status in (200, 303)
         up.request("GET", "/", cookie=False)  # refused: no cookie
     assert thread.is_alive()
-    for _ in range(8):  # only refused requests from here: they do not keep it up
+    for _ in range(8):  # only refused requests and pings from here: they do not keep it up
         time.sleep(0.2)
         with contextlib.suppress(OSError):
             up.request("GET", "/", cookie=False)
+            up.request("GET", "/ping?nonce=n", cookie=False)
     thread.join(timeout=5)
     assert not thread.is_alive()
 
 
-def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit():
+def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit(monkeypatch):
+    handlers = []
+    monkeypatch.setattr(server.signal, "signal", lambda sig, handler: handlers.append((sig, handler)))
     done = threading.Thread(target=server.main, kwargs={"idle_s": 1.0}, daemon=True)
     done.start()
     path = paths.cockpit_file()
@@ -559,6 +569,45 @@ def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit(
     done.join(timeout=10)
     assert not done.is_alive() and not path.exists()
     assert not launch.answers(state)
+    assert handlers == [(signal.SIGTERM, server._stop)]
+
+
+def test_a_terminated_server_process_removes_its_state_file():
+    proc = subprocess.Popen([sys.executable, "-m", "h2h_advisor.cockpit"])  # the tests' home, from the env
+    path = paths.cockpit_file()
+    try:
+        deadline = time.monotonic() + 15
+        while server.read_state(path) is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        state = server.read_state(path)
+        assert state is not None and state.pid == proc.pid and launch.answers(state)
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=10) == 0
+        assert not path.exists()
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_sigterm_unwinds_the_server_so_it_removes_its_state_file(monkeypatch):
+    seen = []
+
+    def serve(httpd, idle_s, poll_s):
+        seen.append(server.read_state(paths.cockpit_file()))
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(5)  # the handler raises here, in the main thread
+        httpd.server_close()
+
+    monkeypatch.setattr(server, "serve_until_idle", serve)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(SystemExit) as stopped:
+            server.main()
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert stopped.value.code == 0
+    assert seen[0] is not None and seen[0].pid == os.getpid()
+    assert not paths.cockpit_file().exists()
 
 
 def test_a_state_file_that_is_not_the_servers_reads_as_none(tmp_path):
@@ -584,7 +633,7 @@ def _start_in_thread(started: list):
     def start() -> int:
         httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
         started.append((httpd, serve(httpd)))
-        pid = 4242 + len(started)
+        pid = os.getpid()  # alive, as a started server's pid is
         server.write_state(paths.cockpit_file(), server.ServerState(pid, httpd.port, TOKEN, NOW.isoformat()))
         return pid
 
@@ -660,6 +709,57 @@ def test_another_server_on_the_recorded_port_is_not_the_cockpit():
         other.shutdown()
         other.server_close()
         thread.join()
+
+
+def test_a_stranger_answering_on_the_recorded_port_is_not_adopted_and_never_sees_the_token(started):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = []
+
+    class Stranger(BaseHTTPRequestHandler):  # answers what the old ping answered: a constant
+        def do_GET(self):
+            seen.append((self.path, dict(self.headers)))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"h2h-advisor-cockpit")
+
+        def log_message(self, *args):
+            pass
+
+    stranger = HTTPServer(("127.0.0.1", 0), Stranger)
+    thread = threading.Thread(target=stranger.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        old = server.ServerState(os.getpid(), stranger.server_address[1], "old-token", NOW.isoformat())
+        server.write_state(paths.cockpit_file(), old)  # a live pid, and a port that answers
+        opened = launch.ensure(_start_in_thread(started))
+    finally:
+        stranger.shutdown()
+        stranger.server_close()
+        thread.join()
+    assert opened.reused is False and len(started) == 1
+    assert seen and all("old-token" not in path and "Cookie" not in headers for path, headers in seen)
+
+
+def test_a_recorded_pid_that_is_not_alive_is_never_reused(started, monkeypatch):
+    first = launch.ensure(_start_in_thread(started))
+    monkeypatch.setattr(launch, "alive", lambda pid: False)  # the server answers, but its pid is gone
+    again = launch.ensure(_start_in_thread(started))
+    assert again.reused is False and len(started) == 2 and again.url != first.url
+
+
+def test_alive_is_a_live_process_of_this_user(monkeypatch):
+    assert launch.alive(os.getpid())
+    assert not launch.alive(0) and not launch.alive(-1)  # process groups, not a process
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    assert not launch.alive(gone.pid)
+
+    def denied(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(launch.os, "kill", denied)  # another user's process
+    assert not launch.alive(os.getpid())
 
 
 def test_a_server_that_never_answers_is_an_error(monkeypatch):
