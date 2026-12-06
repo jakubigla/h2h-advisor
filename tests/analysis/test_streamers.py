@@ -996,6 +996,25 @@ def test_one_win_scores_a_sunk_conceded_punt_held_at_its_base_chance():
     assert 0 < one_win.matchup_win_prob - one_win.base_win_prob < PLAN_MIN_GAIN
     assert 0 < target.target_prob - target.base_target_prob < PLAN_MIN_GAIN
     assert plan_adds(ctx, fas, pool).moves == []  # chased, BLK counts and the swap loses
+    # At 6 categories the real chance is the target's, not the matchup's: the swap lifts the
+    # matchup (65% -> 66%) but sinks P(6 or more) (20% -> 11%), so it is not planned.
+    six = plan_adds(ctx, fas, pool, target_cats=6, build=PUNT_BLK)
+    assert (six.moves, six.reason) == ([], "no move improves this week's outlook")
+
+
+def test_one_win_plan_credits_a_punted_category_it_is_winning():
+    # BLK is punted but won (64%): a free agent whose only stat is a block a game still lifts
+    # the matchup, and the plan counts it (#92). Freezing every punt would plan nothing.
+    ctx, fas, pool = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": StatLine(blk=1.0)},
+        my_totals=replace(_MINE, blk=5.0),
+        opp_totals=replace(_THEIRS, blk=4.15),
+        scoring_type="one_win",
+    )
+    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
+    assert (move.add.key, move.drop.key) == ("a", "D")
+    assert move.gain == pytest.approx(0.1701, abs=0.0001)
 
 
 def test_one_win_follow_up_never_lowers_the_real_chance():
@@ -1009,8 +1028,21 @@ def test_one_win_follow_up_never_lowers_the_real_chance():
         opp_totals=_THEIRS,
         scoring_type="one_win",
     )
-    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", Build(punt=frozenset({C.TO}), source="pinned"))
+    punt_to = Build(punt=frozenset({C.TO}), source="pinned")
+    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", punt_to)
     assert [(o.add.key, o.drop.key, o.follow_up) for o in options] == [("early", "D", None)]
+    # A lighter "late" (2 AST, 1 TO) is a stream on his own; after "early" (8 AST) the AST is
+    # safe, so his turnover is all he adds and the real chance falls: no follow-up.
+    ctx, fas, pool = streaming_ctx(
+        {"early": [day(0)], "late": [day(1), day(2)]},
+        fa_per_game={"early": StatLine(ast=8.0), "late": StatLine(ast=2.0, to=1.0)},
+        fa_values={"early": 2.0, "late": 1.5},
+        my_totals=replace(_MINE, to=60),
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", punt_to)
+    assert [(o.add.key, o.follow_up) for o in options] == [("early", None), ("late", None)]
 
 
 def test_one_win_needs_a_real_gain():
