@@ -221,9 +221,10 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   or `matchup_win_prob`, before and after). Date them like adds: today's are to do, later ones
   are to prepare, and the list changes with each day's games, so re-read before acting.
 - **Never propose a sit the engine did not list.** With `sit_reason` instead of `sits`, every
-  start is worth more than the games it costs, or (one-win) the sits that pay would lower the real
-  chance through a conceded punt: relay the reason. Benching by hand trades categories you are
-  winning for one you are not. Say so when the user asks to bench for TO.
+  start is worth more than the games it costs, or the sits that pay would sink a conceded punt and
+  lower the real chance (one-win) or the real expected categories won (categories): relay the
+  reason. Benching by hand trades categories you are winning for one you are not. Say so when the
+  user asks to bench for TO.
 - **A sit-only turnover chase needs TO in play: un-punt it with `set_week_build`.** A punted
   category at or below 50% earns no sit. When TO is punted for the season but a swing this week
   (roughly 25-50%) and the counting categories you lead are safe, store a week build without the
