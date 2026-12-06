@@ -2024,9 +2024,9 @@ def test_categories_league_starts_the_player_whose_categories_can_still_move(mak
     assert analyze_week_ctx(ctx).expected_cats_won >= analyze_week_ctx(replace(ctx, my_values=None)).expected_cats_won
 
 
-def test_one_win_league_lineup_counts_only_the_targeted_categories(make):
-    # REB is punted but projected won (59%): a categories league still counts it, while a
-    # one-win league aims at the five best other categories and leaves it out
+def test_a_punt_you_are_winning_counts_in_the_lineup_in_both_league_types(make):
+    # REB is punted but projected won (59%): both league types count it in the lineup, since a
+    # one-win league's targets take a won punt like any other category (#139)
     punt_reb = Config(leagues={A: LeagueConfig(build={"punt": ["REB"]})}, projections="bbm")
     values = {}
     for scoring in ("categories", "one_win"):
@@ -2035,6 +2035,29 @@ def test_one_win_league_lineup_counts_only_the_targeted_categories(make):
         ctx = _week_of(make(world, config=punt_reb)).ctx
         reb = next(o for o in analyze_week_ctx(ctx).categories if o.category is Category.REB)
         assert reb.win_prob > 0.5
+        values[scoring] = ctx.my_lineup_values[WING.key]
+    assert values["categories"] > 0.0
+    assert values["one_win"] > 0.0
+
+
+def test_one_win_league_lineup_values_only_the_targeted_categories(make):
+    # a player whose only category is outside the one-win targets (and not punted) is worth
+    # nothing in a one-win lineup, while a categories league counts him
+    from h2h_advisor.analysis.build import Build, one_win_targets
+
+    def off_target(ctx):
+        targets = set(one_win_targets(Build(), analyze_week_ctx(ctx).categories))
+        return [c for c in NINE_CAT if c not in targets]
+
+    off = off_target(_week_of(make(_crowded_util("one_win"))).ctx)
+    assert off
+    values = {}
+    for scoring in ("categories", "one_win"):
+        world = _crowded_util(scoring)
+        world.ros_edit = {WING.name: {"cats": {off[0]: 2.0}}}
+        ctx = _week_of(make(world)).ctx
+        if scoring == "one_win":
+            assert off[0] in off_target(ctx)
         values[scoring] = ctx.my_lineup_values[WING.key]
     assert values["categories"] > 0.0
     assert values["one_win"] == 0.0
@@ -3006,9 +3029,12 @@ def test_the_as_rostered_odds_are_the_odds_against_a_passive_opponent(make):
 
 def test_the_as_rostered_odds_are_the_old_ones_when_their_add_swings_a_contested_category(make):
     # one-win league, Spare Guard and Bench Wing contest my Util; Hot Pickup steals 5 a game,
-    # so their add of him moves STL, and with it who I start
+    # so their add of him moves STL, and with it who I start. Bench Wing's second category is
+    # TO, outside the targets: REB, a won punt, is now a target (#139) and would make the two
+    # league types start the same player.
     def world() -> World:
         w = _crowded_util("one_win")
+        w.ros_edit = {**w.ros_edit, WING.name: {"cats": {Category.STL: 2.0, Category.TO: 1.0}}}
         w.lines = {**w.lines, HOT.name: replace(line(HOT.pts), stl=5.0)}
         w.matchups[A] = replace(matchup(A), my_totals=replace(line(300, 120, 70, 30), blk=200.0, stl=25.0))
         return w
