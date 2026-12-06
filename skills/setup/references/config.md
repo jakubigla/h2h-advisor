@@ -5,7 +5,9 @@ when `H2H_ADVISOR_HOME` is set. No file means every default applies.
 
 ## Schema
 
-An unknown table, or an unknown key in `[global]`, a league table or `[limits]`, fails loading, and then every tool errors.
+An unknown table, an unknown key in `[global]`, a league table, `[limits]`, `[ttl_s]` or `[presentation]`, or a value of
+the wrong type (`never_drop` not a list of names, an `[aliases]` value not a name, a `[ttl_s]` value not whole seconds)
+fails loading, and then every tool errors.
 
 ```toml
 [global]
@@ -33,8 +35,9 @@ never_drop = []                      # added to the global list for this league
 # delay_min_s = 4.0
 # delay_max_s = 9.0
 
-# [ttl_s]                            # cache lifetimes in seconds: settings, matchup, roster,
-# matchup = 1200                     # free_agents, bbm_day, bbm_week, bbm_ros, espn_minutes, espn_schedule
+# [ttl_s]                            # cache lifetimes in whole seconds, only these keys: settings,
+# matchup = 1200                     # matchup, standings, adds, roster, free_agents, bbm_day, bbm_week,
+#                                    # bbm_ros, espn_minutes, espn_schedule
 
 # [aliases]                          # player name as one site spells it = canonical name
 # "Nic Claxton" = "Nicolas Claxton"

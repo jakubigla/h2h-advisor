@@ -122,6 +122,28 @@ def test_a_table_set_as_a_plain_value_is_a_value_error_naming_it(home, text, whe
     assert str(paths.config_file()) in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("[global]\nnever_drop = 5\n", "[global] never_drop must be a list of names"),
+        ('[league."123"]\nnever_drop = 5\n', "[league.123] never_drop must be a list of names"),
+        ('[global]\nnever_drop = ["Nikola Jokic", 1]\n', "[global] never_drop must be a list of names"),
+        ('[aliases]\n"Nic Claxton" = 1\n', '[aliases] "Nic Claxton" must be set to a player\'s name'),
+        ('[aliases]\n"Nic Claxton" = { name = "Nicolas Claxton" }\n', '[aliases] "Nic Claxton" must be set'),
+        ('[ttl_s]\nroster = "x"\n', "[ttl_s] roster must be a whole number of seconds"),
+        ("[ttl_s]\nroster = 1.5\n", "[ttl_s] roster must be a whole number of seconds"),
+        ("[ttl_s]\nroster = true\n", "[ttl_s] roster must be a whole number of seconds"),
+        ("[ttl_s]\nrostr = 60\n", "[ttl_s] has unknown key(s) rostr"),
+    ],
+)
+def test_a_value_of_the_wrong_type_in_a_table_is_a_value_error_naming_it(home, text, names):
+    # each of these crashed with a TypeError or AttributeError, at load or at the first tool call
+    _write(text)
+    with pytest.raises(ValueError, match=re.escape(names)) as exc:
+        load_config()
+    assert str(paths.config_file()) in str(exc.value)
+
+
 def test_projection_source_defaults_to_yahoo(home):
     assert load_config().projections == "yahoo"
     _write("[global]\ndrop_margin = 0.3\n")
