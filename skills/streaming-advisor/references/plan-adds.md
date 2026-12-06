@@ -32,7 +32,8 @@ Each move has `on` (the first day it counts), `make_on` (the day to make it: `on
 before where lineup changes count from tomorrow), `usable_days` (games the add gives you from `on`),
 `drop_days_given_up` (what you lose by dropping him that day) and `gain` (what it added when
 picked, in the plan's `objective` units: expected categories in a `categories` plan,
-win-probability points in a `one_win` plan). Present them in `make_on` order: "Today: ...", "Sat: ...". Say what
+win-probability points in a `one_win` plan, with a conceded punt held at its current chance, so the
+gains can add up to more than `matchup_win_prob` rises; a plan never lowers the real chance). Present them in `make_on` order: "Today: ...", "Sat: ...". Say what
 today's moves are first; later ones are to prepare and may change as injuries and rest days
 move. `claim: true` means the add is on waivers now: bid (FAB) or claim now, since it must be in
 before `waiver_clear` whatever `make_on` says. The claim releases the drop when it processes, which

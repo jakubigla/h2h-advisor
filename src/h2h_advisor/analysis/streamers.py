@@ -661,6 +661,12 @@ def _evaluate(
     return _Swap(option, swapped, new)
 
 
+def _keeps_real_chance(scoring: _Scoring, swap: _Swap, base: WeekAnalysis) -> bool:
+    """One-win: a swap scored with conceded punts held may still sink one; it is offered only
+    when the real matchup win probability (nothing held) does not fall."""
+    return scoring.objective != "one_win" or round(swap.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
+
+
 def _sort_key(o: StreamerOption) -> tuple[float, str, str]:
     return (-o.score, o.add.key, o.drop.key)
 
@@ -682,7 +688,9 @@ def rank_streamers(
     Categories leagues: change in expected categories won, counting only the categories
     still in play this week (not punted, each clamped to the swing band by `in_play`). One-win
     leagues: change in matchup win probability, conceded categories (punted, at or below 50%)
-    frozen at their current win probability; a punted category you are winning counts. `parks` are players an IL slot can take (`park_candidates`),
+    frozen at their current win probability; a punted category you are winning counts, and a
+    swap that lowers the real win probability (nothing frozen) is not offered. `parks` are
+    players an IL slot can take (`park_candidates`),
     from the first day in `il_open` (the day each open slot is free): an add for one of
     them drops nobody (`park`) and counts only from that day. A player the opponent is
     modelled to add (`ctx.opp_modelled`) is offered only from the effective start, when they
@@ -739,7 +747,11 @@ def rank_streamers(
                 swaps.append(swap)
     if not swaps:
         return [], "no add fits an open lineup slot" if eligible else "no eligible free agent"
-    swaps = [s for s in swaps if s.option.delta_objective > _min_gain(scoring.objective)]
+    swaps = [
+        s
+        for s in swaps
+        if s.option.delta_objective > _min_gain(scoring.objective) and _keeps_real_chance(scoring, s, base)
+    ]
     if not swaps:
         return [], "no move improves this week's outlook"
     swaps.sort(key=lambda s: _sort_key(s.option))
@@ -782,12 +794,15 @@ def plan_adds(
     slot free by then; such a move drops nobody (`park`), so it needs only a clearly
     positive gain.
 
-    One-win leagues: matchup win probability. Categories leagues: expected categories won
+    One-win leagues: matchup win probability, conceded categories (punted, at or below 50%)
+    held at the base's win probability, as `rank_streamers` scores them; a move that lowers
+    the real chance (nothing held) is never planned. Categories leagues: expected categories won
     in the categories still in play (`in_play`), as `rank_streamers` ranks them; every category counts in the
     standings, so a matchup already likely won still has categories worth chasing, and
     the adds left are chained over the days (today's best, then a swap for whoever fits
     the next days). With `target_cats` the score is instead P(win at least that many
-    categories), for a user who wants a bigger win than the matchup needs (e.g. 6 of 9).
+    categories), for a user who wants a bigger win than the matchup needs (e.g. 6 of 9),
+    held and guarded the same way; `base_target_prob` and `target_prob` are reported raw.
 
     An add counts from his move day on and the drop leaves only from that day, so a
     player who plays today is not dropped before he has played. A move can drop an
@@ -806,12 +821,27 @@ def plan_adds(
         (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories" else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
+    # conceded categories (punted, at or below 50%) held at the base's win probability, as
+    # `rank_streamers` scores them: a gain there alone earns a one-win or target plan nothing
+    frozen = {o.category: o.win_prob for o in base.categories if conceded(build or Build(), o)}
+
+    def target_prob(a: WeekAnalysis, held: dict[Category, float]) -> float:
+        return prob_at_least([held.get(o.category, o.win_prob) for o in a.categories], target_cats or 0)
+
     def score(a: WeekAnalysis) -> float:
         if objective == "target":
-            return prob_at_least([o.win_prob for o in a.categories], target_cats or 0)
+            return target_prob(a, frozen)
         if objective == "categories":
             return sum(weights.get(o.category, 0.0) * in_play(o.win_prob) for o in a.categories)
-        return a.matchup_win_prob
+        return matchup_win_prob([frozen.get(o.category, o.win_prob) for o in a.categories])
+
+    def lowers_real_chance(new: WeekAnalysis, old: WeekAnalysis) -> bool:
+        """A one-win or target move scored on held conceded punts may still sink one: it is
+        never planned when the real chance (nothing held) falls."""
+        if objective == "categories":
+            return False
+        raw = (lambda a: target_prob(a, {})) if objective == "target" else (lambda a: a.matchup_win_prob)
+        return round(raw(new) - raw(old), 9) < 0
 
     def tiebreak(a: WeekAnalysis) -> float:
         """Raw expected categories: among plans `in_play` scores alike (a category past 90%
@@ -843,8 +873,8 @@ def plan_adds(
             moves=numbered,
             reason=reason,
             target_cats=target_cats,
-            base_target_prob=None if target_cats is None else score(base),
-            target_prob=None if target_cats is None else score(analysis),
+            base_target_prob=None if target_cats is None else target_prob(base, {}),
+            target_prob=None if target_cats is None else target_prob(analysis, {}),
             objective=objective,
         )
 
@@ -922,6 +952,8 @@ def plan_adds(
                         bar = min_gain
                     if gain < bar:
                         continue  # not worth what the drop costs
+                    if lowers_real_chance(new, state.analysis):
+                        continue  # it sinks a conceded punt more than it gains elsewhere
                     sure = day == (_claim_day(f, days) or day)  # no other team can take him first
                     marked = round(score(new) - (0.0 if sure else min_gain), 9)
                     key = (marked, tiebreak(new), sure, day.toordinal())
@@ -1075,6 +1107,7 @@ def _best_follow_up(
         )
         is not None
         and swap.option.delta_objective > _min_gain(scoring.objective)
+        and _keeps_real_chance(scoring, swap, first.analysis)
     ]
     return min(follow_ups, key=_sort_key, default=None)
 

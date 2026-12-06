@@ -17,6 +17,7 @@ from h2h_advisor.analysis.projection import projected_rest
 from h2h_advisor.analysis.streamers import (
     MIN_GAIN,
     MIN_WIN_PROB_GAIN,
+    PLAN_MIN_GAIN,
     IlMove,
     _swap,
     _take_slot,
@@ -892,6 +893,165 @@ def test_one_win_counts_a_punted_category_it_is_winning():
     assert blk > 0.75 and blk_after < 0.5
     assert after.matchup_win_prob < base.matchup_win_prob
     assert rank_streamers(ctx, fas, [m1], "rest_of_week", PUNT_BLK) == ([], "no move improves this week's outlook")
+
+
+def _blk_only_ctx():
+    """BLK is punted and lost (~4%); the one free agent's only stat is 3 BLK a game."""
+    return streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": StatLine(blk=3.0)},
+        my_totals=_MINE,
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+
+
+def test_one_win_plan_gives_no_credit_for_a_conceded_punt():
+    ctx, fas, pool = _blk_only_ctx()
+    assert rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK) == ([], "no move improves this week's outlook")
+    assert plan_adds(ctx, fas, pool).moves  # chased, the BLK is worth an add...
+    plan = plan_adds(ctx, fas, pool, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")  # ...conceded, it is not
+
+
+def test_target_plan_gives_no_credit_for_a_conceded_punt():
+    ctx, fas, pool = _blk_only_ctx()
+    chased = plan_adds(ctx, fas, pool, target_cats=5)
+    assert chased.moves and chased.target_prob > chased.base_target_prob
+    plan = plan_adds(ctx, fas, pool, target_cats=5, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
+    # The reported chances stay raw, as matchup_win_prob does: only the scoring holds BLK. An
+    # AST add that also brings BLK is planned either way and reports the BLK it brings.
+    ctx, fas, pool = streaming_ctx(
+        {"a": [day(0)]},
+        fa_per_game={"a": StatLine(ast=5.4, blk=2.5)},
+        my_totals=_MINE,
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+    chased = plan_adds(ctx, fas, pool, target_cats=5)
+    punted = plan_adds(ctx, fas, pool, target_cats=5, build=PUNT_BLK)
+    moves = [(m.on, m.add.key, m.drop.key) for m in chased.moves]
+    assert moves and [(m.on, m.add.key, m.drop.key) for m in punted.moves] == moves
+    assert punted.moves[0].gain < chased.moves[0].gain  # the move's gain is scored: BLK held
+    assert punted.target_prob == chased.target_prob
+
+
+def test_one_win_plan_counts_a_punted_category_it_is_winning():
+    # #92's week: BLK is punted but won, and the AST stream sinks it. Held at its base value
+    # (every punt frozen), the AST gain would look free and be planned; counted, it is a loss.
+    mine = replace(_MINE, blk=5.0)
+    theirs = replace(_THEIRS, blk=3.0)
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, blk=0.0, ast=AVG.ast + 0.6)},
+        my_totals=mine,
+        opp_totals=theirs,
+        scoring_type="one_win",
+    )
+    plan = plan_adds(ctx, fas, ctx.my_roster[:1], build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
+
+
+def _ast_for_my_blocker(my_blk, scoring_type="one_win"):
+    """BLK punted, theirs 4.15; the free agent is an assist man with no blocks, and the one
+    drop, M1, is my only blocker: the swap lifts AST and sinks BLK."""
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, blk=0.0, ast=AVG.ast + 0.6)},
+        my_totals=replace(_MINE, blk=my_blk),
+        opp_totals=replace(_THEIRS, blk=4.15),
+        scoring_type=scoring_type,
+    )
+    return ctx, fas, ctx.my_roster[:1]
+
+
+def test_one_win_never_plans_or_offers_a_move_that_lowers_the_real_chance():
+    # BLK at 47% is conceded, so held it costs the swap nothing, and AST rises. But the real
+    # chance falls (72% -> 67%): neither the plan nor the streamers suggest it.
+    ctx, fas, pool = _ast_for_my_blocker(4.0)
+    base = analyze_week(ctx)
+    swapped = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    assert {o.category: o.win_prob for o in base.categories}[C.BLK] == pytest.approx(0.474, abs=0.001)
+    assert swapped.matchup_win_prob < base.matchup_win_prob
+    none = ([], "no move improves this week's outlook")
+    assert rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK) == none
+    for target_cats in (None, 5):
+        plan = plan_adds(ctx, fas, pool, target_cats=target_cats, build=PUNT_BLK)
+        assert (plan.moves, plan.reason) == none
+
+
+def test_a_categories_league_still_streams_at_a_conceded_punts_expense():
+    # The real-chance guard is one-win's: in a categories league the same swap (BLK at 47%,
+    # punted) chases AST at BLK's expense, as #92 settled, and is still offered and planned.
+    ctx, fas, pool = _ast_for_my_blocker(4.0, "categories")
+    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK)
+    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
+    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+
+
+def test_one_win_scores_a_sunk_conceded_punt_held_at_its_base_chance():
+    # BLK at 34%: the same swap sinks it, the real chance still rises (by less than the plan's
+    # minimum gain), and held at its base chance the swap gains 12 points. Plan and streamers
+    # agree on that number, for one-win and target plans alike.
+    ctx, fas, pool = _ast_for_my_blocker(3.2)
+    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK)
+    one_win = plan_adds(ctx, fas, pool, build=PUNT_BLK)
+    target = plan_adds(ctx, fas, pool, target_cats=5, build=PUNT_BLK)
+    for plan in (one_win, target):
+        (move,) = plan.moves
+        assert (move.add.key, move.drop.key) == (option.add.key, option.drop.key) == ("a", "M1")
+        assert move.gain == pytest.approx(option.delta_objective) == pytest.approx(0.1207, abs=0.0001)
+    assert 0 < one_win.matchup_win_prob - one_win.base_win_prob < PLAN_MIN_GAIN
+    assert 0 < target.target_prob - target.base_target_prob < PLAN_MIN_GAIN
+    assert plan_adds(ctx, fas, pool).moves == []  # chased, BLK counts and the swap loses
+    # At 6 categories the real chance is the target's, not the matchup's: the swap lifts the
+    # matchup (65% -> 66%) but sinks P(6 or more) (20% -> 11%), so it is not planned.
+    six = plan_adds(ctx, fas, pool, target_cats=6, build=PUNT_BLK)
+    assert (six.moves, six.reason) == ([], "no move improves this week's outlook")
+
+
+def test_one_win_plan_credits_a_punted_category_it_is_winning():
+    # BLK is punted but won (64%): a free agent whose only stat is a block a game still lifts
+    # the matchup, and the plan counts it (#92). Freezing every punt would plan nothing.
+    ctx, fas, pool = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": StatLine(blk=1.0)},
+        my_totals=replace(_MINE, blk=5.0),
+        opp_totals=replace(_THEIRS, blk=4.15),
+        scoring_type="one_win",
+    )
+    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
+    assert (move.add.key, move.drop.key) == ("a", "D")
+    assert move.gain == pytest.approx(0.1701, abs=0.0001)
+
+
+def test_one_win_follow_up_never_lowers_the_real_chance():
+    # TO is punted at 50% (conceded). "late" brings AST and 4 turnovers a game: held, the TO he
+    # costs is free, but the real chance falls, so he is neither a stream nor early's follow-up.
+    ctx, fas, pool = streaming_ctx(
+        {"early": [day(0)], "late": [day(1), day(2)]},
+        fa_per_game={"early": StatLine(ast=5.4), "late": StatLine(ast=3.0, to=4.0)},
+        fa_values={"early": 2.0, "late": 1.5},
+        my_totals=replace(_MINE, to=60),
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+    punt_to = Build(punt=frozenset({C.TO}), source="pinned")
+    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", punt_to)
+    assert [(o.add.key, o.drop.key, o.follow_up) for o in options] == [("early", "D", None)]
+    # A lighter "late" (2 AST, 1 TO) is a stream on his own; after "early" (8 AST) the AST is
+    # safe, so his turnover is all he adds and the real chance falls: no follow-up.
+    ctx, fas, pool = streaming_ctx(
+        {"early": [day(0)], "late": [day(1), day(2)]},
+        fa_per_game={"early": StatLine(ast=8.0), "late": StatLine(ast=2.0, to=1.0)},
+        fa_values={"early": 2.0, "late": 1.5},
+        my_totals=replace(_MINE, to=60),
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", punt_to)
+    assert [(o.add.key, o.follow_up) for o in options] == [("early", None), ("late", None)]
 
 
 def test_one_win_needs_a_real_gain():
