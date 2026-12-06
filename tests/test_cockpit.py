@@ -7,6 +7,7 @@ runs for real on 127.0.0.1 in a thread; nothing touches a live site.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import os
 import runpy
@@ -478,6 +479,25 @@ def test_the_server_stops_after_its_idle_time():
         pass
 
 
+@pytest.mark.parametrize(("path", "cookie"), [("/ping", True), (f"/open?token={TOKEN}", False)])
+def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, cookie):
+    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+    up = Running(httpd)
+    thread = threading.Thread(target=server.serve_until_idle, args=(httpd, 0.6, 0.05), daemon=True)
+    thread.start()
+    for _ in range(6):  # 1.2 s of requests, twice the idle time
+        time.sleep(0.2)
+        assert up.request("GET", path, cookie=cookie)[0].status in (200, 303)
+        up.request("GET", "/", cookie=False)  # refused: no cookie
+    assert thread.is_alive()
+    for _ in range(8):  # only refused requests from here: they do not keep it up
+        time.sleep(0.2)
+        with contextlib.suppress(OSError):
+            up.request("GET", "/", cookie=False)
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
 def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit():
     done = threading.Thread(target=server.main, kwargs={"idle_s": 1.0}, daemon=True)
     done.start()
@@ -560,6 +580,17 @@ def test_open_cockpit_opens_the_browser_unless_told_not_to(started, monkeypatch)
         "opened": False,
     }
     assert len(opened) == 1
+
+
+def test_a_live_server_that_is_not_the_one_started_is_not_taken_for_it(started):
+    live = _start_in_thread(started)
+
+    def start_another() -> int:  # the state file names a live server, but not this start's
+        live()
+        return 1
+
+    with pytest.raises(RuntimeError, match="did not start"):
+        launch.ensure(start_another, wait_s=0.3, sleep=lambda s: time.sleep(0.01))
 
 
 def test_a_server_that_never_answers_is_an_error(monkeypatch):

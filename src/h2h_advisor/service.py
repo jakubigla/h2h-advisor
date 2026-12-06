@@ -2225,7 +2225,7 @@ def _no_browser() -> AbstractContextManager[BrowserSession]:
 class TodoItem:
     """One move of the cockpit's to-do list, dated as the skills date it."""
 
-    day: date  # the day to make it: `make_on` (today for a claim, placed now), never before today
+    day: date  # the day to make it: `make_on` (today for a claim, placed now)
     on: date  # the first day it counts
     league_id: str
     league: str
@@ -2257,13 +2257,13 @@ def cockpit_todo(lid: str, league: str, brief: dict[str, Any], today: date) -> l
         else:
             kind = "add"
             text = f"Add {_with_status(m.add)}, dropping {m.drop.name} ({counts})"
-        items.append(TodoItem(max(day, today), m.on, lid, league, kind, text, m.contested))
+        items.append(TodoItem(day, m.on, lid, league, kind, text, m.contested))
     sits: SitPlan | None = brief.get("sits")
     for s in sits.moves if sits else []:
         starts = sits.starts.get(s.on, [])
         instead = f", and start {', '.join(p.name for p in starts)} in the open slot" if starts else ""
         text = f"Move {s.player.name} to the bench before his {s.on:%a} {s.on.isoformat()} game{instead}"
-        items.append(TodoItem(max(s.make_on or s.on, today), s.on, lid, league, "sit", text))
+        items.append(TodoItem(s.make_on or s.on, s.on, lid, league, "sit", text))
     return sorted(items, key=lambda t: t.day)
 
 
