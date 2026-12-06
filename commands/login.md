@@ -1,11 +1,13 @@
 ---
 description: Log in to Yahoo Fantasy (and Basketball Monster when it is the projection source) in h2h-advisor's own plain Chrome window
 allowed-tools: ["Bash(uv run --directory ${CLAUDE_PLUGIN_ROOT} h2h-advisor login)"]
+disable-model-invocation: true
 ---
 
 # Log in
 
-Typing this command is the user's OK to open the login window.
+Typing this command is the user's OK to open the login window. Only the user can start it:
+Claude cannot invoke it on its own.
 
 1. Tell the user, before running anything:
 

@@ -1,13 +1,15 @@
 ---
 description: Fill h2h-advisor's cache for every league (briefs and trade ideas) through the guarded browser, without spending tokens on the answers
 allowed-tools: ["Bash(uv run --directory ${CLAUDE_PLUGIN_ROOT} h2h-advisor refresh)"]
+disable-model-invocation: true
 ---
 
 # Refresh the cache
 
 Runs `h2h-advisor refresh`: every league's rest-of-week brief, then each league's trade ideas,
 through the same read-only guard, rate limits and daily page caps as the tools. It loads only what
-is past its cache age. Nothing changes on Yahoo or Basketball Monster.
+is past its cache age. Nothing changes on Yahoo or Basketball Monster. Only the user can start
+it, since it holds the browser and spends the day's page loads.
 
 1. Say in one line that it can take a few minutes, since pages load one at a time at a polite pace.
 2. Run exactly this with Bash, with a 600000 ms timeout, and nothing else:
