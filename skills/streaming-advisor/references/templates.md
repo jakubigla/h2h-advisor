@@ -81,8 +81,9 @@ Write "none qualify" for a missing stream or upgrade. For a status-only question
 doing"), drop the two move lines and name no other move either: no dated adds from
 `potential.moves`, not in the header and not beside a win chance ("with streaming 41%" is a
 number, not a plan), and no single-league category table. The summary's Best stream cell is the
-one move a status answer may name per league: drop its Best long-term upgrade column. Then a
-cross-league summary:
+one move a status answer may name per league, as "<add> for <drop> (<gain>)" with no day: drop
+its Best long-term upgrade column. When that stream is `contested`, the cell adds "(contested:
+add first, today)", the one timing a status answer gives. Then a cross-league summary:
 
 ```markdown
 | League | Win chance as is -> with streaming | Adds left | Best stream | Best long-term upgrade |
