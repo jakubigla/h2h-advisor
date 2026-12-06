@@ -34,12 +34,19 @@ An on-demand localhost server with a cache-only advisor. `h2h-advisor cockpit` a
 `open_cockpit` tool reuse a server that answers, else start one detached
 (`python -m h2h_advisor.cockpit`, its own session), and open it in the default browser.
 
-- **Bound to 127.0.0.1 on a free port.** A random token in the opening URL is traded for an
-  HttpOnly, SameSite=Strict cookie. Every other request needs that cookie, except
-  `/ping?nonce=`, which answers only an HMAC of the nonce under the token (the launcher's
-  check, below). Every request needs a Host of `127.0.0.1:<port>` or `localhost:<port>` (no
-  DNS rebinding), else 403, as is a request the browser marks cross-site. GET and HEAD only;
-  any other method is 405.
+- **Bound to 127.0.0.1 on a free port.** Every page lives under `/s/<token>/`, a random token
+  made for each start: the launcher opens `http://127.0.0.1:<port>/s/<token>/`, and every link
+  on a page is built from that prefix. A path without it (compared in constant time) gets 403,
+  except `/ping?nonce=`, which answers only an HMAC of the nonce under the token (the
+  launcher's check, below). No response sets a cookie: browsers send a cookie for 127.0.0.1 to
+  every port there, so a cookie would reach any other local server the browser visits (#158),
+  and a path reaches only this one. `Referrer-Policy: no-referrer` keeps the path out of any
+  request a page link starts, and the server logs no request line. Every request needs a Host
+  of `127.0.0.1:<port>` or `localhost:<port>` (no DNS rebinding), else 403, as is a request the
+  browser marks cross-site. GET and HEAD only; any other method is 405.
+- **The trade-off of a secret in the path:** it sits in the browser's history for that start.
+  Anyone who can read that history is the same user, who can read `cockpit.json` anyway, and
+  the secret changes on every start.
 - **Gone when idle:** it exits after 2 hours without a request, or on SIGTERM. Its pid, port,
   token and start time sit in `<data>/cockpit.json` (mode 0600), removed when it exits. The
   launcher reuses it only when that pid is alive and the server proves it holds the token: it
