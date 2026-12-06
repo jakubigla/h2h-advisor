@@ -762,6 +762,54 @@ def test_alive_is_a_live_process_of_this_user(monkeypatch):
     assert not launch.alive(os.getpid())
 
 
+def test_the_launchers_ping_goes_straight_to_the_server_whatever_proxy_the_environment_names(started, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    proxied = []
+
+    class Proxy(BaseHTTPRequestHandler):  # records what reaches it, answers nothing useful
+        def do_GET(self):
+            proxied.append(self.path)
+            self.send_response(502)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    proxy = HTTPServer(("127.0.0.1", 0), Proxy)
+    thread = threading.Thread(target=proxy.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        _start_in_thread(started)()
+        assert launch.answers(server.read_state(paths.cockpit_file()))
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        thread.join()
+    assert proxied == []
+
+
+def test_two_launchers_at_once_start_one_server(started):
+    start = _start_in_thread(started)
+
+    def slow_start() -> int:  # long enough for the other launcher to look for a server meanwhile
+        time.sleep(0.3)
+        return start()
+
+    opened: list[launch.Opened] = []
+    launchers = [threading.Thread(target=lambda: opened.append(launch.ensure(slow_start))) for _ in range(2)]
+    for t in launchers:
+        t.start()
+    for t in launchers:
+        t.join(timeout=20)
+    assert len(started) == 1
+    assert sorted(o.reused for o in opened) == [False, True] and opened[0].url == opened[1].url
+
+
 def test_a_server_that_never_answers_is_an_error(monkeypatch):
     with pytest.raises(RuntimeError, match="did not start") as failed:
         launch.ensure(lambda: 99, wait_s=0.2, sleep=lambda s: time.sleep(0.01))
