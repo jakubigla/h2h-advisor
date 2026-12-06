@@ -3346,6 +3346,20 @@ def test_the_cockpit_keeps_espn_data_past_its_ttl_as_stale_and_says_why(make):
         assert league["notices"] == [service_module.CACHE_ONLY_NOTICE]
 
 
+def test_the_cockpit_says_why_when_only_espn_minutes_are_past_their_ttl(make):
+    ttl = {**Config().ttl_s, "espn_minutes": 60}  # nothing else goes stale to add the notice
+    config = Config(projections="yahoo", ttl_s=ttl)
+    rig = yahoo_rig(make, config=config, espn=FakeScoreboard(mpg=28.0))
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    rig.clock.advance(minutes=10)
+
+    env = cache_only(rig, config).cockpit()
+
+    for league in env.data["leagues"]:
+        assert {a.source for a in league["ages"] if a.stale} == {"espn:minutes"}
+        assert league["notices"] == [service_module.CACHE_ONLY_NOTICE]
+
+
 def test_the_cockpit_has_no_trade_ideas_when_a_page_they_need_was_never_cached(make):
     world = World(errors={("taken", A): ParseError("players", "the layout changed")})
     rig = make(world)

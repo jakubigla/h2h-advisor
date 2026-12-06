@@ -1751,6 +1751,8 @@ class Advisor:
                 fetched_at.append(now)
         if failed:
             call.notice("ESPN game logs unavailable for " + ", ".join(failed) + ": recent minutes not checked for them")
+        if old_cached:
+            call.notice(CACHE_ONLY_NOTICE)
         if fetched_at:
             call.ages["espn:minutes"] = SourceAge("espn:minutes", min(fetched_at), bool(failed) or old_cached)
         floor, gain = self._config.rotation_mpg, self._config.rotation_gain_mpg
