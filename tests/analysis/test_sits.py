@@ -204,6 +204,42 @@ def test_one_win_league_never_plans_sits_that_lower_the_real_chance():
     assert plan is None and reason is not None and "clears the bar" in reason
 
 
+def test_one_win_sits_go_around_the_start_that_sinks_a_conceded_punt():
+    # REB punted and level, the big gives REB and TO, G2 a turnover guard: on the held score
+    # benching the big pays most, but every plan with him lowers the real chance (main: 25% to
+    # 16%). Benching only the guard on both days lifts it to 31%, and that is the plan.
+    now = StatLine(**{**vars(MY_NOW), "ftm": 88, "reb": 238, "to": 56})
+    g2 = StatLine(fgm=4, fga=10, ftm=2, fta=2.5, tpm=1, pts=11, reb=2, ast=2, stl=0.5, blk=0.2, to=4.5)
+    c = ctx(my_now=now, per_game={"G2": g2}, scoring_type="one_win")
+    assert win(c, C.REB) == 0.5
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is not None, reason
+    assert {s.player.key for s in plan.moves} == {"G2"}
+    assert round(plan.base_win_prob, 2) == 0.25 and round(plan.matchup_win_prob, 2) == 0.31
+
+
+def test_one_win_sits_are_judged_on_the_whole_plan_not_each_sit():
+    # A one-win valley: the first sit (the big, Saturday) lowers the real chance, the sits
+    # after it lift it well past the base. The plan is kept whole, as sits pay only together.
+    now = StatLine(**{**vars(MY_NOW), "fgm": 160.3, "ftm": 88, "tpm": 40.8, "reb": 220.6, "ast": 63.5,
+                      "stl": 19.0, "to": 61.3})  # fmt: skip
+    big = StatLine(**{**vars(BIG), "tpm": 1.9, "reb": 10.6, "ast": 6.0, "stl": 0.45, "to": 3.9})
+    g2 = StatLine(**{**vars(GUARD), "tpm": 3.2, "ast": 7.6, "stl": 2.05, "to": 2.3})
+    b2 = StatLine(fgm=3, fga=7, ftm=1, fta=2, tpm=0, pts=7, reb=3.9, ast=1.8, stl=0.4, blk=0.6, to=0.45)
+    bench = (RosterEntry(player("B2", "GGG", ("C",)), "BN"),)
+    c = ctx(my_now=now, per_game={"B": big, "G2": g2, "B2": b2}, bench=bench, scoring_type="one_win")
+    base = analyze_week(c).matchup_win_prob
+    assert analyze_week(_sit(c, BIG_PLAYER, DAYS[0])).matchup_win_prob < base
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is not None, reason
+    assert (DAYS[0], "B") in {(s.on, s.player.key) for s in plan.moves}
+    assert plan.matchup_win_prob - plan.base_win_prob > 0.1
+
+
 def test_the_greedy_crosses_a_valley_deeper_than_the_bar():
     # TO far behind and AST a swing: the best single sit (the big, Saturday) loses more than
     # the bar, because a few turnovers barely move a 2% TO; the sits after it swing TO and pay.

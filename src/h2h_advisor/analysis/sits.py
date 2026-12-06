@@ -7,6 +7,7 @@ FG% / FT%) without moving a category still in play costs the week. Benching him 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal
@@ -104,7 +105,9 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     In one-win, a plan never lowers the real chance (the raw ``matchup_win_prob``, with a
     conceded punt counted as it falls), as ``plan_adds`` and ``rank_streamers`` never do: a
     prefix below the base is never the plan. It is judged on the whole prefix, not each sit,
-    since sits pay only together.
+    since sits pay only together. With a punt conceded, a second greedy ranks the sits by the
+    raw chance, so a plan that goes around the start sinking the punt is found too when the
+    held greedy takes that start first; the plan is the best kept prefix of either.
     """
     base = analyze_week(ctx)
     objective = base.objective
@@ -122,42 +125,52 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     days = [d for d in remaining_days(ctx) if d >= start]
     players = {e.player.key: e.player for e in ctx.my_roster}
     base_score = score(base)
-    current, now = ctx, base
-    steps: list[_Step] = []
-    for _ in range(max_sits):
-        best: tuple[float, _Step] | None = None
-        for day, lineup in _lineups(current, days).items():
-            for key, slot in sorted(lineup.items()):
-                trial = _sit(current, players[key], day)
-                new = analyze_week(trial)
-                gain = score(new) - score(now)
-                if abs(gain) < _NO_CHANGE:
-                    continue  # an equal bench player takes the slot: the sit changes nothing
-                if best is None or gain > best[0]:
-                    per_cat = {
-                        n.category: n.win_prob - o.win_prob for n, o in zip(new.categories, now.categories, strict=True)
-                    }
-                    best = (
-                        gain,
-                        _Step(Sit(day, players[key], slot, gain, per_cat, make_on(ctx.settings, day)), trial, new),
-                    )
-        if best is None:
-            break
-        step = best[1]
-        steps.append(step)
-        current, now = step.ctx, step.analysis
+
+    def greedy(rank: Callable[[WeekAnalysis], float]) -> list[_Step]:
+        """Up to ``max_sits`` steps, each the sit that ``rank`` rates best; a sit's ``gain`` is on ``score``."""
+        current, now = ctx, base
+        steps: list[_Step] = []
+        for _ in range(max_sits):
+            best: tuple[float, _Step] | None = None
+            for day, lineup in _lineups(current, days).items():
+                for key, slot in sorted(lineup.items()):
+                    trial = _sit(current, players[key], day)
+                    new = analyze_week(trial)
+                    rise = rank(new) - rank(now)
+                    if abs(rise) < _NO_CHANGE:
+                        continue  # an equal bench player takes the slot: the sit changes nothing
+                    if best is None or rise > best[0]:
+                        per_cat = {
+                            n.category: n.win_prob - o.win_prob
+                            for n, o in zip(new.categories, now.categories, strict=True)
+                        }
+                        gain = score(new) - score(now)
+                        sit = Sit(day, players[key], slot, gain, per_cat, make_on(ctx.settings, day))
+                        best = (rise, _Step(sit, trial, new))
+            if best is None:
+                break
+            steps.append(best[1])
+            current, now = best[1].ctx, best[1].analysis
+        return steps
 
     def keeps_real_chance(step: _Step) -> bool:
         return objective != "one_win" or round(step.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
 
-    totals = [score(s.analysis) - base_score for s in steps]
-    kept = [t if keeps_real_chance(s) else None for t, s in zip(totals, steps, strict=True)]
-    best_total = max((t for t in kept if t is not None), default=None)
+    runs = [greedy(score)]
+    if objective == "one_win" and given_up:
+        runs.append(greedy(lambda a: a.matchup_win_prob))
+    # every prefix of either run: (its total on the score, whether it keeps the real chance)
+    prefixes = [[(score(s.analysis) - base_score, keeps_real_chance(s)) for s in steps] for steps in runs]
+    kept_totals = [t for run in prefixes for t, ok in run if ok]
+    best_total = max(kept_totals, default=None)
     if best_total is None or best_total < min_gain:
-        if totals and max(totals) >= min_gain:
+        if any(t >= min_gain for run in prefixes for t, _ in run):
             return None, "no bench move clears the bar without lowering your real chance of winning the week"
         return None, "no bench move clears the bar: no start is worth benching for the games it costs"
-    keep = next(i for i, t in enumerate(kept) if t is not None and t >= max(best_total - spare, min_gain)) + 1
+    bar = max(best_total - spare, min_gain)
+    # the run holding the best kept prefix, and in it the shortest kept prefix within the spare gain
+    steps, run = next((r, p) for r, p in zip(runs, prefixes, strict=True) if (best_total, True) in p)
+    keep = next(i for i, (t, ok) in enumerate(run) if ok and t >= bar) + 1
     last = steps[keep - 1]
     sat_days = sorted({s.sit.on for s in steps[:keep]})
     before, after = _lineups(ctx, sat_days), _lineups(last.ctx, sat_days)
