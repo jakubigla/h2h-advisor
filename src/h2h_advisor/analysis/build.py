@@ -145,11 +145,12 @@ def at_risk_strong(build: Build, outlook: list[CatOutlook]) -> list[Category]:
 def one_win_targets(build: Build, outlook: list[CatOutlook]) -> list[Category]:
     """The majority (N // 2 + 1) of categories to aim at in a one-win league.
 
-    Non-punted categories by win probability, best first (ties by `outlook` order);
-    punted ones fill in, best first, only when too few others exist.
+    Categories by win probability, best first (ties by `outlook` order), a punt you are winning
+    among them like any other (#139); conceded punts (`conceded`) fill in, best first, only when
+    too few others exist.
     """
     k = len(outlook) // 2 + 1
     ranked = sorted(outlook, key=lambda o: -o.win_prob)  # stable: ties keep outlook order
-    chase = [o.category for o in ranked if o.category not in build.punt]
-    conceded = [o.category for o in ranked if o.category in build.punt]
-    return (chase + conceded)[:k]
+    chase = [o.category for o in ranked if not conceded(build, o)]
+    given_up = [o.category for o in ranked if conceded(build, o)]
+    return (chase + given_up)[:k]

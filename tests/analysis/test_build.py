@@ -161,24 +161,43 @@ def _graded_outlook():
     return [CatOutlook(c, 0.0, 0.0, 0.0, 0.0, 0.9 - 0.1 * i, "swing") for i, c in enumerate(NINE_CAT)]
 
 
-def test_one_win_targets_five_best_non_punted():
+def test_one_win_targets_five_best_with_conceded_punts_last():
     punt = frozenset({C.FG_PCT, C.TO, C.BLK})
     outlook_ = _graded_outlook()
     wp = {o.category: o.win_prob for o in outlook_}
-    wp[C.TO] = 0.95  # a punted category is never preferred, however likely
+    wp[C.TO] = 0.95  # a punt you are winning competes like any other (#139)
     outlook_ = [CatOutlook(o.category, 0, 0, 0, 0, wp[o.category], "swing") for o in outlook_]
     targets = one_win_targets(Build(punt=punt), outlook_)
-    expected = sorted((c for c in NINE_CAT if c not in punt), key=lambda c: -wp[c])[:5]
+    # FG_PCT (0.9) and BLK (0.1) are punted too: FG_PCT is won, so it counts; BLK is conceded
+    expected = sorted((c for c in NINE_CAT if c != C.BLK), key=lambda c: -wp[c])[:5]
     assert targets == expected
-    assert len(targets) == 5 and not set(targets) & punt
+    assert C.TO in targets and C.FG_PCT in targets and C.BLK not in targets
 
 
-def test_one_win_targets_fill_with_best_punted():
-    punt = frozenset(list(NINE_CAT)[:5])
+def test_one_win_targets_take_a_won_punt_over_the_weakest_other_category():
+    # #139: BLK punted at 81%, TPM 30%, AST 40%, STL 35%. The won punt is targeted in place of
+    # the weakest non-punted category and weighs in the lineup; a conceded punt stays out.
+    wp = {C.FG_PCT: 0.2, C.FT_PCT: 0.1, C.TPM: 0.3, C.PTS: 0.9, C.REB: 0.85, C.AST: 0.4, C.STL: 0.35,
+          C.BLK: 0.81, C.TO: 0.15}  # fmt: skip
+    outlook_ = [CatOutlook(c, 0, 0, 0, 0, wp[c], "swing") for c in NINE_CAT]
+    build = Build(punt=frozenset({C.BLK}))
+
+    assert one_win_targets(build, outlook_) == [C.PTS, C.REB, C.BLK, C.AST, C.STL]
+    weights = lineup_weights(build, outlook_, "one_win")
+    assert weights[C.BLK] > 0 and weights[C.TPM] == 0.0
+
+    conceded_blk = [CatOutlook(o.category, 0, 0, 0, 0, 0.45 if o.category is C.BLK else o.win_prob, "swing")
+                    for o in outlook_]  # fmt: skip
+    assert C.BLK not in one_win_targets(build, conceded_blk)
+    assert lineup_weights(build, conceded_blk, "one_win")[C.BLK] == 0.0
+
+
+def test_one_win_targets_fill_with_the_best_conceded_punt():
+    # the five weakest (0.5 down to 0.1) punted and conceded: four others, then the best conceded
+    punt = frozenset(list(NINE_CAT)[4:])
     outlook_ = _graded_outlook()
     targets = one_win_targets(Build(punt=punt), outlook_)
-    non_punted = list(NINE_CAT)[5:]
-    assert targets == [*non_punted, NINE_CAT[0]]  # best punted by win_prob comes last
+    assert targets == [*list(NINE_CAT)[:4], NINE_CAT[4]]
 
 
 def test_one_win_targets_ties_follow_outlook_order():

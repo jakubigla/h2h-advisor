@@ -2024,9 +2024,9 @@ def test_categories_league_starts_the_player_whose_categories_can_still_move(mak
     assert analyze_week_ctx(ctx).expected_cats_won >= analyze_week_ctx(replace(ctx, my_values=None)).expected_cats_won
 
 
-def test_one_win_league_lineup_counts_only_the_targeted_categories(make):
-    # REB is punted but projected won (59%): a categories league still counts it, while a
-    # one-win league aims at the five best other categories and leaves it out
+def test_a_punt_you_are_winning_counts_in_the_lineup_in_both_league_types(make):
+    # REB is punted but projected won (59%): both league types count it in the lineup, since a
+    # one-win league's targets take a won punt like any other category (#139)
     punt_reb = Config(leagues={A: LeagueConfig(build={"punt": ["REB"]})}, projections="bbm")
     values = {}
     for scoring in ("categories", "one_win"):
@@ -2037,7 +2037,7 @@ def test_one_win_league_lineup_counts_only_the_targeted_categories(make):
         assert reb.win_prob > 0.5
         values[scoring] = ctx.my_lineup_values[WING.key]
     assert values["categories"] > 0.0
-    assert values["one_win"] == 0.0
+    assert values["one_win"] > 0.0
 
 
 def test_build_ros_leaves_punted_categories_out():

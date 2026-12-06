@@ -67,7 +67,8 @@
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
   `win_prob`; now and projected totals for both sides.
-- `objective` (`one_win` or `categories`), `matchup_win_prob`, `expected_cats_won`, `targets` (one-win),
+- `objective` (`one_win` or `categories`), `matchup_win_prob`, `expected_cats_won`, `targets` (one-win:
+  the majority to win, best win chance first; a punt you are winning counts, a conceded one comes last),
   `build` (`punt`, `strong`, `weak`; `source`: `pinned` from config, `inferred`, or `week` while a
   `set_week_build(` override counts), `at_risk_strong`, `adds_left`, `days_left`.
 
