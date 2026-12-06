@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from h2h_advisor.analysis import streamers
-from h2h_advisor.analysis.build import Build
+from h2h_advisor.analysis.build import Build, category_weights
 from h2h_advisor.analysis.outlook import (
     SD_PER_PLAYER_GAME,
     TYPICAL_PER_GAME,
@@ -18,6 +18,7 @@ from h2h_advisor.analysis.streamers import (
     MIN_GAIN,
     MIN_WIN_PROB_GAIN,
     PLAN_MIN_GAIN,
+    PLAN_MIN_GAIN_CATS,
     IlMove,
     _swap,
     _take_slot,
@@ -27,6 +28,7 @@ from h2h_advisor.analysis.streamers import (
     drop_pool,
     effective_start,
     il_slots,
+    in_play,
     long_term_upgrades,
     park_candidates,
     plan_adds,
@@ -981,13 +983,20 @@ def test_one_win_never_plans_or_offers_a_move_that_lowers_the_real_chance():
         assert (plan.moves, plan.reason) == none
 
 
-def test_a_categories_league_still_streams_at_a_conceded_punts_expense():
-    # The real-chance guard is one-win's: in a categories league the same swap (BLK at 47%,
-    # punted) chases AST at BLK's expense, as #92 settled, and is still offered and planned.
+def test_a_categories_league_never_streams_at_a_conceded_punts_expense_when_it_costs_categories():
+    # In a categories league the same swap (BLK at 47%, punted) chases AST at BLK's expense
+    # and wins the build-weighted score. But BLK falls further than AST rises, so the real
+    # expected categories fall (5.01 to 4.80): neither the streamers nor the plan suggest it (#159).
     ctx, fas, pool = _ast_for_my_blocker(4.0, "categories")
-    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK)
-    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
-    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    weighted, _ = streamers._weighted(category_weights(PUNT_BLK, base.categories), after, base)
+    assert weighted > MIN_GAIN
+    assert round(base.expected_cats_won, 2) == 5.01 and round(after.expected_cats_won, 2) == 4.80
+    none = ([], "no move improves this week's outlook")
+    assert rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK) == none
+    plan = plan_adds(ctx, fas, pool, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == none
 
 
 def test_one_win_scores_a_sunk_conceded_punt_held_at_its_base_chance():
@@ -1631,6 +1640,143 @@ def test_categories_plan_gives_no_credit_for_a_punted_category():
     ctx, fas, pool = _chain_ctx()
     plan = plan_adds(ctx, fas, pool, build=Build(punt=frozenset({C.AST}), source="pinned"))
     assert plan.moves == []
+
+
+STRONG_REB = Build(strong=frozenset({C.REB}), source="pinned")
+
+
+def _assists_for_my_rebounder(my_reb, scoring_type="categories"):
+    """REB 9.5 theirs; the free agent is an assist man with no rebounds, and the one drop,
+    M1, is my only rebounder: the swap lifts the swing AST (37% to 58%) and sinks REB."""
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=0.0, ast=AVG.ast + 0.6)},
+        my_totals=replace(_MINE, reb=my_reb),
+        opp_totals=replace(_THEIRS, reb=9.5),
+        scoring_type=scoring_type,
+    )
+    return ctx, fas, ctx.my_roster[:1]
+
+
+def test_categories_plan_never_takes_an_add_that_sinks_a_safe_strong_category():
+    # #159: REB is strong and safe (94%), so it weighs nothing and the swap's build-weighted
+    # gain is the AST it lifts. But REB falls to 10% and the real expected categories with it
+    # (5.39 to 4.76): the only add that gains is neither planned nor offered.
+    ctx, fas, pool = _assists_for_my_rebounder(22.0)
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    reb = {o.category: o for o in base.categories}[C.REB]
+    assert reb.win_prob > 0.9 and reb.status == "likely_win"
+    weighted, _ = streamers._weighted(category_weights(STRONG_REB, base.categories), after, base)
+    assert weighted > max(PLAN_MIN_GAIN_CATS, MIN_GAIN)
+    assert after.expected_cats_won < base.expected_cats_won - 0.5
+
+    plan = plan_adds(ctx, fas, pool, build=STRONG_REB)
+    streams = rank_streamers(ctx, fas, pool, "rest_of_week", STRONG_REB)
+
+    none = ([], "no move improves this week's outlook")
+    assert (plan.moves, plan.reason) == none
+    assert plan.expected_cats_won == plan.base_expected_cats
+    assert streams == none
+
+
+def test_a_categories_league_guards_expected_categories_not_the_matchup_chance():
+    # Every category counts: dropping my rebounder for an assist man lifts AST more than REB
+    # falls, so the real expected categories rise, while the chance to win the matchup falls
+    # (88% to 84%, REB being the likelier fifth category). The swap is still offered and planned.
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=3.0, ast=3.0)},
+        my_totals=replace(_MINE, reb=18, ast=26),
+        opp_totals=replace(_THEIRS, reb=9.5),
+    )
+    pool = ctx.my_roster[:1]
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    assert after.expected_cats_won > base.expected_cats_won + MIN_GAIN
+    assert round(base.matchup_win_prob, 2) == 0.88 and round(after.matchup_win_prob, 2) == 0.84
+
+    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)
+    (move,) = plan_adds(ctx, fas, pool, build=NO_BUILD).moves
+
+    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+
+
+def test_a_categories_stream_guard_counts_a_won_punt_past_the_swing_band_unclamped():
+    # #159's own case: REB is punted but won (98%), so it is no conceded punt and weighs 1, yet
+    # `in_play` clamps it at 90%. Swapping my rebounder for a lighter one with more assists pulls
+    # REB to 82% (-0.08 clamped, -0.16 real) and lifts AST from 37% to 51%: clamped, the swap
+    # gains +0.07, over the bar; counted in full, the real expected categories fall. No stream is
+    # offered, and the plan, which may wait for the drop's first game, never ends below its base.
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=2.0, ast=AVG.ast + 0.4)},
+        my_totals=replace(_MINE, reb=26.0),
+        opp_totals=replace(_THEIRS, reb=9.5),
+    )
+    pool = ctx.my_roster[:1]
+    punt_reb = Build(punt=frozenset({C.REB}), source="pinned")
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    assert category_weights(punt_reb, base.categories)[C.REB] == 1.0
+    reb = {o.category: o.win_prob for o in base.categories}[C.REB]
+    reb_after = {o.category: o.win_prob for o in after.categories}[C.REB]
+    assert reb > 0.9 and 0.5 < reb_after < 0.9
+    clamped = sum(in_play(o.win_prob) for o in after.categories) - sum(in_play(o.win_prob) for o in base.categories)
+    assert clamped > MIN_GAIN
+    assert after.expected_cats_won < base.expected_cats_won
+
+    streams = rank_streamers(ctx, fas, pool, "rest_of_week", punt_reb)
+    plan = plan_adds(ctx, fas, pool, build=punt_reb)
+
+    assert streams == ([], "no move improves this week's outlook")
+    assert round(plan.expected_cats_won - plan.base_expected_cats, 9) >= 0
+
+
+def test_a_categories_follow_up_never_lowers_the_real_expected_categories():
+    # TO is strong and safe (99.9%), so it weighs nothing. "late" brings AST and 4 turnovers
+    # a game: alone his AST (+0.39) outweighs the TO he sinks (-0.32) and he is a stream. After
+    # "early" the AST he adds is only +0.20, so as early's follow-up he lowers the real
+    # expected categories while his weighted gain (+0.17) clears the bar: no follow-up.
+    ctx, fas, pool = streaming_ctx(
+        {"early": [day(0)], "late": [day(1), day(2)]},
+        fa_per_game={"early": StatLine(ast=5.4), "late": StatLine(ast=3.0, to=4.0)},
+        fa_values={"early": 2.0, "late": 1.5},
+        my_totals=replace(_MINE, to=50),
+        opp_totals=_THEIRS,
+    )
+    strong_to = Build(strong=frozenset({C.TO}), source="pinned")
+    to = {o.category: o for o in analyze_week(ctx).categories}[C.TO]
+    assert to.win_prob > 0.99 and to.status == "likely_win"
+
+    options, _ = rank_streamers(ctx, fas, pool, "rest_of_week", strong_to)
+
+    assert [(o.add.key, o.follow_up) for o in options] == [("late", None), ("early", None)]
+    late = options[0]
+    assert late.per_cat_delta[C.AST] + late.per_cat_delta[C.TO] > 0
+
+
+_STRONG_REB_PTS = Build(strong=frozenset({C.REB, C.PTS}), source="pinned")
+_INVARIANT_WORLDS = {
+    **{
+        f"reb{r:.0f}-{name}": (lambda r=r: _assists_for_my_rebounder(r), b)
+        for r in (16.0, 20.0, 22.0, 26.0)
+        for name, b in (("none", NO_BUILD), ("strong-reb", STRONG_REB), ("strong-reb-pts", _STRONG_REB_PTS))
+    },
+    **{f"blk{b}-punt-blk": (lambda b=b: _ast_for_my_blocker(b, "categories"), PUNT_BLK) for b in (3.2, 4.0, 5.0)},
+    "scattered-punt-blk": (lambda: _scenario("categories"), PUNT_BLK),
+    "chain": (_chain_ctx, NO_BUILD),
+}
+
+
+@pytest.mark.parametrize(("scenario", "build"), list(_INVARIANT_WORLDS.values()), ids=list(_INVARIANT_WORLDS))
+def test_no_categories_plan_ends_below_its_own_base_expected_categories(scenario, build):
+    ctx, fas, pool = scenario()
+
+    plan = plan_adds(ctx, fas, pool, build=build)
+
+    assert plan.objective == "categories"
+    assert round(plan.expected_cats_won - plan.base_expected_cats, 9) >= 0
 
 
 def test_plan_drops_a_player_above_replacement_only_when_the_user_chose_him():
