@@ -275,7 +275,7 @@ another.
 - **To do:** every move across your leagues, grouped by the day to make it, today's first. Each
   names its league and links to it. It holds the add plan's moves, claims to place now
   (a waiver add must be claimed before he clears), "add if he is still free" moves, IL parks and
-  sits. A move another manager is likely to make too is flagged *contested: make it first*.
+  sits. A move your opponent is likely to make too is flagged *contested: make it first*.
 - **One row per league:** the matchup (week, opponent, scoring), the win chance in a One Win
   league or expected categories otherwise, both **as is** and **with moves** (the add plan's own
   total, never recalculated), adds left, the next move, the oldest data's age with a stale count,
@@ -291,15 +291,16 @@ another.
 - sits, waiver claims and long-term upgrades;
 - the opponent: moves this season, adds a week and this week, the adds the model assumes they make,
   and the win chance against their roster as it stands;
-- trade ideas, or *not scanned yet* until a trade scan for the league is cached;
+- trade ideas, worked out from the cached rosters and projections, or *not scanned yet* when a
+  page they need is not cached;
 - your notes and week builds for that league, every fact and notice, and a table of each source
   with when it was fetched and whether it is fresh or stale.
 
 **It only reads the cache.** The cockpit never opens Chrome or loads a page from Yahoo,
 Basketball Monster or ESPN, and it changes nothing anywhere: every move on it is yours to make
-by hand. Each league says it shows cached data and how to get fresher numbers. A league or
-source with nothing cached says so, and the page shows *no data* instead of *fresh*. The numbers
-are kept for a minute, so reloading the page is instant.
+by hand. When something shown is past its cache time or missing, the league says so and how to
+get fresher numbers. A source with nothing cached reads *never fetched* and counts as stale,
+never as fresh. The numbers are kept for a minute, so reloading the page is instant.
 
 **Fresh data** comes from two places. Asking Claude for the brief refreshes what it reads. A
 refresh in a terminal runs the same guarded reads as the tools without Claude, so it costs no
@@ -312,7 +313,7 @@ uv run --directory /absolute/path/to/h2h-advisor h2h-advisor refresh
 
 **Only you can reach it.**
 - The page is served on 127.0.0.1 only, on a free port.
-- The link it opens carries a one-time secret that it swaps for a cookie. Every page needs that
+- The link it opens carries a secret made for each start, which it swaps for a cookie. Every page needs that
   cookie and a `127.0.0.1` or `localhost` address. A request from another website gets 403.
 - It answers only GET and HEAD and loads nothing from the network.
 - It stops after two hours without a visit, or when the Mac logs out.
@@ -463,10 +464,10 @@ little is not a throwaway on a punt-points team.
 | **Yahoo's list of rostered players is unavailable** | Basketball Monster mode only. Who is free normally comes from Yahoo's rosters (every player on no team). The list did not load this time, so it came from Basketball Monster's league view, which only follows Yahoo when you sync it there. An add shown may already be taken. |
 | **set bbm_league_id for &lt;league&gt;** | Basketball Monster mode, only with the notice above: the league's name did not match a Basketball Monster league either, so free agents came from Yahoo's first two players pages. The notice lists each Basketball Monster league as `<value> = <name>`. Run `/h2h-advisor:setup` to pick it, or set `bbm_league_id` to that value in the config. |
 | **could not read the &lt;page&gt; page** | The site changed its layout and the parser no longer reads it. That piece of data is missing until the parser is updated. |
-| The cockpit says **the cockpit shows cached data and loads no pages** | Always shown: the cockpit never loads pages. Each source's age is in the league's data table. For fresher numbers run `h2h-advisor refresh` in a terminal, or ask Claude for the brief, then reload the page. |
+| The cockpit says **the cockpit shows cached data and loads no pages** | Something it shows is past its cache time or missing, and the cockpit never loads pages. Each source's age is in the league's data table. For fresher numbers run `h2h-advisor refresh` in a terminal, or ask Claude for the brief, then reload the page. |
 | The cockpit says **Nothing is cached yet** | No brief has run on this Mac yet. Run `h2h-advisor refresh` or ask Claude for the brief. |
 | A league says **No week analysis from the cache** | Something its week needs (the matchup, a roster, the projections) is not cached. Its notices name what. A refresh fills it. |
-| Trade ideas say **Not scanned yet** | No trade scan for that league is cached. Ask Claude for trade ideas in it, or run `h2h-advisor refresh`. |
+| Trade ideas say **Not scanned yet** | A page they need (the league's rosters or projections) is not cached. Ask Claude for trade ideas in it, or run `h2h-advisor refresh`. |
 | The cockpit link stopped working | The page stops after two hours unused, or at logout. Ask Claude to open the cockpit again, or run `h2h-advisor cockpit`. A copied link from earlier will not work, because each start has a new secret. |
 | **That Chrome profile is already open** (from `login`) | The h2h-advisor Chrome is still running. Quit it with Cmd+Q and run `login` again. |
 | The tools do not show up | In Claude Code, run `/mcp` to see the server's error. In Claude Desktop, check that both paths in `claude_desktop_config.json` are absolute, then quit and reopen the app. |
