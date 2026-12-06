@@ -28,6 +28,7 @@ from h2h_advisor.analysis.streamers import (
     drop_pool,
     effective_start,
     il_slots,
+    in_play,
     long_term_upgrades,
     park_candidates,
     plan_adds,
@@ -1699,6 +1700,37 @@ def test_a_categories_league_guards_expected_categories_not_the_matchup_chance()
     (move,) = plan_adds(ctx, fas, pool, build=NO_BUILD).moves
 
     assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+
+
+def test_a_categories_stream_guard_counts_a_won_punt_past_the_swing_band_unclamped():
+    # #159's own case: REB is punted but won (98%), so it is no conceded punt and weighs 1, yet
+    # `in_play` clamps it at 90%. Swapping my rebounder for a lighter one with more assists pulls
+    # REB to 82% (-0.08 clamped, -0.16 real) and lifts AST from 37% to 51%: clamped, the swap
+    # gains +0.07, over the bar; counted in full, the real expected categories fall. No stream is
+    # offered, and the plan, which may wait for the drop's first game, never ends below its base.
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=2.0, ast=AVG.ast + 0.4)},
+        my_totals=replace(_MINE, reb=26.0),
+        opp_totals=replace(_THEIRS, reb=9.5),
+    )
+    pool = ctx.my_roster[:1]
+    punt_reb = Build(punt=frozenset({C.REB}), source="pinned")
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    assert category_weights(punt_reb, base.categories)[C.REB] == 1.0
+    reb = {o.category: o.win_prob for o in base.categories}[C.REB]
+    reb_after = {o.category: o.win_prob for o in after.categories}[C.REB]
+    assert reb > 0.9 and 0.5 < reb_after < 0.9
+    clamped = sum(in_play(o.win_prob) for o in after.categories) - sum(in_play(o.win_prob) for o in base.categories)
+    assert clamped > MIN_GAIN
+    assert after.expected_cats_won < base.expected_cats_won
+
+    streams = rank_streamers(ctx, fas, pool, "rest_of_week", punt_reb)
+    plan = plan_adds(ctx, fas, pool, build=punt_reb)
+
+    assert streams == ([], "no move improves this week's outlook")
+    assert round(plan.expected_cats_won - plan.base_expected_cats, 9) >= 0
 
 
 def test_a_categories_follow_up_never_lowers_the_real_expected_categories():
