@@ -99,7 +99,7 @@ def cockpit_launch(monkeypatch):
 
     def open_cockpit(open_browser=True):
         calls.append(open_browser)
-        return {"url": "http://127.0.0.1:5555/open?token=t", "reused": False, "opened": open_browser}
+        return {"url": "http://127.0.0.1:5555/s/t/", "reused": False, "opened": open_browser}
 
     monkeypatch.setattr(launch, "open_cockpit", open_cockpit)
     return calls
@@ -108,14 +108,14 @@ def cockpit_launch(monkeypatch):
 def test_cockpit_no_open_prints_the_url_without_a_browser(cockpit_launch, capsys):
     assert main(["cockpit", "--no-open"]) == 0
     assert cockpit_launch == [False]
-    assert capsys.readouterr().out == "http://127.0.0.1:5555/open?token=t\n"
+    assert capsys.readouterr().out == "http://127.0.0.1:5555/s/t/\n"
 
 
 def test_cockpit_opens_the_browser_and_prints_the_url(cockpit_launch, capsys):
     assert main(["cockpit"]) == 0
     assert cockpit_launch == [True]
     out, err = capsys.readouterr()
-    assert out == "http://127.0.0.1:5555/open?token=t\n" and err == ""
+    assert out == "http://127.0.0.1:5555/s/t/\n" and err == ""
 
 
 def test_cockpit_without_a_browser_says_to_open_the_url(monkeypatch, capsys):
