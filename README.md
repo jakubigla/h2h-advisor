@@ -80,6 +80,10 @@ Claude answers with options, not verdicts: the add, the drop, which days the pic
 categories it moves and the adds you would have left. You make every move and offer every trade
 in Yahoo yourself. [More you can ask](docs/guide/asking.md).
 
+**Slash commands** in Claude Code: `/h2h-advisor:refresh` fills the cache for every league
+without spending tokens on answers, `/h2h-advisor:cockpit` opens the cockpit, `/h2h-advisor:login`
+logs you in again, and `/h2h-advisor:setup` changes your settings.
+
 ## Why h2h-advisor
 
 <table>

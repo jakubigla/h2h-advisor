@@ -38,13 +38,13 @@ READ_ONLY = (
     "Every move on it is yours to make by hand on Yahoo."
 )
 EMPTY = (
-    "Nothing is cached yet. Run h2h-advisor refresh in a terminal (or ask Claude for the daily "
-    "brief), then reload this page."
+    "Nothing is cached yet. Run /h2h-advisor:refresh in Claude Code or h2h-advisor refresh in a "
+    "terminal (or ask Claude for the daily brief), then reload this page."
 )
 NO_WEEK = "No week analysis from the cache: the notices below say what is missing."
 NOT_SCANNED = (
-    "Not scanned yet: ask Claude for trade ideas in this league, or run h2h-advisor refresh in a "
-    "terminal, then reload this page."
+    "Not scanned yet: ask Claude for trade ideas in this league, or run /h2h-advisor:refresh "
+    "(h2h-advisor refresh in a terminal), then reload this page."
 )
 SITE_NAMES = {"yahoo": "Yahoo", "bbm": "Basketball Monster"}
 OBJECTIVES = {"one_win": "one win: a majority of categories", "categories": "every category counts"}

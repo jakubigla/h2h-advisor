@@ -139,6 +139,32 @@ def test_streaming_skill_covers_the_core_tools_and_rules():
         assert phrase.lower() in body.lower(), phrase
 
 
+COMMANDS = ("refresh", "cockpit", "login")  # the CLI's user commands; serve and discover stay terminal-only
+
+
+def test_the_plugin_has_a_slash_command_for_each_user_command_and_no_other():
+    assert sorted(p.stem for p in (ROOT / "commands").glob("*.md")) == sorted(COMMANDS)
+    assert set(COMMANDS) < set(cli._parser()._subparsers._group_actions[0].choices)
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_a_slash_command_runs_only_its_own_cli_command_from_the_plugin_root(name):
+    fields, body = frontmatter((ROOT / "commands" / f"{name}.md").read_text(encoding="utf-8"))
+    run = f"uv run --directory ${{CLAUDE_PLUGIN_ROOT}} h2h-advisor {name}"
+    assert fields["description"]
+    assert json.loads(fields["allowed-tools"]) == [f"Bash({run})"]  # nothing else is pre-approved
+    assert run in body
+    others = set(cli._parser()._subparsers._group_actions[0].choices) - {name}
+    assert not any(f"h2h-advisor {other}" in body for other in others), others
+    assert "Never" in body or "nothing else" in body  # each says what it must not do
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_the_docs_name_each_slash_command(name):
+    docs = readme() + "".join(p.read_text(encoding="utf-8") for p in GUIDE.glob("*.md"))
+    assert f"/h2h-advisor:{name}" in docs
+
+
 def test_streaming_skill_routes_the_cockpit_and_offers_it_after_the_all_leagues_brief():
     _, body = skill("streaming-advisor")
     row = next(line for line in body.splitlines() if "Open the cockpit" in line)

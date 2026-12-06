@@ -114,13 +114,14 @@ REFRESH_FLOOR_S = 120
 BUSY_NOTICE = "browser busy in another session; showing cached data"
 # A cache-only Advisor (the cockpit's) loads no page: what is not fresh is shown as cached.
 CACHE_ONLY_NOTICE = (
-    "the cockpit shows cached data and loads no pages: for fresher data run h2h-advisor refresh "
-    "in a terminal, or ask Claude for the brief"
+    "the cockpit shows cached data and loads no pages: for fresher data run /h2h-advisor:refresh in "
+    "Claude Code or h2h-advisor refresh in a terminal, or ask Claude for the brief"
 )
 COCKPIT_TRADES = 10  # trade ideas per league in the cockpit, as find_trades gives by default
 # The server cannot know where the plugin is installed, so the path stays a placeholder.
 LOGIN_HINT = (
-    "run /h2h-advisor:setup, or in a terminal: uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
+    "run /h2h-advisor:login (or /h2h-advisor:setup), or in a terminal: "
+    "uv run --directory <path to the h2h-advisor plugin> h2h-advisor login"
 )
 BROWSER_SITES = frozenset({"yahoo", "bbm"})
 MAX_SCHEDULE_DAYS = 14  # a schedule query loads one BBM day page (or one ESPN scoreboard) per day

@@ -57,7 +57,7 @@ INSTRUCTIONS = (
     "matchup ('this week punt TO', 'we can win AST', 'we need points') goes to "
     "set_week_build: it overrides the season build until the matchup ends. "
     "'Open the cockpit' or 'show me everything': open_cockpit opens a local page with every "
-    "league's advisors from the cache, which `h2h-advisor refresh` or daily_brief fills."
+    "league's advisors from the cache, which daily_brief, /h2h-advisor:refresh or `h2h-advisor refresh` fills."
 )
 
 Horizon = Literal["today", "rest_of_week"]
@@ -356,7 +356,7 @@ def status() -> dict[str, Any]:
     "once: matchup, win chance as is and with the planned moves, add plan, sits, claims, upgrades, "
     "opponent, trade ideas when cached, and one to-do list; and opens it in the browser. Returns its "
     "URL. The page reads only the local cache and loads no page from any site: daily_brief or "
-    "`h2h-advisor refresh` in a terminal brings fresher data.",
+    "/h2h-advisor:refresh (`h2h-advisor refresh` in a terminal) brings fresher data.",
     open_world=False,
 )
 def open_cockpit() -> dict[str, Any]:

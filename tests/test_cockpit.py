@@ -293,7 +293,7 @@ def test_an_empty_cache_says_so_and_names_the_refresh_command():
         **{k: v for k, v in SITES.items() if k != "yahoo"},
     }
     page = render.home(cockpit([], [CACHE_ONLY_NOTICE, "no cached data for yahoo:leagues"], sites), NOW, "n", BASE)
-    assert "Nothing is cached yet. Run h2h-advisor refresh in a terminal" in page
+    assert "Nothing is cached yet. Run /h2h-advisor:refresh in Claude Code or h2h-advisor refresh in a" in page
     assert "no cached data for yahoo:leagues" in page
     assert "login not checked yet" in page
     assert "To do" not in page

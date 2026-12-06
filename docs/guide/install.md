@@ -116,6 +116,8 @@ See [Logging in](#logging-in). Then write your config: edit it by hand (see
 
 ## Logging in
 
+In Claude Code, `/h2h-advisor:login` runs it for you. In a terminal:
+
 ```sh
 uv run --directory /absolute/path/to/h2h-advisor h2h-advisor login
 ```
