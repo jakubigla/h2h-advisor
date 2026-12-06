@@ -229,6 +229,23 @@ def test_one_win_sits_go_around_the_start_that_sinks_a_conceded_punt():
     assert abs(sum(s.gain for s in plan.moves) - (plan.matchup_win_prob - plan.base_win_prob)) > 0.005
 
 
+def test_the_real_chance_reason_counts_plans_from_the_held_run_too():
+    # Benching the big (REB conceded) pays on the held score but lowers the real chance, and the
+    # raw-ranked run finds nothing over the bar: the reason is the real chance, not the bar.
+    now = StatLine(**{**vars(MY_NOW), "fgm": 111.8, "ftm": 83.8, "tpm": 85.6, "reb": 223.7, "ast": 43.4,
+                      "stl": 32.2, "to": 77.3, "blk": 8.1, "pts": 376.2})  # fmt: skip
+    big = StatLine(**{**vars(BIG), "reb": 11.0, "ast": 0.5, "stl": 0.4, "to": 2.4, "tpm": 0.0, "blk": 1.4})
+    g2 = StatLine(**{**vars(GUARD), "reb": 3.0, "ast": 8.1, "stl": 1.65, "to": 1.15, "tpm": 4.2})
+    b2 = StatLine(fgm=3, fga=7, ftm=1, fta=2, tpm=0, pts=7, reb=1.55, ast=1.64, stl=0.4, blk=0.6, to=0.81)
+    bench = (RosterEntry(player("B2", "GGG", ("C",)), "BN"),)
+    c = ctx(my_now=now, per_game={"B": big, "G2": g2, "B2": b2}, bench=bench, scoring_type="one_win")
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is None
+    assert reason is not None and "real chance" in reason
+
+
 def test_one_win_sits_are_judged_on_the_whole_plan_not_each_sit():
     # A one-win valley: the first sit (the big, Saturday) lowers the real chance, the sits
     # after it lift it well past the base. The plan is kept whole, as sits pay only together.
