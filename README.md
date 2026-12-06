@@ -230,6 +230,7 @@ Run `login` again whenever Claude says a site **needs login**.
 - *"Find me a fair trade in my main league: who should I sell high?"*
 - *"What could I get for my center that fits my build better?"*
 - *"Is anything blocked or stale?"*
+- *"Open the cockpit."* (every league on one local page, see [the cockpit](#the-cockpit-every-league-on-one-page))
 
 Claude answers with options, not verdicts: the add, the drop, which days the pickup plays, the
 categories it moves and the adds you would have left. Trade ideas stay in the same
@@ -247,10 +248,39 @@ updated whenever you ask again, and the console shows what to do today plus the 
 tokens against about 2K for a text answer. Decks need Claude Code or claude.ai with artifacts;
 anywhere else you get the text answer.
 
+### The cockpit: every league on one page
+
+Ask Claude to *"open the cockpit"* (or *"show me everything"*), or run it in a terminal:
+
+```sh
+uv run --directory /absolute/path/to/h2h-advisor h2h-advisor cockpit            # opens it in your browser
+uv run --directory /absolute/path/to/h2h-advisor h2h-advisor cockpit --no-open  # prints its URL
+```
+
+The cockpit is a page served on your Mac only (127.0.0.1). Its home lists every H2H league:
+the matchup, the win chance (or expected categories) as is and with the planned moves, adds
+left, the next move and how old the data is, under one **To do** list across leagues, today's
+moves first. A league's page holds its category scoreboard and build, the dated add plan, sits,
+waiver claims, long-term upgrades, the opponent's activity, trade ideas ("not scanned yet" until
+they are cached), your notes, every fact and notice, and each source's age.
+
+The cockpit only reads what is cached: it never opens Chrome or loads a page from Yahoo,
+Basketball Monster or ESPN, and it changes nothing anywhere. Its data comes from asking Claude
+for the brief, or from a refresh in a terminal, which runs the same guarded reads as the tools
+(the rest-of-week brief for every league, then each league's trade ideas) without Claude:
+
+```sh
+uv run --directory /absolute/path/to/h2h-advisor h2h-advisor refresh
+```
+
+Only the link it opened can reach the page (it sets a cookie), and the server stops on its own
+after two hours unused.
+
 ## Tools
 
-The MCP server exposes 17 tools. Fourteen are read-only; the three note tools write only a
-local notes file (your short-lived guidance, see Configuration). None changes anything on Yahoo.
+The MCP server exposes 20 tools. Sixteen are read-only (`open_cockpit` only starts the local
+cockpit page); the four note tools write only a local notes file (your short-lived guidance, see
+Configuration). None changes anything on Yahoo.
 
 | Tool | What it returns |
 |---|---|
@@ -269,6 +299,7 @@ local notes file (your short-lived guidance, see Configuration). None changes an
 | `get_history` | Results of this season's earlier matchup weeks |
 | `daily_brief` | Status or moves for one or all leagues in one call |
 | `status` | Login state, page loads against the daily caps, cache ages, blocked requests |
+| `open_cockpit` | Starts (or reuses) the local cockpit page with every league, from the cache, and returns its URL |
 | `add_note` | Remember guidance on a player until a date: `keep` (never a drop) or `drop_first` |
 | `list_notes` | The notes and week builds that still count today |
 | `remove_note` | Forget one note or week build |

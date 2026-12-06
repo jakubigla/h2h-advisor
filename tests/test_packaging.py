@@ -139,6 +139,14 @@ def test_streaming_skill_covers_the_core_tools_and_rules():
         assert phrase.lower() in body.lower(), phrase
 
 
+def test_streaming_skill_routes_the_cockpit_and_offers_it_after_the_all_leagues_brief():
+    _, body = skill("streaming-advisor")
+    row = next(line for line in body.splitlines() if "Open the cockpit" in line)
+    assert "show me everything" in row and "`open_cockpit()`" in row
+    assert "h2h-advisor refresh" in body
+    assert "open_cockpit" in server_tools()
+
+
 @pytest.mark.parametrize("name", SKILLS)
 def test_skill_commands_use_the_plugin_root_variable(name):
     _, body = skill(name)
