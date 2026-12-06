@@ -14,7 +14,8 @@
     list did not load, so an add shown may already be taken: say so next to every add.
   - "set bbm_league_id for <league> (BBM leagues: 30101 = <name>; ...)": BBM mode, only with the notice above:
     the BBM league (the fallback) was not matched by name either, so free agents came from Yahoo's
-    first two players pages; offer `/h2h-advisor:setup` to pin it. "BBM leagues: none loaded" means
+    first two players pages. Name the likely match and always end the relay with the offer, in any
+    mode, status included: "Run `/h2h-advisor:setup` to pin it." "BBM leagues: none loaded" means
     BBM failed this time: say to try again later, don't ask the user to choose.
   - "<league>: could not read Yahoo's projections for N player(s), left out: ..." (Yahoo mode): those
     players are in no list, ranking or value; say so when the user asks about one.

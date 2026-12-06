@@ -77,8 +77,12 @@ Winning: PTS 81%, TPM 77% | Swing: AST 55%, STL 49%, FT_PCT 46% | Losing: FG_PCT
 - Sit (only when `sits` has moves): bench Turnover Big Sat and Sun - +TO, 4.6 -> 5.1 categories
 ```
 
-Write "none qualify" for a missing stream or upgrade. For a status-only question, drop the two
-move lines. Then a cross-league summary:
+Write "none qualify" for a missing stream or upgrade. For a status-only question ("how am I
+doing"), drop the two move lines and name no other move either: no dated adds from
+`potential.moves`, not in the header and not beside a win chance ("with streaming 41%" is a
+number, not a plan), and no single-league category table. The summary's Best stream cell is the
+one move a status answer may name per league: drop its Best long-term upgrade column. Then a
+cross-league summary:
 
 ```markdown
 | League | Win chance as is -> with streaming | Adds left | Best stream | Best long-term upgrade |

@@ -47,6 +47,8 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
 ## Playbook
 
 1. **Health.** If a notice says a site needs login, say so first; cached data can still be shown.
+   A notice that setup fixes (login, `set bbm_league_id`) ends with the offer to run
+   `/h2h-advisor:setup`, in status mode too.
 2. **Read the week** (`analysis`): group categories into locked or likely, swing, and out of reach
    (`status`, `win_prob`, now and projected totals). Then the opponent (`opponent_activity`): how
    active they are and the adds the numbers assume they make (rules below).
