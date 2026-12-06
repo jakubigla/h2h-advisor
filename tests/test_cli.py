@@ -88,6 +88,111 @@ def test_serve_runs_the_mcp_server(monkeypatch):
     assert ran == [True]
 
 
+# -- the cockpit and the refresh that fills it ---------------------------------------
+
+
+@pytest.fixture
+def cockpit_launch(monkeypatch):
+    from h2h_advisor.cockpit import launch
+
+    calls = []
+
+    def open_cockpit(open_browser=True):
+        calls.append(open_browser)
+        return {"url": "http://127.0.0.1:5555/open?token=t", "reused": False, "opened": open_browser}
+
+    monkeypatch.setattr(launch, "open_cockpit", open_cockpit)
+    return calls
+
+
+def test_cockpit_no_open_prints_the_url_without_a_browser(cockpit_launch, capsys):
+    assert main(["cockpit", "--no-open"]) == 0
+    assert cockpit_launch == [False]
+    assert capsys.readouterr().out == "http://127.0.0.1:5555/open?token=t\n"
+
+
+def test_cockpit_opens_the_browser_and_prints_the_url(cockpit_launch, capsys):
+    assert main(["cockpit"]) == 0
+    assert cockpit_launch == [True]
+    out, err = capsys.readouterr()
+    assert out == "http://127.0.0.1:5555/open?token=t\n" and err == ""
+
+
+def test_cockpit_without_a_browser_says_to_open_the_url(monkeypatch, capsys):
+    from h2h_advisor.cockpit import launch
+
+    monkeypatch.setattr(launch, "open_cockpit", lambda open_browser: {"url": "u", "reused": True, "opened": False})
+    assert main(["cockpit"]) == 0
+    assert "open the URL above" in capsys.readouterr().err
+
+
+def test_cockpit_that_cannot_start_exits_1(monkeypatch, capsys):
+    from h2h_advisor.cockpit import launch
+
+    monkeypatch.setattr(launch, "open_cockpit", lambda open_browser: {"error": "the cockpit server did not start"})
+    assert main(["cockpit"]) == 1
+    assert "could not open the cockpit: the cockpit server did not start" in capsys.readouterr().err
+
+
+class FakeAdvisor:
+    """The tools' Advisor as refresh sees it: records each call, answers canned envelopes."""
+
+    def __init__(self, leagues):
+        self.calls = []
+        self.leagues = leagues
+
+    def daily_brief(self, leagues, horizon, progress):
+        from h2h_advisor.service import Envelope
+
+        self.calls.append(("daily_brief", leagues, horizon))
+        if self.leagues is None:
+            return Envelope(None, [], ["yahoo needs login: run /h2h-advisor:setup"])
+        for done, lid in enumerate(self.leagues, start=1):
+            progress(done, len(self.leagues), lid)
+        return Envelope({"leagues": self.leagues}, [], ["daily page-load cap reached for yahoo (250)"])
+
+    def find_trades(self, league):
+        from h2h_advisor.service import Envelope
+
+        self.calls.append(("find_trades", league))
+        return Envelope({"proposals": []}, [], ["daily page-load cap reached for yahoo (250)", f"{league}: odd"])
+
+
+def test_refresh_reads_every_leagues_brief_then_its_trade_ideas_through_the_tools_advisor(monkeypatch, capsys):
+    from h2h_advisor import server
+
+    advisor = FakeAdvisor({"52201": {"name": "Hoops League"}, "55501": None, "58801": {"analysis": None}})
+    monkeypatch.setattr(server, "get_advisor", lambda: advisor)
+
+    assert main(["refresh"]) == 0
+
+    assert advisor.calls == [
+        ("daily_brief", "all", "rest_of_week"),
+        ("find_trades", "52201"),
+        ("find_trades", "58801"),
+    ]
+    out = capsys.readouterr().out
+    assert "brief 1/3: league 52201" in out and "brief 3/3: league 58801" in out
+    assert "trade ideas 1/2: Hoops League" in out and "trade ideas 2/2: 58801" in out
+    assert out.count("notice: daily page-load cap reached for yahoo (250)") == 1
+    assert "notice: 52201: odd" in out and "notice: 58801: odd" in out
+    assert out.endswith("Done. Open the cockpit with: h2h-advisor cockpit\n")
+
+
+def test_refresh_without_the_league_list_exits_1_with_its_notices(capsys):
+    assert cli.refresh(lambda: FakeAdvisor(None)) == 1
+    err = capsys.readouterr().err
+    assert "notice: yahoo needs login" in err and "nothing refreshed" in err
+
+
+def test_refresh_with_a_broken_config_names_it(capsys):
+    def broken():
+        raise ValueError("config.toml: projections must be yahoo or bbm")
+
+    assert cli.refresh(broken) == 1
+    assert "projections must be yahoo or bbm" in capsys.readouterr().err
+
+
 # -- login via a plain Chrome process ----------------------------------------------
 
 LOCK_FD = 99

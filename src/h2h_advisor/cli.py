@@ -1,10 +1,11 @@
-"""Command line entry point: ``serve``, ``login`` and ``discover``.
+"""Command line entry point: ``serve``, ``login``, ``discover``, ``cockpit`` and ``refresh``.
 
 ``login`` starts an ordinary Google Chrome (no Playwright, no automation or
 remote-debugging flags) on the dedicated profile so a human can sign in; Google
 refuses sign-in in automation-controlled browsers. Afterwards the guarded
 Playwright session reuses the saved cookies. ``discover`` captures raw pages for
-building parsers (Task 12).
+building parsers (Task 12). ``cockpit`` opens the local cockpit page (read from the
+cache only); ``refresh`` fills the cache for it through the advisor's guarded reads.
 """
 
 from __future__ import annotations
@@ -62,6 +63,13 @@ def _parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="save a page's HTML for parser work")
     discover.add_argument("url")
     discover.add_argument("--headless", action="store_true")
+    cockpit = sub.add_parser("cockpit", help="open the cockpit: every league on one local page, from the cache")
+    cockpit.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
+    sub.add_parser(
+        "refresh",
+        help="load every league's brief and trade ideas into the cache through the guarded browser "
+        "(what is past its cache age), as the tools do",
+    )
     return parser
 
 
@@ -305,6 +313,58 @@ def _discover(url: str, headless: bool) -> int:
     return 0
 
 
+def cockpit(open_browser: bool = True) -> int:
+    """Start or reuse the cockpit server and open it; print its URL."""
+    from h2h_advisor.cockpit import launch  # imported here: the CLI must start fast
+
+    result = launch.open_cockpit(open_browser)
+    if "error" in result:
+        print(f"could not open the cockpit: {result['error']}", file=sys.stderr)
+        return 1
+    print(result["url"])
+    if open_browser and not result["opened"]:
+        print("no browser could be opened: open the URL above", file=sys.stderr)
+    return 0
+
+
+def _advisor() -> Any:
+    from h2h_advisor import server  # imported here: the CLI must start fast
+
+    return server.get_advisor()
+
+
+def refresh(make_advisor: Callable[[], Any] = _advisor) -> int:
+    """The cockpit's reads, without Claude: every league's rest-of-week brief, then each
+    league's trade ideas, through the advisor the tools use (its guard, rate limits and
+    daily caps). An item still within its cache age is not loaded again."""
+    try:
+        advisor = make_advisor()
+    except ValueError as exc:  # a broken config.toml: fix it first
+        print(exc, file=sys.stderr)
+        return 1
+    brief = advisor.daily_brief(
+        "all",
+        horizon="rest_of_week",
+        progress=lambda done, total, league: print(f"brief {done}/{total}: league {league}", flush=True),
+    )
+    notices = list(brief.notices)
+    if brief.data is None:
+        for notice in notices:
+            print(f"notice: {notice}", file=sys.stderr)
+        print("the league list is unavailable: nothing refreshed", file=sys.stderr)
+        return 1
+    # a league whose brief failed (None) is left out: its id may not even resolve
+    leagues = {lid: view.get("name", lid) for lid, view in brief.data["leagues"].items() if view is not None}
+    for done, (lid, name) in enumerate(leagues.items(), start=1):
+        trades = advisor.find_trades(lid)
+        notices += [n for n in trades.notices if n not in notices]
+        print(f"trade ideas {done}/{len(leagues)}: {name}", flush=True)
+    for notice in notices:
+        print(f"notice: {notice}")
+    print("Done. Open the cockpit with: h2h-advisor cockpit")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "serve":
@@ -312,6 +372,10 @@ def main(argv: list[str] | None = None) -> int:
 
         server.run()
         return 0
+    if args.command == "cockpit":
+        return cockpit(open_browser=not args.no_open)
+    if args.command == "refresh":
+        return refresh()
     try:
         if args.command == "login":
             return login()
