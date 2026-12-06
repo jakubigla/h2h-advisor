@@ -35,9 +35,11 @@ An on-demand localhost server with a cache-only advisor. `h2h-advisor cockpit` a
 (`python -m h2h_advisor.cockpit`, its own session), and open it in the default browser.
 
 - **Bound to 127.0.0.1 on a free port.** A random token in the opening URL is traded for an
-  HttpOnly, SameSite=Strict cookie. Every other request needs that cookie and a Host of
-  `127.0.0.1:<port>` or `localhost:<port>` (no DNS rebinding), else 403, as is a request the
-  browser marks cross-site. GET and HEAD only; any other method is 405.
+  HttpOnly, SameSite=Strict cookie. Every other request needs that cookie, except
+  `/ping?nonce=`, which answers only an HMAC of the nonce under the token (the launcher's
+  check, below). Every request needs a Host of `127.0.0.1:<port>` or `localhost:<port>` (no
+  DNS rebinding), else 403, as is a request the browser marks cross-site. GET and HEAD only;
+  any other method is 405.
 - **Gone when idle:** it exits after 2 hours without a request, or on SIGTERM. Its pid, port,
   token and start time sit in `<data>/cockpit.json` (mode 0600), removed when it exits. The
   launcher reuses it only when that pid is alive and the server proves it holds the token: it
