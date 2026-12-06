@@ -240,9 +240,12 @@ class Handler(BaseHTTPRequestHandler):
         raise AttributeError(name)
 
 
-FORBIDDEN = "Open the cockpit with h2h-advisor cockpit in a terminal, or by asking Claude to open it."
+FORBIDDEN = (
+    "Open the cockpit with /h2h-advisor:cockpit in Claude Code, h2h-advisor cockpit in a terminal, "
+    "or by asking Claude to open it."
+)
 NOT_FOUND = "There is no page here."
-NO_LEAGUE = "The cache lists no league by that id. Run h2h-advisor refresh, then reload."
+NO_LEAGUE = "The cache lists no league by that id. Run /h2h-advisor:refresh (or h2h-advisor refresh), then reload."
 UNREADABLE = "The cockpit could not read h2h-advisor's config or cache"
 READ_ONLY_METHODS = "The cockpit only reads: it answers GET and HEAD, and changes nothing."
 

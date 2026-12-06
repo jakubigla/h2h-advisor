@@ -5,7 +5,7 @@
   `bbm` source: "Yahoo 12 min old, ESPN schedule 3 h old"); flag `stale: true`.
 - `notices`: relay each, in plain words:
   - "browser busy in another session": another Claude session holds the browser; these are cached numbers.
-  - "<site> needs login": the user runs `/h2h-advisor:setup`, or
+  - "<site> needs login": the user runs `/h2h-advisor:login` (or `/h2h-advisor:setup`), or
     `! uv run --directory ${CLAUDE_PLUGIN_ROOT} h2h-advisor login` with the plugin's real path filled in,
     logs into Yahoo (and Basketball Monster in BBM mode) in the plain Chrome window, then quits it
     with Cmd+Q. Never try to log in yourself. In Yahoo mode only "yahoo needs login" can appear.

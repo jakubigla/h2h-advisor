@@ -139,6 +139,114 @@ def test_streaming_skill_covers_the_core_tools_and_rules():
         assert phrase.lower() in body.lower(), phrase
 
 
+COMMANDS = ("refresh", "cockpit", "login")  # the CLI's user commands; serve and discover stay terminal-only
+# Only the user may start these: login opens a window for credentials, refresh holds the browser
+# and spends the day's page loads. The cockpit reads the cache only, so Claude may open it.
+USER_ONLY = ("refresh", "login")
+# What each command must say, beyond running its one call.
+COMMAND_RULES = {
+    "refresh": (
+        "Say in one line that it can take a few minutes",
+        "how many leagues it refreshed",
+        "every `notice:` line",
+        "If it exits non-zero, show its error line and stop: a broken `config.toml`",
+        "do not run it again",
+        "Never retry it in a loop",
+        "600000 ms",
+        '"<site> needs login" means `/h2h-advisor:login`',
+        "page loads used today against the daily caps",
+        "shows the new numbers on reload",
+    ),
+    "cockpit": (
+        "and nothing else",
+        "loads nothing",
+        "Give the link on its own line",
+        'If it printed "no browser could be opened", say to open the link',
+        "If it exits non-zero, show its error line and stop.",
+    ),
+    "login": (
+        "before running anything",
+        "A plain Google Chrome window will open",
+        "ask them to log in to both",
+        '"That Chrome profile is already open"',
+        "quit it with Cmd+Q, then run `/h2h-advisor:login` again",
+        "Cmd+Q",
+        "`run_in_background: true`",
+        "Never type credentials",
+        "`sites.yahoo.logged_in` must be `true`",
+    ),
+}
+
+
+def cli_commands() -> set[str]:
+    sub = next(a for a in cli._parser()._actions if a.dest == "command")
+    return set(sub.choices)
+
+
+def command(name: str) -> tuple[dict[str, str], str]:
+    return frontmatter((ROOT / "commands" / f"{name}.md").read_text(encoding="utf-8"))
+
+
+def test_the_plugin_has_a_slash_command_for_each_user_command_and_no_other():
+    assert sorted(p.stem for p in (ROOT / "commands").glob("*.md")) == sorted(COMMANDS)
+    assert set(COMMANDS) < cli_commands()
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_a_slash_command_runs_only_its_own_cli_command_from_the_plugin_root(name):
+    fields, body = command(name)
+    run = f"uv run --directory ${{CLAUDE_PLUGIN_ROOT}} h2h-advisor {name}"
+    assert fields["description"]
+    assert json.loads(fields["allowed-tools"]) == [f"Bash({run})"]  # nothing else is pre-approved
+    assert run in body
+    others = cli_commands() - {name}
+    assert not any(f"h2h-advisor {other}" in body for other in others), others
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_only_the_user_can_start_login_and_refresh(name):
+    fields, _ = command(name)
+    assert (fields.get("disable-model-invocation") == "true") == (name in USER_ONLY)
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_a_slash_command_states_its_rules(name):
+    _, body = command(name)
+    flat = " ".join(body.split())
+    for rule in COMMAND_RULES[name]:
+        assert rule in flat, rule
+
+
+def test_every_text_that_names_a_terminal_command_names_its_slash_command_too():
+    from h2h_advisor import service
+    from h2h_advisor.cockpit import render
+    from h2h_advisor.cockpit import server as cockpit_server
+
+    tools = {t.name: t.description for t in asyncio.run(server.mcp.list_tools())}
+    texts = {
+        "LOGIN_HINT": (service.LOGIN_HINT, "login"),
+        "CACHE_ONLY_NOTICE": (service.CACHE_ONLY_NOTICE, "refresh"),
+        "render.EMPTY": (render.EMPTY, "refresh"),
+        "render.NOT_SCANNED": (render.NOT_SCANNED, "refresh"),
+        "FORBIDDEN": (cockpit_server.FORBIDDEN, "cockpit"),
+        "NO_LEAGUE": (cockpit_server.NO_LEAGUE, "refresh"),
+        "INSTRUCTIONS": (server.INSTRUCTIONS, "login"),
+        "INSTRUCTIONS cockpit": (server.INSTRUCTIONS, "refresh"),
+        "open_cockpit": (tools["open_cockpit"], "refresh"),
+    }
+    for where, (text, name) in texts.items():
+        flat = " ".join(text.split())
+        assert f"h2h-advisor {name}" in flat, where  # the terminal form stays, for Claude Desktop
+        assert f"/h2h-advisor:{name}" in flat, where
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_the_readme_and_the_guide_each_name_each_slash_command(name):
+    guide_pages = "".join(p.read_text(encoding="utf-8") for p in GUIDE.glob("*.md"))
+    assert f"/h2h-advisor:{name}" in readme()
+    assert f"/h2h-advisor:{name}" in guide_pages
+
+
 def test_streaming_skill_routes_the_cockpit_and_offers_it_after_the_all_leagues_brief():
     _, body = skill("streaming-advisor")
     row = next(line for line in body.splitlines() if "Open the cockpit" in line)

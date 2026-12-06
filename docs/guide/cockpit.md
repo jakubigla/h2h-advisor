@@ -2,7 +2,8 @@
 
 [← README](../../README.md)
 
-Ask Claude to *"open the cockpit"* (or *"show me everything"*), or run it in a terminal:
+Ask Claude to *"open the cockpit"* (or *"show me everything"*), type `/h2h-advisor:cockpit` in
+Claude Code, or run it in a terminal:
 
 ```sh
 uv run --directory /absolute/path/to/h2h-advisor h2h-advisor cockpit            # opens it in your browser
@@ -67,7 +68,7 @@ get fresher numbers. A source with nothing cached reads *never fetched* and coun
 never as fresh. The numbers are kept for a minute, so reloading the page is instant.
 
 **Fresh data** comes from two places. Asking Claude for the brief refreshes what it reads. A
-refresh in a terminal runs the same guarded reads as the tools without Claude, so it costs no
+refresh, `/h2h-advisor:refresh` in Claude Code or the command below in a terminal, runs the same guarded reads as the tools without Claude, so it costs no
 tokens: the rest-of-week brief for every league, then each league's trade ideas. It loads only
 what is out of date and counts against the same daily page caps:
 

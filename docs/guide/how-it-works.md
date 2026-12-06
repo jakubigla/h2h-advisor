@@ -11,7 +11,7 @@ flowchart LR
     chrome --> yahoo["Yahoo Fantasy NBA"]
     chrome -.->|"projections = bbm"| bbm["Basketball Monster"]
     advisor -->|"plain GET"| espn["ESPN public API<br>schedule · game logs"]
-    refresh["h2h-advisor refresh<br>(terminal, no Claude)"] --> advisor
+    refresh["/h2h-advisor:refresh or h2h-advisor refresh<br>(no Claude analysis)"] --> advisor
     cache --> cached["Cache-only advisor<br>no browser · no ESPN"]
     cached --> cockpit["Cockpit page<br>127.0.0.1 · your browser"]
 ```
@@ -28,8 +28,8 @@ The cockpit is a separate process with its own advisor, one that has no browser 
 source. It runs the same brief and trade analysis on whatever the cache holds, marks every
 source past its cache time as stale, and serves the result as plain HTML on 127.0.0.1.
 Because it never opens Chrome, it never competes with a Claude session for the browser or uses
-up a daily page cap. `h2h-advisor refresh` is the other way round: the tools' own advisor,
-guard and caps, run from a terminal to fill the cache.
+up a daily page cap. A refresh (`/h2h-advisor:refresh`, or `h2h-advisor refresh` in a terminal)
+is the other way round: the tools' own advisor, guard and caps, run to fill the cache.
 
 ESPN is read outside the browser, with no login and nothing about you. Besides the Yahoo-mode
 schedule, its public game logs give one signal. Projections lag a role change, so a player
