@@ -33,8 +33,9 @@ never_drop = []                      # added to the global list for this league
 # delay_min_s = 4.0
 # delay_max_s = 9.0
 
-# [ttl_s]                            # cache lifetimes in seconds: settings, matchup, roster,
-# matchup = 1200                     # free_agents, bbm_day, bbm_week, bbm_ros, espn_minutes, espn_schedule
+# [ttl_s]                            # cache lifetimes in whole seconds, only these keys: settings,
+# matchup = 1200                     # matchup, standings, adds, roster, free_agents, bbm_day, bbm_week,
+#                                    # bbm_ros, espn_minutes, espn_schedule
 
 # [aliases]                          # player name as one site spells it = canonical name
 # "Nic Claxton" = "Nicolas Claxton"

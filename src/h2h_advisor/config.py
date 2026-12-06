@@ -127,6 +127,8 @@ def load_config(path: Path | None = None) -> Config:
         )
     for league_id, section in leagues.items():
         _check_never_drop(section, f"[league.{league_id}]", path)
+    _check_aliases(data.get("aliases", {}), path)
+    _check_ttl_s(data.get("ttl_s", {}), path)
     return Config(
         never_drop=list(global_section.get("never_drop", [])),
         leagues={
@@ -186,5 +188,28 @@ def _check_known(section: dict, known: frozenset[str], where: str, kind: str, pa
 
 
 def _check_never_drop(section: dict, where: str, path: Path) -> None:
-    if isinstance(section.get("never_drop"), str):
+    names = section.get("never_drop", [])
+    if isinstance(names, str):
         raise ValueError(f"{where} never_drop must be a list of names, not a string, in {path}")  # noqa: TRY004
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError(
+            f'{where} never_drop must be a list of names, such as never_drop = ["Nikola Jokic"], in {path}'
+        )
+
+
+def _check_aliases(section: dict, path: Path) -> None:
+    for name, to in section.items():
+        if not isinstance(to, str):
+            raise ValueError(  # noqa: TRY004
+                f'[aliases] "{name}" must be set to a player\'s name, such as "Nic Claxton" = "Nicolas Claxton", '
+                f"in {path}"
+            )
+
+
+def _check_ttl_s(section: dict, path: Path) -> None:
+    _check_known(section, frozenset(_default_ttl_s()), "[ttl_s]", "key", path)
+    for kind, seconds in section.items():
+        if isinstance(seconds, bool) or not isinstance(seconds, int):
+            raise ValueError(  # noqa: TRY004
+                f"[ttl_s] {kind} must be a whole number of seconds, such as {kind} = 1200, in {path}"
+            )
