@@ -107,7 +107,8 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     prefix below the base is never the plan. It is judged on the whole prefix, not each sit,
     since sits pay only together. With a punt conceded, a second greedy ranks the sits by the
     raw chance, so a plan that goes around the start sinking the punt is found too when the
-    held greedy takes that start first; the plan is the best kept prefix of either.
+    held greedy takes that start first; the plan is the shortest kept prefix of either within
+    the spare gain of the best kept one.
     """
     base = analyze_week(ctx)
     objective = base.objective
@@ -168,9 +169,9 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
             return None, "no bench move clears the bar without lowering your real chance of winning the week"
         return None, "no bench move clears the bar: no start is worth benching for the games it costs"
     bar = max(best_total - spare, min_gain)
-    # the run holding the best kept prefix, and in it the shortest kept prefix within the spare gain
-    steps, run = next((r, p) for r, p in zip(runs, prefixes, strict=True) if (best_total, True) in p)
-    keep = next(i for i, (t, ok) in enumerate(run) if ok and t >= bar) + 1
+    # the shortest kept prefix of either run within the spare gain of the best (the held run's on a tie)
+    i, r = min((i, r) for r, run in enumerate(prefixes) for i, (t, ok) in enumerate(run) if ok and t >= bar)
+    steps, keep = runs[r], i + 1
     last = steps[keep - 1]
     sat_days = sorted({s.sit.on for s in steps[:keep]})
     before, after = _lineups(ctx, sat_days), _lineups(last.ctx, sat_days)

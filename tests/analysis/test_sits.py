@@ -246,6 +246,50 @@ def test_the_real_chance_reason_counts_plans_from_the_held_run_too():
     assert reason is not None and "real chance" in reason
 
 
+def _line(fgm, fga, ftm, fta, tpm, pts, reb, ast, stl, blk, to):
+    return StatLine(fgm=fgm, fga=fga, ftm=ftm, fta=fta, tpm=tpm, pts=pts, reb=reb, ast=ast, stl=stl, blk=blk, to=to)
+
+
+def test_the_plan_is_never_a_prefix_below_the_real_chance_though_within_the_spare_gain():
+    # FT% punted: the held run's first prefixes lower the real chance yet sit within the spare
+    # gain of its best kept one. The plan is never one of them.
+    now = _line(140.45, 380, 76.88, 95, 95.09, 325.33, 173.63, 79.83, 21.88, 9.13, 52.42)
+    per_game = {
+        "B": _line(5.94, 11, 3.17, 4, 0.0, 19.86, 10.76, 0.44, 0.30, 0.58, 2.86),
+        "G2": _line(9.35, 13, 2.63, 3.5, 2.19, 30.02, 4.56, 4.39, 2.79, 0.19, 1.57),
+        "G1": _line(5.65, 13, 2.49, 3.5, 2.54, 17.54, 3.78, 6.95, 1.92, 0.31, 1.73),
+        "B2": _line(3, 7, 1.10, 2, 1.36, 7, 1.81, 2.39, 0.4, 0.6, 1.0),
+    }
+    bench = (RosterEntry(player("B2", "GGG", ("C",)), "BN"),)
+    c = ctx(my_now=now, per_game=per_game, bench=bench, scoring_type="one_win")
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.FT_PCT})))
+
+    assert plan is not None, reason
+    assert plan.matchup_win_prob >= plan.base_win_prob
+
+
+def test_the_shortest_plan_within_the_spare_gain_comes_from_either_run():
+    # FG% punted: the held run's best kept plan is seven sits (every starter on Saturday); the
+    # raw-ranked run has two (the guard, both days) within the spare gain and a far higher real
+    # chance. The plan is the shorter one; the held run's first prefix lowers the real chance.
+    now = _line(196.64, 380, 90.25, 95, 74.83, 234.25, 114.16, 90.40, 11.72, 8.98, 46.99)
+    per_game = {
+        "B": _line(7.92, 11, 2.25, 4, 0.0, 12.52, 12.90, 0.45, 0.19, 1.62, 3.70),
+        "G2": _line(4.72, 13, 3.33, 3.5, 4.06, 12.76, 5.53, 4.29, 0.98, 0.32, 1.72),
+        "G1": _line(5.06, 13, 2.78, 3.5, 2.78, 20.95, 3.38, 6.69, 1.85, 0.25, 1.61),
+        "B2": _line(3, 7, 0.90, 2, 1.44, 7, 4.98, 1.86, 0.4, 0.6, 2.36),
+    }
+    bench = (RosterEntry(player("B2", "GGG", ("C",)), "BN"),)
+    c = ctx(my_now=now, per_game=per_game, bench=bench, scoring_type="one_win")
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.FG_PCT})))
+
+    assert plan is not None, reason
+    assert [(s.on, s.player.key) for s in plan.moves] == [(DAYS[0], "G2"), (DAYS[1], "G2")]
+    assert round(plan.base_win_prob, 2) == 0.47 and plan.matchup_win_prob > 0.7
+
+
 def test_one_win_sits_are_judged_on_the_whole_plan_not_each_sit():
     # A one-win valley: the first sit (the big, Saturday) lowers the real chance, the sits
     # after it lift it well past the base. The plan is kept whole, as sits pay only together.
