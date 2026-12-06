@@ -455,6 +455,14 @@ def test_every_page_has_a_league_switcher_with_its_own_page_marked():
     assert "<nav" not in render.message("Not allowed", "x", "n")  # a refusal names no league
 
 
+def test_a_data_row_wraps_its_age_under_a_long_league_name_and_stays_on_the_page():
+    page = render.home(cockpit([league_view()]), NOW, "n", BASE)
+    assert ".ages{display:flex;flex-wrap:wrap;" in page and "var(--rule);overflow-wrap:anywhere}\n.ages>" in page
+    assert ".ages>.num{margin-left:auto}" in page  # a wrapped age stays right-aligned
+    assert ".lg{font-size:19px;font-weight:700;overflow-wrap:anywhere}" in page  # a league row too
+    assert '<div class="ages">Hoops League<span class="num muted">' in page
+
+
 def test_no_page_uses_a_style_attribute_which_the_policy_would_block():
     model_ = cockpit([league_view(), one_win_league()])
     for page in (
@@ -527,6 +535,10 @@ def test_a_dark_accent_too_dim_to_read_on_the_dark_ground_gives_dark_links_the_l
     assert theme.contrast("#E03A3E", "#0B0B0B") >= theme.READABLE > theme.contrast("#E03A3E", "#222222")
     write_theme("Red and Black", tokens=red)  # readable on the page, not on a panel
     assert theme.load(Presentation("deck", "Red and Black")).theme.dark["link"] == "#F7F3E6"
+    blue = {**TOKENS, "--accent": "#0077CC", "--dark": "#040404", "--panel": "#000000"}
+    assert theme.contrast("#0077CC", "#000000") >= theme.READABLE > theme.contrast("#0077CC", "#040404")
+    write_theme("Blue on Black", tokens=blue)  # readable on a panel, not on the page (#173)
+    assert theme.load(Presentation("deck", "Blue on Black")).theme.dark["link"] == "#F7F3E6"
 
 
 def test_no_theme_gives_the_default_look_and_says_how_to_get_one():

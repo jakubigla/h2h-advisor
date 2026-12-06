@@ -113,7 +113,7 @@ ul.notices li{padding:10px 14px;background:var(--note-bg);border:1px solid var(-
 .lhead{display:flex;flex-wrap:wrap;gap:8px 24px;padding-bottom:8px;color:var(--muted);font-size:13px}
 .lrow{display:flex;flex-wrap:wrap;gap:12px 24px;padding:18px 0;align-items:center;border-top:1px solid var(--rule)}
 .c-name{flex:2 1 220px}.c-meter{flex:3 1 300px}.c-adds{flex:0 0 72px;text-align:right}.c-next{flex:2 1 240px}
-.lg{font-size:19px;font-weight:700}
+.lg{font-size:19px;font-weight:700;overflow-wrap:anywhere}
 .mhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}
 .mhead .with{font-size:26px;font-weight:750;letter-spacing:-.02em}
 .meter{position:relative;height:14px}
@@ -134,7 +134,8 @@ ol.todo a{font-weight:600}
 aside .day{display:block;padding:10px 0}aside .dlabel .fig{font-size:15px;font-weight:650;letter-spacing:0}
 ul.lines{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
 ul.lines li{padding:8px 0;border-bottom:1px solid var(--rule)}
-.ages{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--rule)}
+.ages{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.ages>.num{margin-left:auto}
 .grid2,.grid3{display:grid;gap:40px 56px}
 .grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
 .grid3{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
