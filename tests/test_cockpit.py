@@ -455,9 +455,9 @@ def test_every_page_has_a_league_switcher_with_its_own_page_marked():
     assert "<nav" not in render.message("Not allowed", "x", "n")  # a refusal names no league
 
 
-def test_a_data_row_wraps_its_age_under_a_long_league_name_instead_of_running_off_the_page():
+def test_a_data_row_wraps_its_age_under_a_long_league_name_and_stays_on_the_page():
     page = render.home(cockpit([league_view()]), NOW, "n", BASE)
-    assert ".ages{display:flex;flex-wrap:wrap;" in page and "overflow-wrap:anywhere}" in page
+    assert ".ages{display:flex;flex-wrap:wrap;" in page and "var(--rule);overflow-wrap:anywhere}\n.ages>" in page
     assert ".ages>.num{margin-left:auto}" in page  # a wrapped age stays right-aligned
     assert ".lg{font-size:19px;font-weight:700;overflow-wrap:anywhere}" in page  # a league row too
     assert '<div class="ages">Hoops League<span class="num muted">' in page
