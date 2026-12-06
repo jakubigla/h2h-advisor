@@ -556,8 +556,7 @@ def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, co
         with contextlib.suppress(OSError):
             up.request("GET", "/", cookie=False)
             up.request("GET", "/ping?nonce=n", cookie=False)
-    thread.join(timeout=5)
-    assert not thread.is_alive()
+    assert not thread.is_alive()  # gone 1.6 s after the last owner's request, while pings came
 
 
 def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit(monkeypatch):
