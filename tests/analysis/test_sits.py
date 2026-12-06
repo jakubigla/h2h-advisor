@@ -290,6 +290,25 @@ def test_the_shortest_plan_within_the_spare_gain_comes_from_either_run():
     assert round(plan.base_win_prob, 2) == 0.47 and plan.matchup_win_prob > 0.7
 
 
+def test_a_length_tie_between_the_runs_takes_the_plan_with_the_higher_total():
+    # AST punted: both runs reach the bar in four sits. The raw-ranked run's four have the
+    # higher held total and a real chance of 8%; the held run's take it only from 2.2% to 2.5%.
+    now = _line(111.95, 380, 33.58, 95, 37.71, 596.88, 196.82, 54.21, 17.99, 5.16, 63.99)
+    per_game = {
+        "G1": _line(5.17, 13, 3.32, 3.5, 2.7, 16.01, 4.07, 7.03, 1.87, 0.25, 1.34),
+        "G2": _line(3.52, 13, 2.06, 3.5, 4.96, 23.32, 6.54, 6.59, 0.99, 0.46, 1.23),
+        "B": _line(8.69, 11, 3.0, 4, 0.0, 12.71, 15.13, 0.8, 0.2, 1.44, 3.72),
+        "B2": _line(3, 7, 1.19, 2, 1.22, 7, 7.92, 0.83, 0.4, 0.6, 0.75),
+    }
+    bench = (RosterEntry(player("B2", "GGG", ("C",)), "BN"),)
+    c = ctx(my_now=now, per_game=per_game, bench=bench, scoring_type="one_win")
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.AST})))
+
+    assert plan is not None, reason
+    assert len(plan.moves) == 4 and plan.matchup_win_prob > 0.07
+
+
 def test_one_win_sits_are_judged_on_the_whole_plan_not_each_sit():
     # A one-win valley: the first sit (the big, Saturday) lowers the real chance, the sits
     # after it lift it well past the base. The plan is kept whole, as sits pay only together.

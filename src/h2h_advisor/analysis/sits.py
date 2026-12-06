@@ -169,8 +169,9 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
             return None, "no bench move clears the bar without lowering your real chance of winning the week"
         return None, "no bench move clears the bar: no start is worth benching for the games it costs"
     bar = max(best_total - spare, min_gain)
-    # the shortest kept prefix of either run within the spare gain of the best (the held run's on a tie)
-    i, r = min((i, r) for r, run in enumerate(prefixes) for i, (t, ok) in enumerate(run) if ok and t >= bar)
+    # the shortest kept prefix of either run within the spare gain of the best; on a tie the
+    # higher total, then the held run's
+    i, _, r = min((i, -t, r) for r, run in enumerate(prefixes) for i, (t, ok) in enumerate(run) if ok and t >= bar)
     steps, keep = runs[r], i + 1
     last = steps[keep - 1]
     sat_days = sorted({s.sit.on for s in steps[:keep]})
