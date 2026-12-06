@@ -159,14 +159,14 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
             current, now = best[1].ctx, best[1].analysis
         return steps
 
-    def keeps_real_chance(step: _Step) -> bool:
+    def keeps_real_objective(step: _Step) -> bool:
         return round(raw(step.analysis) - raw(base), 9) >= 0
 
     runs = [greedy(score)]
     if given_up:
         runs.append(greedy(raw))
-    # every prefix of either run: (its total on the score, whether it keeps the real chance)
-    prefixes = [[(score(s.analysis) - base_score, keeps_real_chance(s)) for s in steps] for steps in runs]
+    # every prefix of either run: (its total on the score, whether it keeps the real objective)
+    prefixes = [[(score(s.analysis) - base_score, keeps_real_objective(s)) for s in steps] for steps in runs]
     kept_totals = [t for run in prefixes for t, ok in run if ok]
     best_total = max(kept_totals, default=None)
     if best_total is None or best_total < min_gain:
