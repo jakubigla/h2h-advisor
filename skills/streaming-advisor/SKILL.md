@@ -57,7 +57,8 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
    - `one_win`: a majority of categories wins the week. `targets` is the set to win; **safe**
      targets have status `locked_win` or `likely_win`; N = len(targets) - safe. Say "Safe: PTS,
      TPM. You need N of the swing categories: AST, STL, FT_PCT". Rank by `delta_objective`
-     (win probability; 0.03 = 3 points).
+     (win probability; 0.03 = 3 points; a conceded punt held at its current chance, and no swap that
+     lowers the real chance is offered).
    - `categories`: every category counts; rank by `delta_expected_cats`.
 5. **This week** from `streamers` / `rank_streamers(`, checked against the rules below. With
    more than one add left, the week is a chain: show `potential.moves` (or `plan_adds(`) day by

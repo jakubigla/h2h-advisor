@@ -953,7 +953,7 @@ def test_one_win_plan_counts_a_punted_category_it_is_winning():
     assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
 
 
-def _ast_for_my_blocker(my_blk):
+def _ast_for_my_blocker(my_blk, scoring_type="one_win"):
     """BLK punted, theirs 4.15; the free agent is an assist man with no blocks, and the one
     drop, M1, is my only blocker: the swap lifts AST and sinks BLK."""
     ctx, fas, _ = streaming_ctx(
@@ -961,7 +961,7 @@ def _ast_for_my_blocker(my_blk):
         fa_per_game={"a": replace(AVG, blk=0.0, ast=AVG.ast + 0.6)},
         my_totals=replace(_MINE, blk=my_blk),
         opp_totals=replace(_THEIRS, blk=4.15),
-        scoring_type="one_win",
+        scoring_type=scoring_type,
     )
     return ctx, fas, ctx.my_roster[:1]
 
@@ -979,6 +979,15 @@ def test_one_win_never_plans_or_offers_a_move_that_lowers_the_real_chance():
     for target_cats in (None, 5):
         plan = plan_adds(ctx, fas, pool, target_cats=target_cats, build=PUNT_BLK)
         assert (plan.moves, plan.reason) == none
+
+
+def test_a_categories_league_still_streams_at_a_conceded_punts_expense():
+    # The real-chance guard is one-win's: in a categories league the same swap (BLK at 47%,
+    # punted) chases AST at BLK's expense, as #92 settled, and is still offered and planned.
+    ctx, fas, pool = _ast_for_my_blocker(4.0, "categories")
+    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK)
+    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
+    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
 
 
 def test_one_win_scores_a_sunk_conceded_punt_held_at_its_base_chance():
