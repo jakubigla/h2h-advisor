@@ -744,13 +744,17 @@ class Advisor:
             try:
                 brief: dict[str, Any] | None = self._brief(call, lid, "rest_of_week", False)
                 trades = self._trades(call, lid, None, None, COCKPIT_TRADES, False)
+                # the week and the opponent as the brief read them (memoised in the call)
+                settings, matchup = self._settings(call, lid, False), self._matchup(call, lid, None, False)
             except Exception as exc:  # noqa: BLE001 - one league must not sink the cockpit
                 call.notice(f"{ref.name}: {exc}")
-                brief, trades = None, None
+                brief, trades, settings, matchup = None, None, None, None
             return {
                 "league_id": lid,
                 "name": ref.name,
                 "team": ref.team_name,
+                "settings": settings,
+                "matchup": matchup,
                 "brief": brief,
                 "trades": trades,
                 "notes": self._notes(lid),

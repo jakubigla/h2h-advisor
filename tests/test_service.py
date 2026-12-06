@@ -3292,6 +3292,8 @@ def test_the_cockpit_shows_every_league_as_the_brief_and_trades_give_it_from_the
         lid = league["league_id"]
         assert league["brief"] == brief.data["leagues"][lid]  # the brief's plan, sits and adds left
         assert league["trades"] == trades[lid]
+        assert league["matchup"] == rig.world.matchups[lid] and league["settings"].current_week == 6
+        assert league["team"] == {A: "My Team", B: "My Other Team"}[lid]
         assert {f"yahoo:matchup:{lid}", f"yahoo:taken:{lid}", "espn:schedule", "espn:minutes"} <= {
             a.source for a in league["ages"]
         }
@@ -3363,6 +3365,7 @@ def test_a_league_that_fails_in_the_cockpit_is_a_notice_of_its_own(make, monkeyp
     first, second = advisor.cockpit().data["leagues"]
     assert first["brief"] is not None and first["notices"] == []
     assert (second["brief"], second["trades"], second["todo"]) == (None, None, [])
+    assert (second["settings"], second["matchup"]) == (None, None)
     assert second["notices"] == ["Big Men League: odd cache"]
 
 

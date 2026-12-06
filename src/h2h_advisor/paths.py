@@ -42,6 +42,15 @@ def notes_file() -> Path:
     return _data_dir() / "notes.json"
 
 
+def cockpit_file() -> Path:
+    """The running cockpit server's pid, port, token and start time (mode 0600)."""
+    return _data_dir() / "cockpit.json"
+
+
+def cockpit_log() -> Path:
+    return _data_dir() / "cockpit.log"
+
+
 def config_file() -> Path:
     return home() / ".config" / "h2h-advisor" / "config.toml"
 
