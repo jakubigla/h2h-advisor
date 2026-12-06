@@ -36,7 +36,8 @@
 - `potential`: the best use of the adds left (a `plan_adds` plan) - `matchup_win_prob`,
   `expected_cats_won`, `adds_used`, dated `moves` (`on` the first day it counts, `make_on` the day to
   make it; `claim` / `if_free` for a waiver player; `contested`, below), `objective`: `categories` (it maximised
-  expected categories in this week's chase categories; each move's `gain` is in categories) or `one_win` (matchup
+  expected categories in this week's chase categories; each move's `gain` is in categories, and a plan never
+  lowers the real `expected_cats_won`, every category counted, below `base_expected_cats`) or `one_win` (matchup
   win probability; `gain` in probability, with a conceded punt held at its current chance, so the gains can add up
   to more than `matchup_win_prob` rises; a plan never lowers the real chance).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
@@ -104,7 +105,8 @@ first, today.
   less) and strong ones already safe weigh 0 (a punted one you are winning counts), and each category's win chance counts only inside 10-90% (1% to 5% TPM, or 94%
   to 99% STL, adds nothing; 8% to 40% REB counts from 10%). `per_cat_delta` stays raw, so it
   can still show a move in a decided category: never credit that one (name it only to say it does
-  not count this week).
+  not count this week). No swap or follow-up that lowers the real expected categories won (every
+  category, unweighted) is offered, as no one-win swap lowers the real chance.
 - `drop_ros_value` / `add_ros_value`: rest-of-season value for this league's build (the mean of
   the category values over the categories not punted: BBM's, or in Yahoo mode z-scores of Yahoo's
   projections over the league's rostered players), so a punt-PTS shot-blocker is not a throwaway

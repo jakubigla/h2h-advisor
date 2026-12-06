@@ -662,9 +662,15 @@ def _evaluate(
 
 
 def _keeps_real_chance(scoring: _Scoring, swap: _Swap, base: WeekAnalysis) -> bool:
-    """One-win: a swap scored with conceded punts held may still sink one; it is offered only
-    when the real matchup win probability (nothing held) does not fall."""
-    return scoring.objective != "one_win" or round(swap.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
+    """A swap is offered only when the real objective (nothing held or weighted) does not fall.
+
+    One-win: scored with conceded punts held, a swap may still sink one, so the real matchup win
+    probability must not fall. Categories: scored on build-weighted categories in play, a swap
+    may sink a safe strong category or one past the swing band, so the real expected categories
+    won must not fall (#159)."""
+    if scoring.objective == "one_win":
+        return round(swap.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
+    return round(swap.analysis.expected_cats_won - base.expected_cats_won, 9) >= 0
 
 
 def _sort_key(o: StreamerOption) -> tuple[float, str, str]:
@@ -686,10 +692,12 @@ def rank_streamers(
     """Best (add, drop) pairs for the horizon, scored by the league's objective.
 
     Categories leagues: change in expected categories won, counting only the categories
-    still in play this week (not punted, each clamped to the swing band by `in_play`). One-win
+    still in play this week (not punted, each clamped to the swing band by `in_play`); a swap
+    that lowers the real expected categories won (every category, unweighted) is not offered. One-win
     leagues: change in matchup win probability, conceded categories (punted, at or below 50%)
     frozen at their current win probability; a punted category you are winning counts, and a
-    swap that lowers the real win probability (nothing frozen) is not offered. `parks` are
+    swap that lowers the real win probability (nothing frozen) is not offered. Follow-ups are
+    guarded the same way. `parks` are
     players an IL slot can take (`park_candidates`),
     from the first day in `il_open` (the day each open slot is free): an add for one of
     them drops nobody (`park`) and counts only from that day. A player the opponent is

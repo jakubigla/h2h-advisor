@@ -63,7 +63,8 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
      TPM. You need N of the swing categories: AST, STL, FT_PCT". Rank by `delta_objective`
      (win probability; 0.03 = 3 points; a conceded punt held at its current chance, and no swap that
      lowers the real chance is offered).
-   - `categories`: every category counts; rank by `delta_expected_cats`.
+   - `categories`: every category counts; rank by `delta_expected_cats` (no swap that lowers the
+     real expected categories won, every category counted, is offered).
 5. **This week** from `streamers` / `rank_streamers(`, checked against the rules below. With
    more than one add left, the week is a chain: show `potential.moves` (or `plan_adds(`) day by
    day, not only the first stream.
