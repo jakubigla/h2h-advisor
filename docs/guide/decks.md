@@ -10,6 +10,7 @@ updated whenever you ask again, and the console shows what to do today plus the 
 
 <p align="center">
   <img alt="Four slides of a made-up matchup deck in green and gold: the cover with the win chance as is and with the plan, the category scoreboard, the two-move add plan, and the move list to make on Yahoo" src="../assets/readme/deck.png" width="100%">
+  <br><sub>A made-up league, team and numbers.</sub>
 </p>
 
 - A deck costs roughly 20-30K tokens against about 2K for a text answer.

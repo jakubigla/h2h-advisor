@@ -14,6 +14,7 @@ another.
 
 <p align="center">
   <img alt="The cockpit's home page on three made-up leagues: how many moves to make, one row per league with a meter from as is to with moves, adds left and the next move, then one to-do list across leagues grouped by day" src="../assets/readme/cockpit-home.png" width="100%">
+  <br><sub>Made-up leagues, teams and numbers, as in every picture here.</sub>
 </p>
 
 **Every page** has a switcher along the top: *All leagues*, then one tab per league. The page

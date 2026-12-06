@@ -43,6 +43,8 @@
   </tr>
 </table>
 
+<p align="center"><sub>Every picture here uses made-up leagues, teams and numbers.</sub></p>
+
 ## Quick start
 
 For Claude Code, on a Mac with Google Chrome and [uv](https://docs.astral.sh/uv/):
