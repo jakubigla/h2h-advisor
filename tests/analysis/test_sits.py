@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import pytest
+
 from h2h_advisor.analysis.build import Build
 from h2h_advisor.analysis.outlook import WeekContext, analyze_week, matchup_win_prob
 from h2h_advisor.analysis.projection import lineup_by_day
@@ -244,6 +246,67 @@ def test_the_real_chance_reason_counts_plans_from_the_held_run_too():
 
     assert plan is None
     assert reason is not None and "real chance" in reason
+
+
+def test_a_categories_league_never_plans_sits_that_lower_the_real_expected_categories():
+    # #165: REB punted and level (conceded, so not scored), TO well behind, the big gives both.
+    # Benching him on both days scores +0.09 categories (TO up, the sunk REB not counted), but
+    # REB falls from 50% to 2% and the real expected categories with it, 4.38 to 3.98.
+    now = StatLine(**{**vars(MY_NOW), "ftm": 88, "reb": 234, "to": 66})
+    c = ctx(my_now=now)
+    assert win(c, C.REB) == 0.5
+    before, both = analyze_week(c), analyze_week(_sit(_sit(c, BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1]))
+    held = sum(n.win_prob - o.win_prob for n, o in zip(both.categories, before.categories, strict=True)
+               if n.category is not C.REB)  # fmt: skip
+    assert held > PLAN_MIN_GAIN_CATS
+    assert round(before.expected_cats_won, 2) == 4.38 and round(both.expected_cats_won, 2) == 3.98
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is None
+    assert reason is not None and "expected categories" in reason
+    # unpunted, REB counts in full: no sit pays either, and the reason is the bar
+    plan, reason = plan_sits(c, Build())
+    assert plan is None and reason is not None and "clears the bar" in reason
+
+
+def test_categories_sits_go_around_the_start_that_sinks_a_conceded_punt():
+    # REB punted and level, the big gives REB and TO, G2 a turnover guard: benching the big on
+    # both days scores most (+0.42), but REB falls from 50% to 2% and the real expected
+    # categories from 4.27 to 4.21. Benching only the guard on both days lifts them to 4.45.
+    now = StatLine(**{**vars(MY_NOW), "ftm": 88, "reb": 238, "to": 50})
+    g2 = StatLine(fgm=4, fga=10, ftm=2, fta=2.5, tpm=1, pts=11, reb=2, ast=2, stl=0.5, blk=0.2, to=4.5)
+    c = ctx(my_now=now, per_game={"G2": g2})
+    assert win(c, C.REB) == 0.5
+    big_both = analyze_week(_sit(_sit(c, BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1])).expected_cats_won
+    assert round(big_both, 2) == 4.21
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is not None, reason
+    assert [(s.on, s.player.key) for s in plan.moves] == [(DAYS[0], "G2"), (DAYS[1], "G2")]
+    assert round(plan.base_expected_cats, 2) == 4.27 and round(plan.expected_cats_won, 2) == 4.45
+
+    # each sit's gain is still on the scored categories (REB left out), not the real ones it was ranked by
+    def scored(a):
+        return sum(o.win_prob for o in a.categories if o.category is not C.REB)
+
+    g2p = plan.moves[0].player
+    after = analyze_week(_sit(_sit(c, g2p, DAYS[0]), g2p, DAYS[1]))
+    assert abs(sum(s.gain for s in plan.moves) - (scored(after) - scored(analyze_week(c)))) < 1e-9
+    assert abs(sum(s.gain for s in plan.moves) - (plan.expected_cats_won - plan.base_expected_cats)) > 0.1
+
+
+@pytest.mark.parametrize("reb", [226, 230, 234])
+@pytest.mark.parametrize("to", [50, 62, 66])
+def test_no_categories_sit_plan_ends_below_its_base_expected_categories(reb, to):
+    # The #165 grid: REB punted around level, TO from ahead to well behind. Before the fix
+    # eight of these nine planned benching the big for a loss in the real expected categories.
+    c = ctx(my_now=StatLine(**{**vars(MY_NOW), "ftm": 88, "reb": reb, "to": to}))
+
+    plan, _ = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is None or round(plan.expected_cats_won - plan.base_expected_cats, 9) >= 0
 
 
 def _line(fgm, fga, ftm, fta, tpm, pts, reb, ast, stl, blk, to):

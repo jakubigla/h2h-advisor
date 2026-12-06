@@ -61,9 +61,11 @@
   date's); a negative one pays only together with the rest, so present the list as a whole.
   Benching a starter can open his slot to a bench player with a game, who is then scored too:
   `starts` maps each such day to the bench players the totals assume start (empty when none).
-  Scored on the roster as it is, without the planned adds. `sit_reason` when none pays. In a
-  one-win league no sit plan lowers the real chance (`matchup_win_prob` is never below
-  `base_win_prob`), judged on the whole list; `sit_reason` says so when that is why none is listed.
+  Scored on the roster as it is, without the planned adds. `sit_reason` when none pays. No sit
+  plan lowers the real objective, judged on the whole list: in a one-win league the real chance
+  (`matchup_win_prob` is never below `base_win_prob`), in a categories league the real expected
+  categories (`expected_cats_won`, every category counted, is never below `base_expected_cats`);
+  `sit_reason` says so when that is why none is listed.
 
 ## `analysis` (also `analyze_week(`)
 - per category: `status` = `locked_win`, `likely_win`, `swing`, `tied`, `likely_loss`, `locked_loss`;
