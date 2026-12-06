@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from h2h_advisor.analysis import streamers
-from h2h_advisor.analysis.build import Build
+from h2h_advisor.analysis.build import Build, category_weights
 from h2h_advisor.analysis.outlook import (
     SD_PER_PLAYER_GAME,
     TYPICAL_PER_GAME,
@@ -18,6 +18,7 @@ from h2h_advisor.analysis.streamers import (
     MIN_GAIN,
     MIN_WIN_PROB_GAIN,
     PLAN_MIN_GAIN,
+    PLAN_MIN_GAIN_CATS,
     IlMove,
     _swap,
     _take_slot,
@@ -981,13 +982,15 @@ def test_one_win_never_plans_or_offers_a_move_that_lowers_the_real_chance():
         assert (plan.moves, plan.reason) == none
 
 
-def test_a_categories_league_still_streams_at_a_conceded_punts_expense():
-    # The real-chance guard is one-win's: in a categories league the same swap (BLK at 47%,
-    # punted) chases AST at BLK's expense, as #92 settled, and is still offered and planned.
+def test_a_categories_plan_never_streams_at_a_conceded_punts_expense_when_it_costs_categories():
+    # In a categories league the same swap (BLK at 47%, punted) chases AST at BLK's expense,
+    # as #92 settled for the streamers, which still offer it. But BLK falls further than AST
+    # rises, so the real expected categories fall (5.01 to 4.80): the plan never takes it (#159).
     ctx, fas, pool = _ast_for_my_blocker(4.0, "categories")
     (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK)
-    (move,) = plan_adds(ctx, fas, pool, build=PUNT_BLK).moves
-    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+    assert (option.add.key, option.drop.key) == ("a", "M1")
+    plan = plan_adds(ctx, fas, pool, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
 
 
 def test_one_win_scores_a_sunk_conceded_punt_held_at_its_base_chance():
@@ -1631,6 +1634,64 @@ def test_categories_plan_gives_no_credit_for_a_punted_category():
     ctx, fas, pool = _chain_ctx()
     plan = plan_adds(ctx, fas, pool, build=Build(punt=frozenset({C.AST}), source="pinned"))
     assert plan.moves == []
+
+
+STRONG_REB = Build(strong=frozenset({C.REB}), source="pinned")
+
+
+def _assists_for_my_rebounder(my_reb, scoring_type="categories"):
+    """REB 9.5 theirs; the free agent is an assist man with no rebounds, and the one drop,
+    M1, is my only rebounder: the swap lifts the swing AST (37% to 58%) and sinks REB."""
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=0.0, ast=AVG.ast + 0.6)},
+        my_totals=replace(_MINE, reb=my_reb),
+        opp_totals=replace(_THEIRS, reb=9.5),
+        scoring_type=scoring_type,
+    )
+    return ctx, fas, ctx.my_roster[:1]
+
+
+def test_categories_plan_never_takes_an_add_that_sinks_a_safe_strong_category():
+    # #159: REB is strong and safe (94%), so it weighs nothing and the swap's build-weighted
+    # gain is the AST it lifts. But REB falls to 10% and the real expected categories with it
+    # (5.39 to 4.76): the only add that gains is not planned.
+    ctx, fas, pool = _assists_for_my_rebounder(22.0)
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    reb = {o.category: o for o in base.categories}[C.REB]
+    assert reb.win_prob > 0.9 and reb.status == "likely_win"
+    weighted, _ = streamers._weighted(category_weights(STRONG_REB, base.categories), after, base)
+    assert weighted > PLAN_MIN_GAIN_CATS
+    assert after.expected_cats_won < base.expected_cats_won - 0.5
+
+    plan = plan_adds(ctx, fas, pool, build=STRONG_REB)
+
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
+    assert plan.expected_cats_won == plan.base_expected_cats
+
+
+_STRONG_REB_PTS = Build(strong=frozenset({C.REB, C.PTS}), source="pinned")
+_INVARIANT_WORLDS = {
+    **{
+        f"reb{r:.0f}-{name}": (lambda r=r: _assists_for_my_rebounder(r), b)
+        for r in (16.0, 20.0, 22.0, 26.0)
+        for name, b in (("none", NO_BUILD), ("strong-reb", STRONG_REB), ("strong-reb-pts", _STRONG_REB_PTS))
+    },
+    **{f"blk{b}-punt-blk": (lambda b=b: _ast_for_my_blocker(b, "categories"), PUNT_BLK) for b in (3.2, 4.0, 5.0)},
+    "scattered-punt-blk": (lambda: _scenario("categories"), PUNT_BLK),
+    "chain": (_chain_ctx, NO_BUILD),
+}
+
+
+@pytest.mark.parametrize(("scenario", "build"), list(_INVARIANT_WORLDS.values()), ids=list(_INVARIANT_WORLDS))
+def test_no_categories_plan_ends_below_its_own_base_expected_categories(scenario, build):
+    ctx, fas, pool = scenario()
+
+    plan = plan_adds(ctx, fas, pool, build=build)
+
+    assert plan.objective == "categories"
+    assert round(plan.expected_cats_won - plan.base_expected_cats, 9) >= 0
 
 
 def test_plan_drops_a_player_above_replacement_only_when_the_user_chose_him():

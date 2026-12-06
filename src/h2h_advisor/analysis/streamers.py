@@ -800,7 +800,8 @@ def plan_adds(
     in the categories still in play (`in_play`), as `rank_streamers` ranks them; every category counts in the
     standings, so a matchup already likely won still has categories worth chasing, and
     the adds left are chained over the days (today's best, then a swap for whoever fits
-    the next days). With `target_cats` the score is instead P(win at least that many
+    the next days). A move that lowers the real expected categories won (every category,
+    unweighted and unclamped) is never planned, so no plan ends below `base_expected_cats`. With `target_cats` the score is instead P(win at least that many
     categories), for a user who wants a bigger win than the matchup needs (e.g. 6 of 9),
     held and guarded the same way; `base_target_prob` and `target_prob` are reported raw.
 
@@ -836,11 +837,17 @@ def plan_adds(
         return matchup_win_prob([frozen.get(o.category, o.win_prob) for o in a.categories])
 
     def lowers_real_chance(new: WeekAnalysis, old: WeekAnalysis) -> bool:
-        """A one-win or target move scored on held conceded punts may still sink one: it is
-        never planned when the real chance (nothing held) falls."""
-        if objective == "categories":
-            return False
-        raw = (lambda a: target_prob(a, {})) if objective == "target" else (lambda a: a.matchup_win_prob)
+        """A move is never planned when the real objective (nothing held or weighted) falls.
+
+        One-win and target moves are scored on held conceded punts, which may still sink one;
+        categories moves on build-weighted categories in play, which a move can win while it
+        sinks a safe strong category or one past the swing band (#159)."""
+
+        def raw(a: WeekAnalysis) -> float:
+            if objective == "categories":
+                return a.expected_cats_won
+            return target_prob(a, {}) if objective == "target" else a.matchup_win_prob
+
         return round(raw(new) - raw(old), 9) < 0
 
     def tiebreak(a: WeekAnalysis) -> float:
@@ -953,7 +960,7 @@ def plan_adds(
                     if gain < bar:
                         continue  # not worth what the drop costs
                     if lowers_real_chance(new, state.analysis):
-                        continue  # it sinks a conceded punt more than it gains elsewhere
+                        continue  # it sinks a category the score does not count more than it gains elsewhere
                     sure = day == (_claim_day(f, days) or day)  # no other team can take him first
                     marked = round(score(new) - (0.0 if sure else min_gain), 9)
                     key = (marked, tiebreak(new), sure, day.toordinal())
