@@ -43,16 +43,21 @@ class Theme:
 
 @dataclass(frozen=True)
 class Look:
-    """The theme to show, or None with ``note`` saying why the owner's theme is not shown."""
+    """The theme to show (None: the default look), and ``note``, one quiet line saying why the
+    owner's theme is not shown, or not whole, and how to get it."""
 
     theme: Theme | None = None
     note: str | None = None
 
 
+NO_THEME = "No theme set: /h2h-advisor:setup can give the cockpit your deck theme's colours."
+READABLE = 4.5  # WCAG contrast for body text
+
+
 def load(presentation: Presentation) -> Look:
     name = presentation.theme
     if name is None:
-        return Look()
+        return Look(note=NO_THEME)
     try:
         raw = json.loads(paths.theme_file(name).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -67,16 +72,28 @@ def load(presentation: Presentation) -> Look:
         isinstance(tokens.get(t), str) and HEX.fullmatch(tokens[t]) for t in used
     ):
         return Look(note=f'Your theme "{name}" has a colour the cockpit cannot use: {SETUP} again.')
+    dark = {k: tokens[t] for k, t in DARK.items()}
+    if contrast(dark["link"], dark["bg"]) < READABLE:  # the kit never checks its accent on its dark
+        dark["link"] = dark["ink"]
     fonts = raw.get("fonts") if isinstance(raw.get("fonts"), dict) else {}
-    return Look(
-        Theme(
-            light={k: tokens[t] for k, t in LIGHT.items()},
-            dark={k: tokens[t] for k, t in DARK.items()},
-            head_font=_font(fonts.get("head")),
-            body_font=_font(fonts.get("body")),
-        )
-    )
+    head, body = _font(fonts.get("head")), _font(fonts.get("body"))
+    given = [f for f in (fonts.get("head"), fonts.get("body")) if f is not None]
+    dropped = len(given) > sum(f is not None for f in (head, body))
+    note = f'Your theme "{name}" names a font the cockpit cannot use, so it uses the system font: {SETUP} again.'
+    return Look(Theme({k: tokens[t] for k, t in LIGHT.items()}, dark, head, body), note if dropped else None)
 
 
 def _font(name: object) -> str | None:
     return name if isinstance(name, str) and FONT.fullmatch(name) else None
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two ``#rrggbb`` colours, 1 to 21."""
+
+    def luminance(colour: str) -> float:
+        channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)

@@ -519,7 +519,7 @@ def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
 def _bar(p: float) -> str:
     """A category's win chance as a bar from the line at 50%: right when winning, left when not."""
     at = _at(p)
-    lean = "win" if at >= 50 else "lose"
+    lean = "win" if p >= 0.5 else "lose"  # as the meter reads half, on the unrounded chance
     return (
         f'<div class="barcell {lean}"><div class="bar"><i class="mid at-50"></i>'
         f'<i class="fill at-{min(at, 50)} w-{abs(at - 50)}"></i></div><span class="num">{_pct(p)}</span></div>'
@@ -733,8 +733,8 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, b
     figures = [
         _fact(
             measured,
-            f'<span class="num muted">{_e(as_is)}</span> <span class="muted">to</span> '
-            f'<span class="num fig {lean}">{_e(with_moves)}</span>',
+            f'<span class="num muted">{_e(as_is)}</span> <span class="small muted">as is, then</span> '
+            f'<span class="num fig {lean}">{_e(with_moves)}</span> <span class="small muted">with moves</span>',
         ),
         _fact("Adds left", f'<span class="num fig">{_e("-" if week is None else week.adds_left)}</span>'),
         _fact("Data", _age_cell(league["ages"], now)),

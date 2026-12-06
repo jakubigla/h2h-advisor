@@ -261,8 +261,8 @@ def test_a_one_win_league_page_gives_the_win_chance_and_the_categories_to_win():
     assert "Win chance 23% as is, 41% with these moves" in page
     assert "Categories to win (a majority):</b> FG_PCT, REB" in page
     assert (
-        '<dt>Win chance</dt><dd><span class="num muted">23%</span> <span class="muted">to</span> '
-        '<span class="num fig lose">41%</span></dd>' in page
+        '<dt>Win chance</dt><dd><span class="num muted">23%</span> <span class="small muted">as is, then</span> '
+        '<span class="num fig lose">41%</span> <span class="small muted">with moves</span></dd>' in page
     )
 
 
@@ -433,6 +433,17 @@ def test_each_category_bar_runs_from_50_percent_toward_its_win_chance():
     assert ".at-30{left:30%}" in page and ".w-20{width:20%}" in page
 
 
+@pytest.mark.parametrize(("p", "lean"), [(0.5, "win"), (0.497, "lose"), (0.503, "win")])
+def test_a_bar_reads_half_as_the_meter_does_on_the_unrounded_chance(p, lean):
+    brief = full_brief()
+    analysis_ = brief["analysis"]["analysis"]
+    week = replace(analysis_, categories=[replace(analysis_.categories[0], win_prob=p)])
+    brief["analysis"] = {**brief["analysis"], "analysis": week}
+    league = league_view(brief=brief)
+    page = render.league(cockpit([league]), league, NOW, "n", BASE)
+    assert f'<div class="barcell {lean}">' in page and '<i class="fill at-50 w-0">' in page
+
+
 def test_every_page_has_a_league_switcher_with_its_own_page_marked():
     model_ = cockpit([league_view(), one_win_league()])
     home, page = render.home(model_, NOW, "n", BASE), render.league(model_, one_win_league(), NOW, "n", BASE)
@@ -487,18 +498,39 @@ def test_a_cached_theme_colours_the_cockpit_by_day_and_by_night_and_asks_for_its
     day, night = page.split("@media(prefers-color-scheme:dark)", 1)
     assert "--bg:#FCFAF2" in day and "--link:#00653A" in day and "--band:#0A2A1C" in day
     assert "--bg:#0A2A1C" in night and "--link:#FFC200" in night and "--panel:#123B29" in night
+    assert "--rule:#EDE5CC" in day and "--band:#123B29" in night and "--rule:#24503D" in night
     assert "--win:#1f4fd1" in day and "--lose:#c2410c" in day  # never the theme's
     assert '--head-font:"Oswald",-apple-system' in page and '--body-font:"Barlow",-apple-system' in page
     assert "http" not in page.split("</style>")[0]  # no font or anything else is fetched
     assert theme.load(Presentation("deck", "Forest and Gold")).note is None  # it reads, never writes
 
 
-def test_no_theme_gives_the_default_look_without_a_note():
+def test_every_page_but_a_refusal_takes_the_theme():
+    write_theme("Forest and Gold")
+    model_ = cockpit([league_view()])
+    model_.data["look"] = theme.load(Presentation("deck", "Forest and Gold"))
+    empty = cockpit([])
+    empty.data["look"] = model_.data["look"]
+    for page in (render.league(model_, league_view(), NOW, "n", BASE), render.home(empty, NOW, "n", BASE)):
+        assert "--link:#00653A" in page and "--bg:#0A2A1C" in page
+    assert "--link:#1f4fd1" in render.message("Not found", "x", "n", BASE)  # no model, the default look
+
+
+def test_a_dark_accent_too_dim_to_read_on_the_dark_ground_gives_dark_links_the_light_ink():
+    write_theme("Red and Black", tokens={**TOKENS, "--accent": "#CE1141", "--dark": "#1A1A1A"})
+    dark = theme.load(Presentation("deck", "Red and Black")).theme.dark
+    assert theme.contrast("#CE1141", "#1A1A1A") < theme.READABLE
+    assert dark["link"] == "#F7F3E6" and dark["tab-on"] == "#CE1141"  # the underline keeps the accent
+    assert round(theme.contrast("#FFFFFF", "#000000"), 2) == 21.0 and theme.contrast("#777777", "#777777") == 1.0
+    assert round(theme.contrast("#FFC200", "#0A2A1C"), 1) > theme.READABLE  # gold on green stays gold
+
+
+def test_no_theme_gives_the_default_look_and_says_how_to_get_one():
     look = theme.load(Presentation())
-    assert look == theme.Look()
+    assert look == theme.Look(note=theme.NO_THEME)
     page = themed(look)
     assert "--link:#1f4fd1" in page and f"--head-font:{render.SANS}" in page
-    assert '<footer><div class="wrap"><p>Read-only' in page and "h2h-advisor:setup" not in page
+    assert "No theme set: /h2h-advisor:setup can give the cockpit your deck theme&#x27;s colours." in page
 
 
 @pytest.mark.parametrize(
@@ -534,8 +566,13 @@ def test_a_hostile_font_name_falls_back_to_the_system_font_and_keeps_the_colours
     assert look.theme is not None and look.theme.head_font is None and look.theme.body_font is None
     page = themed(look)
     assert "--link:#00653A" in page and "x:y" not in page and f"--head-font:{render.SANS}" in page
-    write_theme("Forest and Gold", fonts="Oswald")
-    assert theme.load(Presentation("deck", "Forest and Gold")).theme.head_font is None  # fonts not a table
+    assert "names a font the cockpit cannot use, so it uses the system font" in page.split("<footer>")[1]
+    write_theme("Forest and Gold", fonts={"head": "Oswald", "body": "Barl;ow"})
+    look = theme.load(Presentation("deck", "Forest and Gold"))
+    assert look.theme.head_font == "Oswald" and look.theme.body_font is None and look.note is not None
+    for fonts in ("Oswald", {}, {"head": "Oswald"}):  # not a table, or none named: nothing dropped
+        write_theme("Forest and Gold", fonts=fonts)
+        assert theme.load(Presentation("deck", "Forest and Gold")).note is None, fonts
 
 
 def test_the_theme_note_escapes_the_theme_name_from_the_config():
@@ -566,7 +603,7 @@ def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
     env = model.build()
     assert env.data["leagues"] == [] and env.data["projections"] == "yahoo"
     assert "no cached data for yahoo:leagues" in env.notices
-    assert env.data["look"] == theme.Look()  # no theme in the config
+    assert env.data["look"] == theme.Look(note=theme.NO_THEME)  # no theme in the config
     assert model.now().tzinfo is UTC
 
 
