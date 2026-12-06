@@ -184,6 +184,26 @@ def test_one_win_league_never_gives_away_a_punted_category_it_is_winning():
     assert plan is None
 
 
+def test_one_win_league_never_plans_sits_that_lower_the_real_chance():
+    # REB punted and level (conceded, held at 50%), TO four behind, the big gives both: benching
+    # him on both days earns a held gain (TO up, the sunk REB not counted), but REB falls to 2%
+    # and the real chance with it, from 46% to 35%.
+    now = StatLine(**{**vars(MY_NOW), "ftm": 88, "reb": 234, "to": 62})
+    c = ctx(my_now=now, scoring_type="one_win")
+    assert win(c, C.REB) == 0.5
+    both = _sit(_sit(c, BIG_PLAYER, DAYS[0]), BIG_PLAYER, DAYS[1])
+    raw, raw_both = analyze_week(c).matchup_win_prob, analyze_week(both).matchup_win_prob
+    assert round(raw, 2) == 0.46 and round(raw_both, 2) == 0.35
+
+    plan, reason = plan_sits(c, Build(punt=frozenset({C.REB})))
+
+    assert plan is None
+    assert reason is not None and "real chance" in reason
+    # unpunted, REB counts in full: no sit pays either, and the reason is the bar
+    plan, reason = plan_sits(c, Build())
+    assert plan is None and reason is not None and "clears the bar" in reason
+
+
 def test_the_greedy_crosses_a_valley_deeper_than_the_bar():
     # TO far behind and AST a swing: the best single sit (the big, Saturday) loses more than
     # the bar, because a few turnovers barely move a 2% TO; the sits after it swing TO and pay.

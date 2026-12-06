@@ -100,6 +100,11 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
     rarely moves TO, a few together can: the first sits may cost before the later ones pay). A
     sit that changes nothing (an equal bench player takes the slot) is never a step. The plan is the shortest prefix within the spare gain of the best one, listed
     only when its total clears the plan bar, which is also what keeps noise out.
+
+    In one-win, a plan never lowers the real chance (the raw ``matchup_win_prob``, with a
+    conceded punt counted as it falls), as ``plan_adds`` and ``rank_streamers`` never do: a
+    prefix below the base is never the plan. It is judged on the whole prefix, not each sit,
+    since sits pay only together.
     """
     base = analyze_week(ctx)
     objective = base.objective
@@ -142,10 +147,17 @@ def plan_sits(ctx: WeekContext, build: Build, max_sits: int = MAX_SITS) -> tuple
         steps.append(step)
         current, now = step.ctx, step.analysis
 
+    def keeps_real_chance(step: _Step) -> bool:
+        return objective != "one_win" or round(step.analysis.matchup_win_prob - base.matchup_win_prob, 9) >= 0
+
     totals = [score(s.analysis) - base_score for s in steps]
-    if not totals or max(totals) < min_gain:
+    kept = [t if keeps_real_chance(s) else None for t, s in zip(totals, steps, strict=True)]
+    best_total = max((t for t in kept if t is not None), default=None)
+    if best_total is None or best_total < min_gain:
+        if totals and max(totals) >= min_gain:
+            return None, "no bench move clears the bar without lowering your real chance of winning the week"
         return None, "no bench move clears the bar: no start is worth benching for the games it costs"
-    keep = next(i for i, t in enumerate(totals) if t >= max(max(totals) - spare, min_gain)) + 1
+    keep = next(i for i, t in enumerate(kept) if t is not None and t >= max(best_total - spare, min_gain)) + 1
     last = steps[keep - 1]
     sat_days = sorted({s.sit.on for s in steps[:keep]})
     before, after = _lineups(ctx, sat_days), _lineups(last.ctx, sat_days)
