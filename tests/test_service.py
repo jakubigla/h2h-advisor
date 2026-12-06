@@ -3330,6 +3330,22 @@ def test_the_cache_only_advisor_never_calls_its_session_factory_even_when_everyt
         Advisor.cached(config, rig.cache, rig.clock)._session_factory()
 
 
+def test_the_cockpit_keeps_espn_data_past_its_ttl_as_stale_and_says_why(make):
+    ttl = {**Config().ttl_s, "espn_schedule": 60, "espn_minutes": 60}  # only ESPN's data goes stale
+    config = Config(projections="yahoo", ttl_s=ttl)
+    rig = yahoo_rig(make, config=config, espn=FakeScoreboard(mpg=28.0))
+    brief = rig.advisor.daily_brief("all", horizon="rest_of_week")
+    rig.clock.advance(minutes=10)
+
+    env = cache_only(rig, config).cockpit()
+
+    for league in env.data["leagues"]:
+        assert league["brief"] == brief.data["leagues"][league["league_id"]]  # the old minutes still count
+        stale = {a.source for a in league["ages"] if a.stale}
+        assert stale == {"espn:schedule", "espn:minutes"}
+        assert league["notices"] == [service_module.CACHE_ONLY_NOTICE]
+
+
 def test_the_cockpit_has_no_trade_ideas_when_a_page_they_need_was_never_cached(make):
     world = World(errors={("taken", A): ParseError("players", "the layout changed")})
     rig = make(world)
@@ -3386,7 +3402,7 @@ def test_the_cockpit_to_do_list_puts_todays_moves_first_and_names_each_league(ma
         "categories", 4.5, 4.6, 0.4, 0.45,
     )  # fmt: skip
     briefs = {
-        A: {"potential": plan(move(sat, hot, wing, make_on=fri, contested=True)), "sits": sits, "claims": {}},
+        A: {"potential": plan(move(sat, hot, wing, contested=True)), "sits": sits, "claims": {}},
         B: {
             "potential": plan(
                 move(fri, waiver, wing, claim=True, make_on=fri),
@@ -3403,23 +3419,26 @@ def test_the_cockpit_to_do_list_puts_todays_moves_first_and_names_each_league(ma
     monkeypatch.setattr(advisor, "_brief", lambda call, lid, horizon, refresh: briefs[lid])
     monkeypatch.setattr(advisor, "_trades", lambda *args: None)
 
-    todo = advisor.cockpit().data["todo"]
+    env = advisor.cockpit()
+    todo = env.data["todo"]
 
     assert [(t.day, t.league, t.kind) for t in todo] == [
         (today, "Big Men League", "claim"),
         (today, "Big Men League", "if_free"),
-        (fri, "Hoops League", "add"),
         (fri, "Hoops League", "sit"),
+        (sat, "Hoops League", "add"),
         (sat, "Big Men League", "park"),
     ]
     assert [t.text for t in todo] == [
         "Place a FAB bid for Waiver Guy, dropping Bench Wing when he clears (counts from Fri 2026-11-27)",
         "Add Meh Center if he is still free, dropping Bench Wing (counts from Wed 2026-11-25)",
-        "Add Hot Pickup, dropping Bench Wing (counts from Sat 2026-11-28)",
         "Move Star Guard to the bench before his Sat 2026-11-28 game, and start Spare Guard in the open slot",
+        "Add Hot Pickup, dropping Bench Wing (counts from Sat 2026-11-28)",
         "Move Spare Guard (O) to IL and add Hot Pickup, no drop (counts from Sat 2026-11-28)",
     ]
-    assert [t.contested for t in todo] == [False, False, True, False, False]
+    assert [t.contested for t in todo] == [False, False, False, True, False]
+    # a league's own list is by day too: the sit to make Friday before the add made Saturday
+    assert [t.kind for t in env.data["leagues"][0]["todo"]] == ["sit", "add"]
     assert {t.league_id for t in todo if t.league == "Hoops League"} == {A}
     plain = service_module.cockpit_todo(A, "Hoops", {"potential": plan(move(fri, waiver, wing, claim=True))}, today)
     assert plain[0].text.startswith("Place a waiver claim for Waiver Guy")

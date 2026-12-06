@@ -189,7 +189,8 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
     assert "one win: a majority of categories" in page and ">23%<" in page and ">41%<" in page
     assert "Wed 25 Nov: Add Hot Pickup, dropping Bench Wing" in page
-    assert "oldest 3 h ago" in page and "2 stale" in page and "oldest 20 min ago" in page and ">fresh<" in page
+    assert 'oldest 3 h ago<span class="tag stale">2 stale</span>' in page
+    assert 'oldest 20 min ago<span class="tag fresh">fresh</span>' in page
     assert "1 notices" in page
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
 
@@ -416,6 +417,14 @@ def test_pages_need_the_cookie_and_answer_with_a_strict_policy(running):
     assert running.request("GET", "/", host=f"localhost:{running.port}")[0].status == 200
     response, body = running.request("HEAD", "/")
     assert response.status == 200 and body == "" and int(response.getheader("Content-Length")) > 0
+    # what a HEAD sends on the wire: the headers and no body (http.client never reads one)
+    with socket.create_connection(("127.0.0.1", running.port), timeout=5) as raw:
+        raw.sendall(f"HEAD / HTTP/1.0\r\nHost: {running.host}\r\nCookie: {server.COOKIE}={TOKEN}\r\n\r\n".encode())
+        received = b""
+        while chunk := raw.recv(65536):
+            received += chunk
+    head, _, rest = received.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.0 200") and rest == b""
     assert running.request("GET", "/ping")[1] == server.PING.decode()
     assert running.loads == [1]  # the model is built once and kept between loads
 
@@ -591,6 +600,29 @@ def test_a_live_server_that_is_not_the_one_started_is_not_taken_for_it(started):
 
     with pytest.raises(RuntimeError, match="did not start"):
         launch.ensure(start_another, wait_s=0.3, sleep=lambda s: time.sleep(0.01))
+
+
+def test_another_server_on_the_recorded_port_is_not_the_cockpit():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Other(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"something else")
+
+        def log_message(self, *args):
+            pass
+
+    other = HTTPServer(("127.0.0.1", 0), Other)
+    thread = threading.Thread(target=other.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        assert not launch.answers(server.ServerState(1, other.server_address[1], TOKEN, NOW.isoformat()))
+    finally:
+        other.shutdown()
+        other.server_close()
+        thread.join()
 
 
 def test_a_server_that_never_answers_is_an_error(monkeypatch):
