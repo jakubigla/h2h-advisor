@@ -144,6 +144,50 @@ def test_a_value_of_the_wrong_type_in_a_table_is_a_value_error_naming_it(home, t
     assert str(paths.config_file()) in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        # a number: an int or a float, never text or a boolean
+        ('[global]\ndrop_margin = "x"\n', "[global] drop_margin must be a number, such as drop_margin = 0.25"),
+        ("[global]\nrotation_mpg = true\n", "[global] rotation_mpg must be a number"),
+        ('[global]\nrotation_gain_mpg = "3"\n', "[global] rotation_gain_mpg must be a number"),
+        ('[limits]\ndelay_min_s = "x"\n', "[limits] delay_min_s must be a number, such as delay_min_s = 4.0"),
+        ("[limits]\ndelay_max_s = [9]\n", "[limits] delay_max_s must be a number"),
+        # a whole number: an int, never a float, text or a boolean
+        ('[global]\nlight_day_max_games = "x"\n', "[global] light_day_max_games must be a whole number"),
+        ("[global]\nlight_day_max_games = 4.5\n", "[global] light_day_max_games must be a whole number"),
+        (
+            '[league."1"]\nstream_slots = "x"\n',
+            "[league.1] stream_slots must be a whole number, such as stream_slots = 2",
+        ),
+        ('[league."1"]\nmax_adds = 7.0\n', "[league.1] max_adds must be a whole number, such as max_adds = 7"),
+        ('[limits]\nyahoo_daily_pages = "x"\n', "[limits] yahoo_daily_pages must be a whole number"),
+        ("[limits]\nbbm_daily_pages = false\n", "[limits] bbm_daily_pages must be a whole number"),
+        # text
+        (
+            '[league."1"]\nbbm_league_id = 1.5\n',
+            '[league.1] bbm_league_id must be text, such as bbm_league_id = "30101"',
+        ),
+        ('[league."1"]\nbbm_league_id = true\n', "[league.1] bbm_league_id must be text"),
+    ],
+)
+def test_a_setting_of_the_wrong_type_is_a_value_error_naming_it(home, text, names):
+    # each of these loaded as written, to fail later at its first sum or comparison
+    _write(text)
+    with pytest.raises(ValueError, match=re.escape(names)) as exc:
+        load_config()
+    assert str(paths.config_file()) in str(exc.value)
+
+
+def test_a_number_setting_takes_a_whole_number_and_an_unquoted_bbm_league_id_is_its_text(home):
+    _write(
+        '[global]\ndrop_margin = 1\nrotation_mpg = 18\n[limits]\ndelay_min_s = 5\n[league."1"]\nbbm_league_id = 30101\n'
+    )
+    c = load_config()
+    assert (c.drop_margin, c.rotation_mpg, c.limits.delay_min_s) == (1, 18, 5)
+    assert c.leagues["1"].bbm_league_id == "30101"
+
+
 def test_projection_source_defaults_to_yahoo(home):
     assert load_config().projections == "yahoo"
     _write("[global]\ndrop_margin = 0.3\n")

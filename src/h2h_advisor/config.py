@@ -3,7 +3,8 @@
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Literal
+from types import NoneType, UnionType
+from typing import Literal, get_args
 
 from h2h_advisor import paths
 from h2h_advisor.identity import normalize_name
@@ -31,6 +32,9 @@ TABLES = frozenset(_TABLE_EXAMPLES)
 GLOBAL_KEYS = frozenset(
     {"never_drop", "projections", "drop_margin", "light_day_max_games", "rotation_mpg", "rotation_gain_mpg"}
 )
+# What a setting of each scalar type must be, in words, and an example for a setting with no default.
+_KIND_WORDS = {int: "a whole number", float: "a number", str: "text"}
+_KIND_EXAMPLES = {"stream_slots": "2", "max_adds": "7", "bbm_league_id": '"30101"'}
 
 
 def _default_ttl_s() -> dict[str, int]:
@@ -116,6 +120,7 @@ def load_config(path: Path | None = None) -> Config:
         _check_table(section, where, f"{where} stream_slots = 2", path)
     global_section = data.get("global", {})
     _check_known(global_section, GLOBAL_KEYS, "[global]", "key", path)
+    global_section = _check_scalars(Config, global_section, "[global]", path)
     defaults = Config()
     leagues = data.get("league", {})
     _check_never_drop(global_section, "[global]", path)
@@ -171,7 +176,39 @@ def _build[T](cls: type[T], section: dict, where: str, path: Path) -> T:
         raise ValueError(
             f"{where} has unknown key(s) {', '.join(unknown)} in {path}; known keys: {', '.join(sorted(known))}"
         )
-    return cls(**section)
+    return cls(**_check_scalars(cls, section, where, path))
+
+
+def _scalar_kind(tp: object) -> type | None:
+    """``int``, ``float`` or ``str`` for a field of that type, or of it or None; else None."""
+    if isinstance(tp, UnionType):
+        args = set(get_args(tp)) - {NoneType}
+        tp = args.pop() if len(args) == 1 else None
+    return tp if tp in _KIND_WORDS else None  # type: ignore[return-value]
+
+
+def _check_scalars(cls: type, section: dict, where: str, path: Path) -> dict:
+    """``section``, with each whole-number, number or text setting of ``cls`` checked against its type.
+
+    A wrong-typed value would otherwise load as written and fail mid-tool-call at its first sum or
+    comparison. A number takes a whole one; an unquoted id (``bbm_league_id = 30101``) is its text.
+    """
+    checked = dict(section)
+    for f in fields(cls):
+        kind = _scalar_kind(f.type)
+        if kind is None or f.name not in section:
+            continue
+        value = section[f.name]
+        if isinstance(value, bool):
+            ok = False
+        elif kind is str and isinstance(value, int):
+            checked[f.name], ok = str(value), True
+        else:
+            ok = isinstance(value, (int, float) if kind is float else kind)
+        if not ok:
+            example = _KIND_EXAMPLES.get(f.name, f.default)
+            raise ValueError(f"{where} {f.name} must be {_KIND_WORDS[kind]}, such as {f.name} = {example}, in {path}")
+    return checked
 
 
 def _check_table(section: object, where: str, example: str, path: Path) -> None:
