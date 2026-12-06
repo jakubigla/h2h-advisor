@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 from h2h_advisor import paths
 from h2h_advisor.cache import Cache
+from h2h_advisor.cockpit import theme
 from h2h_advisor.config import load_config
 from h2h_advisor.service import Advisor, Envelope
 
@@ -24,9 +25,12 @@ def now() -> datetime:
 
 
 def build() -> Envelope:
-    """Every league's view from the cache, the notes and the config as they are now."""
-    advisor = Advisor.cached(load_config(), Cache(paths.cache_db()), now)
-    return advisor.cockpit()
+    """Every league's view from the cache, the notes and the config as they are now, and
+    the look (``theme.Look``) the config's theme gives the pages."""
+    config = load_config()
+    model = Advisor.cached(config, Cache(paths.cache_db()), now).cockpit()
+    model.data["look"] = theme.load(config.presentation)
+    return model
 
 
 class Kept:

@@ -53,7 +53,11 @@ An on-demand localhost server with a cache-only advisor. `h2h-advisor cockpit` a
   answers the launcher's nonce with an HMAC under the token, so the token is never sent to
   whatever holds the port.
 - **Server-side pages**, standard library only (`http.server`), every value escaped, one inline
-  stylesheet under a per-response CSP nonce, no script, nothing fetched from the network.
+  stylesheet under a per-response CSP nonce, no script, nothing fetched from the network. The CSP
+  blocks `style` attributes, so positions (meters, bars) are classes whose rules the page's own
+  sheet carries. The owner's `[presentation] theme` colours the pages from its cached theme
+  file (#170): only six-digit hex colours and plain font names are taken from it, the fonts
+  are asked for by local name only, and anything else falls back to the default look.
 - **A cache-only advisor** (`Advisor.cached`): its session factory refuses to open a browser, it
   has no ESPN source, and it never fetches, so every source is served from the cache with its
   `stale` flag and a notice naming `h2h-advisor refresh`. `Advisor.cockpit` reuses the brief and

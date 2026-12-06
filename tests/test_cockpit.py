@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import json
 import os
 import re
 import runpy
@@ -31,7 +32,8 @@ from h2h_advisor.analysis.outlook import CatOutlook, WeekAnalysis
 from h2h_advisor.analysis.sits import Sit, SitPlan
 from h2h_advisor.analysis.streamers import AddPlan, LongTermUpgrade, PlannedMove, StreamerOption
 from h2h_advisor.analysis.trades import Candidate, Proposal
-from h2h_advisor.cockpit import launch, model, render, server
+from h2h_advisor.cockpit import launch, model, render, server, theme
+from h2h_advisor.config import Presentation
 from h2h_advisor.models import NINE_CAT, Category, LeagueSettings, Matchup, Player, StatLine
 from h2h_advisor.notes import Note, WeekBuild
 from h2h_advisor.service import CACHE_ONLY_NOTICE, Envelope, OpponentActivity, SourceAge, TodoItem
@@ -180,22 +182,26 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     page = render.home(cockpit([league_view(), one_win_league()], ["the league list is old"]), NOW, "n0nce", BASE)
 
     assert '<style nonce="n0nce">' in page and "<script" not in page
-    assert "Projections:</b> Yahoo" in page and "Yahoo:</b> logged in" in page
-    assert "Basketball Monster:</b> not used" in page
-    assert 'Oldest data shown:</b> 2 d ago<span class="tag stale">2 stale</span>' in page
+    assert '<p class="date">Wednesday 25 November</p><h1>2 moves to make across 2 leagues</h1>' in page
+    assert "<dt>Projections</dt><dd>Yahoo</dd>" in page and "<dt>Yahoo</dt><dd>logged in</dd>" in page
+    assert "<dt>Basketball Monster</dt><dd>not used</dd>" in page
+    assert '<dt>Oldest data shown</dt><dd>2 d ago<span class="tag warn">2 stale</span>' in page
     assert "the league list is old" in page
     # to do: today first, each naming its league with a link to it
-    assert page.index("Today, Wed 25 Nov") < page.index("Sat 28 Nov")
-    assert f'<a href="{BASE}league/52201">Hoops League</a>: Add Hot Pickup, dropping Bench Wing' in page
+    todo_ = page[page.index("<h2>To do</h2>") :]
+    assert todo_.index('<div class="small">Today</div><div class="fig num">Wed 25 Nov</div>') < todo_.index(
+        "Sat 28 Nov"
+    )
+    assert f'<a href="{BASE}league/52201">Hoops League</a> Add Hot Pickup, dropping Bench Wing' in page
     assert "contested: make it first" in page
-    assert f'<a href="{BASE}league/55501">Big Men League</a>: Place a FAB bid for Waiver Guy' in page
+    assert f'<a href="{BASE}league/55501">Big Men League</a> Place a FAB bid for Waiver Guy' in page
     # one row per league: matchup, as is and with the plan's moves, adds left, next move, data
     assert "Week 6 (Mon 23 Nov - Sun 29 Nov), every category counts, vs Rivals" in page
     assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
     assert "one win: a majority of categories" in page and ">23%<" in page and ">41%<" in page
-    assert "Wed 25 Nov: Add Hot Pickup, dropping Bench Wing" in page
-    assert 'oldest 3 h ago<span class="tag stale">2 stale</span>' in page
-    assert 'oldest 20 min ago<span class="tag fresh">fresh</span>' in page
+    assert '<div class="small muted">Wed 25 Nov</div><div>Add Hot Pickup, dropping Bench Wing</div>' in page
+    assert 'oldest 3 h ago<span class="tag warn">2 stale</span>' in page
+    assert 'oldest 20 min ago<span class="tag ok">fresh</span>' in page
     assert ">1 notice<" in page
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
 
@@ -254,7 +260,10 @@ def test_a_one_win_league_page_gives_the_win_chance_and_the_categories_to_win():
     page = render.league(cockpit([league]), league, NOW, "n", BASE)
     assert "Win chance 23% as is, 41% with these moves" in page
     assert "Categories to win (a majority):</b> FG_PCT, REB" in page
-    assert "Win chance 23% as is, 41% with the planned moves" in page
+    assert (
+        '<dt>Win chance</dt><dd><span class="num muted">23%</span> <span class="muted">to</span> '
+        '<span class="num fig lose">41%</span></dd>' in page
+    )
 
 
 def test_hostile_text_from_a_page_is_escaped_everywhere():
@@ -311,8 +320,9 @@ def test_a_league_whose_build_failed_before_any_read_is_never_shown_fresh():
     failed = league_view(brief=None, trades=None, settings=None, matchup=None, todo=[], ages=[],
                          notices=["Hoops League: odd cache"])  # fmt: skip
     home = render.home(cockpit([failed]), NOW, "n", BASE)
-    assert 'oldest never fetched<span class="tag stale">no data</span>' in home
-    assert 'class="tag fresh"' not in home
+    assert 'oldest never fetched<span class="tag warn">no data</span>' in home
+    assert home.count('class="tag ok"') == 1  # only the league list's own age, 2 d ago
+    assert 'Hoops League<span class="num muted">oldest never fetched<span class="tag warn">no data' in home
 
 
 def test_a_league_page_explains_every_empty_section():
@@ -351,6 +361,170 @@ def test_a_league_page_explains_every_empty_section():
     assert "Adds this week: 2 used" in render.league(cockpit([league]), league, NOW, "n", BASE)
 
 
+def test_the_home_headline_counts_the_moves_and_the_leagues_they_are_in():
+    one = league_view(todo=[todo(A, "Hoops League", WED, "Add Hot Pickup")])
+    two = league_view(todo=[todo(A, "Hoops League", WED, "a"), todo(A, "Hoops League", THU, "b")])
+    none_ = league_view(todo=[])
+    for leagues, headline in (
+        ([one], "1 move to make in 1 league"),
+        ([two], "2 moves to make in 1 league"),
+        ([two, one_win_league()], "3 moves to make across 2 leagues"),
+        ([none_], "Nothing to do in your league"),
+        ([none_, {**one_win_league(), "todo": []}], "Nothing to do in any league"),
+    ):
+        assert f"<h1>{headline}</h1>" in render.home(cockpit(leagues), NOW, "n", BASE), headline
+
+
+def test_a_one_win_meter_runs_from_the_win_chance_as_is_to_the_one_with_the_moves():
+    page = render.home(cockpit([one_win_league()]), NOW, "n", BASE)
+    assert '<div class="meter lose" role="img"' in page  # 41% with the moves: under half
+    for marks in ('<i class="mid at-50">', '<i class="span at-23 w-18">', '<i class="dot asis at-23">',
+                  '<i class="dot moves at-41">'):  # fmt: skip
+        assert marks in page, marks
+    assert "<span>0%</span><span>50%</span><span>100%</span>" in page
+    for rule in (".at-23{left:23%}", ".at-41{left:41%}", ".at-50{left:50%}", ".w-18{width:18%}"):
+        assert rule in page, rule
+    assert ".at-24{" not in page  # only the positions the page uses
+
+
+def test_a_categories_meter_runs_out_of_the_leagues_number_of_categories():
+    brief = full_brief()
+    brief["analysis"] = {**brief["analysis"], "expected_cats_won": 1.2}
+    brief["potential"] = replace(brief["potential"], expected_cats_won=1.8)
+    page = render.home(cockpit([league_view(brief=brief)]), NOW, "n", BASE)
+    assert '<div class="meter win" role="img"' in page  # 1.8 of 3: over half
+    assert '<i class="span at-40 w-20">' in page and '<i class="dot moves at-60">' in page
+    assert "<span>0</span><span>1.5</span><span>3</span>" in page
+    no_plan = {**brief, "potential": None}
+    page = render.home(cockpit([league_view(brief=no_plan)]), NOW, "n", BASE)
+    assert '<i class="dot asis at-40">' in page and "dot moves" not in page and 'class="span' not in page
+    assert '<div class="meter lose"' in page  # 1.2 of 3 as is, no plan
+    page = render.home(cockpit([league_view(brief=None)]), NOW, "n", BASE)
+    assert "Outlook: no week analysis in the cache" in page and 'class="meter' not in page
+
+
+def test_each_category_bar_runs_from_50_percent_toward_its_win_chance():
+    brief = full_brief()
+    analysis_ = brief["analysis"]["analysis"]
+    cats = [replace(analysis_.categories[0], win_prob=0.70), replace(analysis_.categories[1], win_prob=0.30)]
+    brief["analysis"] = {**brief["analysis"], "analysis": replace(analysis_, categories=cats)}
+    league = league_view(brief=brief)
+    page = render.league(cockpit([league]), league, NOW, "n", BASE)
+    assert '<div class="barcell win"><div class="bar"><i class="mid at-50"></i><i class="fill at-50 w-20">' in page
+    assert '<div class="barcell lose"><div class="bar"><i class="mid at-50"></i><i class="fill at-30 w-20">' in page
+    assert ".at-30{left:30%}" in page and ".w-20{width:20%}" in page
+
+
+def test_every_page_has_a_league_switcher_with_its_own_page_marked():
+    model_ = cockpit([league_view(), one_win_league()])
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, one_win_league(), NOW, "n", BASE)
+    assert f'<a class="tab on" aria-current="page" href="{BASE}">All leagues</a>' in home
+    assert f'<a class="tab" href="{BASE}league/{A}">Hoops League</a>' in home
+    assert f'<a class="tab" href="{BASE}">All leagues</a>' in page
+    assert f'<a class="tab on" aria-current="page" href="{BASE}league/{B}">Big Men League</a>' in page
+    assert f'<a class="tab" href="{BASE}league/{A}">Hoops League</a>' in page
+    assert "<nav" not in render.message("Not allowed", "x", "n")  # a refusal names no league
+
+
+def test_no_page_uses_a_style_attribute_which_the_policy_would_block():
+    model_ = cockpit([league_view(), one_win_league()])
+    for page in (
+        render.home(model_, NOW, "n", BASE),
+        render.league(model_, league_view(), NOW, "n", BASE),
+        render.home(cockpit([]), NOW, "n", BASE),
+        render.message("Not found", "x", "n", BASE),
+    ):
+        assert " style=" not in page and page.count("<style") == 1
+
+
+# -- the owner's theme ----------------------------------------------------------------
+
+TOKENS = {
+    "--dark": "#0A2A1C", "--panel": "#123B29", "--accent": "#FFC200", "--accent-2": "#00653A",
+    "--light": "#F7F3E6", "--light-2": "#EDE5CC", "--card": "#FCFAF2", "--ink": "#0D2418",
+    "--muted": "#3F5246", "--muted-d": "#B3CABB", "--track-d": "#1C4A35", "--rule-d": "#24503D",
+}  # fmt: skip
+
+
+def write_theme(name: str, **over) -> None:
+    raw = {"theme": name, "tokens": TOKENS, "fonts": {"head": "Oswald", "body": "Barlow"}, **over}
+    path = paths.theme_file(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(raw))
+
+
+def themed(look: theme.Look) -> str:
+    model_ = cockpit([league_view()])
+    model_.data["look"] = look
+    return render.home(model_, NOW, "n", BASE)
+
+
+def test_a_cached_theme_colours_the_cockpit_by_day_and_by_night_and_asks_for_its_fonts():
+    write_theme("Forest and Gold")
+    look = theme.load(Presentation("deck", "Forest and Gold"))
+    assert look.note is None and look.theme is not None
+    assert look.theme.light["link"] == "#00653A" and look.theme.dark["link"] == "#FFC200"
+    assert look.theme.light["band"] == "#0A2A1C" and look.theme.dark["bg"] == "#0A2A1C"
+    page = themed(look)
+    day, night = page.split("@media(prefers-color-scheme:dark)", 1)
+    assert "--bg:#FCFAF2" in day and "--link:#00653A" in day and "--band:#0A2A1C" in day
+    assert "--bg:#0A2A1C" in night and "--link:#FFC200" in night and "--panel:#123B29" in night
+    assert "--win:#1f4fd1" in day and "--lose:#c2410c" in day  # never the theme's
+    assert '--head-font:"Oswald",-apple-system' in page and '--body-font:"Barlow",-apple-system' in page
+    assert "http" not in page.split("</style>")[0]  # no font or anything else is fetched
+    assert theme.load(Presentation("deck", "Forest and Gold")).note is None  # it reads, never writes
+
+
+def test_no_theme_gives_the_default_look_without_a_note():
+    look = theme.load(Presentation())
+    assert look == theme.Look()
+    page = themed(look)
+    assert "--link:#1f4fd1" in page and f"--head-font:{render.SANS}" in page
+    assert '<footer><div class="wrap"><p>Read-only' in page and "h2h-advisor:setup" not in page
+
+
+@pytest.mark.parametrize(
+    ("write", "note"),
+    [
+        (None, 'Your theme "Forest and Gold" has no cached colours yet: run /h2h-advisor:setup to preview it.'),
+        ({"theme": "Old Theme"}, 'The cached colours are for another theme than "Forest and Gold"'),
+        ({"tokens": {**TOKENS, "--accent-2": "red;}body{x:y"}}, "has a colour the cockpit cannot use"),
+        ({"tokens": {**TOKENS, "--ink": "#12345"}}, "has a colour the cockpit cannot use"),
+        ({"tokens": {k: v for k, v in TOKENS.items() if k != "--rule-d"}}, "has a colour the cockpit cannot use"),
+        ({"tokens": ["#000000"]}, "has a colour the cockpit cannot use"),
+        ("not json", 'Your theme "Forest and Gold" could not be read'),
+        ("[1, 2]", "The cached colours are for another theme"),
+    ],
+)
+def test_a_theme_the_cockpit_cannot_use_gives_the_default_look_and_says_why(write, note):
+    if isinstance(write, str):
+        path = paths.theme_file("Forest and Gold")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(write)
+    elif write is not None:
+        write_theme("Forest and Gold", **write)
+    look = theme.load(Presentation("deck", "Forest and Gold"))
+    assert look.theme is None and note in (look.note or "")
+    page = themed(look)
+    assert "--link:#1f4fd1" in page and "body{x" not in page and "#12345;" not in page
+    assert "h2h-advisor:setup" in page.split("<footer>")[1]
+
+
+def test_a_hostile_font_name_falls_back_to_the_system_font_and_keeps_the_colours():
+    write_theme("Forest and Gold", fonts={"head": 'Oswald";}*{x:y', "body": ["Barlow"]})
+    look = theme.load(Presentation("deck", "Forest and Gold"))
+    assert look.theme is not None and look.theme.head_font is None and look.theme.body_font is None
+    page = themed(look)
+    assert "--link:#00653A" in page and "x:y" not in page and f"--head-font:{render.SANS}" in page
+    write_theme("Forest and Gold", fonts="Oswald")
+    assert theme.load(Presentation("deck", "Forest and Gold")).theme.head_font is None  # fonts not a table
+
+
+def test_the_theme_note_escapes_the_theme_name_from_the_config():
+    page = themed(theme.load(Presentation("deck", EVIL)))
+    assert EVIL not in page and EVIL_ESCAPED in page
+
+
 # -- the model kept between loads ----------------------------------------------------
 
 
@@ -374,6 +548,7 @@ def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
     env = model.build()
     assert env.data["leagues"] == [] and env.data["projections"] == "yahoo"
     assert "no cached data for yahoo:leagues" in env.notices
+    assert env.data["look"] == theme.Look()  # no theme in the config
     assert model.now().tzinfo is UTC
 
 
