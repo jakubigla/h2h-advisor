@@ -348,11 +348,11 @@ def test_open_cockpit_starts_or_reuses_the_local_page_without_the_advisor(monkey
 
     def open_cockpit():
         opened.append(True)
-        return {"url": "http://127.0.0.1:5555/open?token=t", "reused": True, "opened": True}
+        return {"url": "http://127.0.0.1:5555/s/t/", "reused": True, "opened": True}
 
     monkeypatch.setattr(server.cockpit_launch, "open_cockpit", open_cockpit)
     monkeypatch.setattr(server, "get_advisor", lambda: pytest.fail("the cockpit tool must not build the advisor"))
-    assert payload("open_cockpit") == {"url": "http://127.0.0.1:5555/open?token=t", "reused": True, "opened": True}
+    assert payload("open_cockpit") == {"url": "http://127.0.0.1:5555/s/t/", "reused": True, "opened": True}
     assert opened == [True]
     tool = next(t for t in run(server.mcp.list_tools()) if t.name == "open_cockpit")
     assert tool.annotations.open_world_hint is False and "loads no page from any site" in tool.description

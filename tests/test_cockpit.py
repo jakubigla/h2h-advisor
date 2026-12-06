@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import os
+import re
 import runpy
 import signal
 import socket
@@ -41,6 +42,7 @@ A, B = "52201", "55501"
 EVIL = '<script>alert("x")</script>'
 EVIL_ESCAPED = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"
 TOKEN = "t0ken-for-tests"
+BASE = f"/s/{TOKEN}/"  # every page and link of this start lives under it
 
 
 def player(name: str, team: str = "LAL", status: str | None = None) -> Player:
@@ -175,7 +177,7 @@ def one_win_league() -> dict:
 
 
 def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
-    page = render.home(cockpit([league_view(), one_win_league()], ["the league list is old"]), NOW, "n0nce")
+    page = render.home(cockpit([league_view(), one_win_league()], ["the league list is old"]), NOW, "n0nce", BASE)
 
     assert '<style nonce="n0nce">' in page and "<script" not in page
     assert "Projections:</b> Yahoo" in page and "Yahoo:</b> logged in" in page
@@ -184,9 +186,9 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert "the league list is old" in page
     # to do: today first, each naming its league with a link to it
     assert page.index("Today, Wed 25 Nov") < page.index("Sat 28 Nov")
-    assert '<a href="/league/52201">Hoops League</a>: Add Hot Pickup, dropping Bench Wing' in page
+    assert f'<a href="{BASE}league/52201">Hoops League</a>: Add Hot Pickup, dropping Bench Wing' in page
     assert "contested: make it first" in page
-    assert '<a href="/league/55501">Big Men League</a>: Place a FAB bid for Waiver Guy' in page
+    assert f'<a href="{BASE}league/55501">Big Men League</a>: Place a FAB bid for Waiver Guy' in page
     # one row per league: matchup, as is and with the plan's moves, adds left, next move, data
     assert "Week 6 (Mon 23 Nov - Sun 29 Nov), every category counts, vs Rivals" in page
     assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
@@ -198,14 +200,25 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
 
 
+def test_every_link_on_a_page_stays_inside_the_starts_prefix():
+    model_ = cockpit([league_view(), one_win_league()])
+    for page in (render.home(model_, NOW, "n", BASE), render.league(model_, league_view(), NOW, "n", BASE)):
+        links = re.findall(r'href="([^"]*)"', page)
+        assert links and all(link.startswith(BASE) for link in links), links
+        assert f'href="{BASE}"' in page  # home, from the header
+    assert f'href="{BASE}league/{A}"' in render.home(model_, NOW, "n", BASE)
+    assert render.message("Not found", "x", "n", BASE).count(f'href="{BASE}"') == 1
+    assert "href=" not in render.message("Not allowed", "x", "n")  # a refusal links nowhere
+
+
 def test_home_counts_a_leagues_notices_in_its_badge():
     two = league_view(notices=[CACHE_ONLY_NOTICE, "the free agents are missing"])
-    page = render.home(cockpit([two, one_win_league()]), NOW, "n0nce")
+    page = render.home(cockpit([two, one_win_league()]), NOW, "n0nce", BASE)
     assert ">2 notices<" in page and ">1 notice<" not in page and ">0 notices<" not in page
 
 
 def test_a_league_page_holds_every_advisor_of_that_league():
-    page = render.league(cockpit([league_view()]), league_view(), NOW, "n0nce")
+    page = render.league(cockpit([league_view()]), league_view(), NOW, "n0nce", BASE)
 
     for text in (
         # scoreboard and build
@@ -238,7 +251,7 @@ def test_a_league_page_holds_every_advisor_of_that_league():
 
 def test_a_one_win_league_page_gives_the_win_chance_and_the_categories_to_win():
     league = one_win_league()
-    page = render.league(cockpit([league]), league, NOW, "n")
+    page = render.league(cockpit([league]), league, NOW, "n", BASE)
     assert "Win chance 23% as is, 41% with these moves" in page
     assert "Categories to win (a majority):</b> FG_PCT, REB" in page
     assert "Win chance 23% as is, 41% with the planned moves" in page
@@ -259,7 +272,7 @@ def test_hostile_text_from_a_page_is_escaped_everywhere():
         todo=[todo(A, EVIL, WED, f"Add {EVIL}")],
     )
     model_ = cockpit([league], [EVIL])
-    for page in (render.home(model_, NOW, "n"), render.league(model_, league, NOW, "n")):
+    for page in (render.home(model_, NOW, "n", BASE), render.league(model_, league, NOW, "n", BASE)):
         assert EVIL not in page
         assert EVIL_ESCAPED in page
     assert render.message(EVIL, EVIL, "n").count(EVIL_ESCAPED) == 3  # title, heading, text
@@ -270,7 +283,7 @@ def test_an_empty_cache_says_so_and_names_the_refresh_command():
         "yahoo": {"used": True, "logged_in": None, "login_reason": None},
         **{k: v for k, v in SITES.items() if k != "yahoo"},
     }
-    page = render.home(cockpit([], [CACHE_ONLY_NOTICE, "no cached data for yahoo:leagues"], sites), NOW, "n")
+    page = render.home(cockpit([], [CACHE_ONLY_NOTICE, "no cached data for yahoo:leagues"], sites), NOW, "n", BASE)
     assert "Nothing is cached yet. Run h2h-advisor refresh in a terminal" in page
     assert "no cached data for yahoo:leagues" in page
     assert "login not checked yet" in page
@@ -283,21 +296,21 @@ def test_a_league_with_nothing_cached_shows_its_notices_and_no_trades_scanned():
                          notices=["no cached data for yahoo:settings:52201"])  # fmt: skip
     sites = {**SITES, "yahoo": {"used": True, "logged_in": False, "login_reason": "redirected to login"}}
     model_ = cockpit([league], sites=sites)
-    home, page = render.home(model_, NOW, "n"), render.league(model_, league, NOW, "n")
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, league, NOW, "n", BASE)
     assert "matchup not in the cache" in home and "nothing planned" in home and "never fetched" in home
     assert "needs login (redirected to login): run /h2h-advisor:setup" in home
     assert "Nothing to do: no planned move or sit." in home
     assert render.NO_WEEK in page and "Not scanned yet: ask Claude for trade ideas" in page
     assert "no cached data for yahoo:settings:52201" in page
     assert "No active note or week build." in render.league(
-        model_, {**league, "notes": [], "week_builds": []}, NOW, "n"
+        model_, {**league, "notes": [], "week_builds": []}, NOW, "n", BASE
     )
 
 
 def test_a_league_whose_build_failed_before_any_read_is_never_shown_fresh():
     failed = league_view(brief=None, trades=None, settings=None, matchup=None, todo=[], ages=[],
                          notices=["Hoops League: odd cache"])  # fmt: skip
-    home = render.home(cockpit([failed]), NOW, "n")
+    home = render.home(cockpit([failed]), NOW, "n", BASE)
     assert 'oldest never fetched<span class="tag stale">no data</span>' in home
     assert 'class="tag fresh"' not in home
 
@@ -314,7 +327,7 @@ def test_a_league_page_explains_every_empty_section():
         facts=[],
     )
     league = league_view(brief=brief, settings=None, trades={"proposals": [], "reason": "none qualify: no swap"})
-    page = render.league(cockpit([league]), league, NOW, "n")
+    page = render.league(cockpit([league]), league, NOW, "n", BASE)
     for text in (
         "Expected categories 4.6 as is, 4.6 with these moves; adds left 0.",
         "None qualify: no adds left",
@@ -329,13 +342,13 @@ def test_a_league_page_explains_every_empty_section():
     assert "<h2>Facts</h2>" not in page
     brief.update(potential=None, sits=None, sit_reason=None, opponent_activity=replace(
         full_brief()["opponent_activity"], adds_used=None, adds=[]))  # fmt: skip
-    page = render.league(cockpit([league]), league, NOW, "n")
+    page = render.league(cockpit([league]), league, NOW, "n", BASE)
     assert "No plan: the free agents are not in the cache." in page and "None: no sit pays" in page
     assert "Adds this week: unknown used" in page
-    assert ">-<" in render.home(cockpit([league]), NOW, "n")  # no plan: nothing "with moves"
+    assert ">-<" in render.home(cockpit([league]), NOW, "n", BASE)  # no plan: nothing "with moves"
     complete = replace(full_brief()["opponent_activity"], adds_complete=True)
     brief.update(opponent_activity=complete)
-    assert "Adds this week: 2 used" in render.league(cockpit([league]), league, NOW, "n")
+    assert "Adds this week: 2 used" in render.league(cockpit([league]), league, NOW, "n", BASE)
 
 
 # -- the model kept between loads ----------------------------------------------------
@@ -373,12 +386,10 @@ class Running:
         self.port = httpd.port
         self.host = f"127.0.0.1:{httpd.port}"
 
-    def request(self, method: str, path: str, *, host: str | None = None, cookie: bool = True, headers=None):
+    def request(self, method: str, path: str, *, host: str | None = None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
         conn.putheader("Host", host or self.host)
-        if cookie:
-            conn.putheader("Cookie", f"{server.COOKIE}={TOKEN}")
         for k, v in (headers or {}).items():
             conn.putheader(k, v)
         conn.endheaders()
@@ -412,77 +423,125 @@ def running():
     thread.join()
 
 
-def test_the_token_url_sets_a_strict_cookie_and_redirects_home(running):
-    response, _ = running.request("GET", f"/open?token={TOKEN}", cookie=False)
-    assert response.status == 303 and response.getheader("Location") == "/"
-    cookie = response.getheader("Set-Cookie")
-    assert cookie.startswith(f"{server.COOKIE}={TOKEN};") and "HttpOnly" in cookie and "SameSite=Strict" in cookie
-    assert running.request("GET", "/open?token=wrong", cookie=False)[0].status == 403
-    assert running.request("GET", "/open", cookie=False)[0].status == 403
-
-
-def test_pages_need_the_cookie_and_answer_with_a_strict_policy(running):
-    response, body = running.request("GET", "/")
+def test_the_starts_prefix_serves_home_and_a_league_whose_links_stay_inside_it(running):
+    assert server.prefix(TOKEN) == BASE == running.httpd.prefix
+    response, body = running.request("GET", BASE)
     assert response.status == 200 and "Hoops League" in body and "Big Men League" in body
+    links = re.findall(r'href="([^"]*)"', body)
+    assert f"{BASE}league/{B}" in links and all(link.startswith(BASE) for link in links)
+    response, body = running.request("GET", f"{BASE}league/{B}?from=home")
+    assert response.status == 200 and "Categories to win" in body
+    links = re.findall(r'href="([^"]*)"', body)
+    assert BASE in links and all(link.startswith(BASE) for link in links)
+    assert running.loads == [1]  # the model is built once and kept between loads
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",  # no prefix
+        f"/league/{A}",
+        "/elsewhere",
+        "/s/",
+        "/s/other-token/",  # another start's secret
+        f"/s/other-token/league/{A}",
+        f"/s/{TOKEN}",  # the secret without its closing slash
+        f"/s/{TOKEN}league/{A}",
+        f"/s/{TOKEN}x/",  # the secret with more after it
+        f"/s/{TOKEN[:-1]}/",
+        f"/s/{TOKEN.upper()}/",
+        f"/x/{TOKEN}/",
+        f"/S/{TOKEN}/",
+        f"/league/{A}/s/{TOKEN}/",  # the secret, but not at the start
+        f"/open?token={TOKEN}",  # the old way in is gone
+        f"/?token={TOKEN}",
+    ],
+)
+def test_a_missing_or_wrong_prefix_is_refused(running, path):
+    response, body = running.request("GET", path)
+    assert response.status == 403
+    assert "h2h-advisor cockpit" in body and "Hoops League" not in body and TOKEN not in body
+    assert running.loads == []
+
+
+def test_the_prefix_is_compared_in_constant_time(running, monkeypatch):
+    compared, real = [], server.hmac.compare_digest
+
+    def spy(a, b):
+        compared.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(server.hmac, "compare_digest", spy)
+    assert running.request("GET", BASE)[0].status == 200
+    assert running.request("GET", "/s/other-token-xyz/")[0].status == 403
+    assert compared == [(BASE.encode(), BASE.encode()), (b"/s/other-token-xyz/", BASE.encode())]
+
+
+def test_no_response_sets_a_cookie_and_the_old_cookie_opens_nothing(running):
+    old = {"Cookie": f"h2h_cockpit={TOKEN}"}
+    for path, status in (("/", 403), (f"/league/{A}", 403), (f"/open?token={TOKEN}", 403), (BASE, 200),
+                         (f"{BASE}league/{A}", 200), (f"{BASE}league/999", 404), (f"{BASE}elsewhere", 404),
+                         ("/ping?nonce=abc", 200), ("/ping", 403)):  # fmt: skip
+        for method in ("GET", "HEAD"):
+            response, _ = running.request(method, path, headers=old)
+            assert response.status == status, (method, path)
+            assert response.getheader("Set-Cookie") is None, (method, path)
+    assert running.request("POST", BASE)[0].getheader("Set-Cookie") is None
+    assert not hasattr(server, "COOKIE")
+
+
+def test_pages_answer_with_a_strict_policy(running):
+    response, body = running.request("GET", BASE)
     csp = response.getheader("Content-Security-Policy")
     assert "default-src 'none'" in csp and "style-src 'nonce-" in csp and "frame-ancestors 'none'" in csp
     assert response.getheader("Cache-Control") == "no-store"
-    response, body = running.request("GET", f"/league/{B}")
-    assert response.status == 200 and "Categories to win" in body
-    assert running.request("GET", "/league/999")[0].status == 404
-    assert running.request("GET", "/elsewhere")[0].status == 404
-    assert running.request("GET", "/", host=f"localhost:{running.port}")[0].status == 200
-    response, body = running.request("HEAD", "/")
+    assert response.getheader("Referrer-Policy") == "no-referrer"  # no link a page starts carries the path
+    response, body = running.request("GET", f"{BASE}league/999")
+    assert response.status == 404 and f'href="{BASE}"' in body
+    response, body = running.request("GET", f"{BASE}elsewhere")
+    assert response.status == 404 and f'href="{BASE}"' in body  # a 404 inside the prefix links home
+    assert running.request("GET", BASE, host=f"localhost:{running.port}")[0].status == 200
+    response, body = running.request("HEAD", BASE)
     assert response.status == 200 and body == "" and int(response.getheader("Content-Length")) > 0
     # what a HEAD sends on the wire: the headers and no body (http.client never reads one)
     with socket.create_connection(("127.0.0.1", running.port), timeout=5) as raw:
-        raw.sendall(f"HEAD / HTTP/1.0\r\nHost: {running.host}\r\nCookie: {server.COOKIE}={TOKEN}\r\n\r\n".encode())
+        raw.sendall(f"HEAD {BASE} HTTP/1.0\r\nHost: {running.host}\r\n\r\n".encode())
         received = b""
         while chunk := raw.recv(65536):
             received += chunk
     head, _, rest = received.partition(b"\r\n\r\n")
     assert head.startswith(b"HTTP/1.0 200") and rest == b""
-    # the ping proves the token without a cookie; it needs a nonce and keeps no one's request up
-    response, body = running.request("GET", "/ping?nonce=abc", cookie=False)
+    # the ping proves the token without the prefix; it needs a nonce and keeps no one's request up
+    response, body = running.request("GET", "/ping?nonce=abc")
     assert response.status == 200 and body == server.proof(TOKEN, "abc") and TOKEN not in body
-    assert running.request("GET", "/ping", cookie=False)[0].status == 403
-    assert running.request("GET", "/ping?nonce=abc", cookie=False, host="evil.example")[0].status == 403
-    assert running.loads == [1]  # the model is built once and kept between loads
+    assert running.request("GET", "/ping")[0].status == 403
+    assert running.request("GET", "/ping?nonce=abc", host="evil.example")[0].status == 403
 
 
 @pytest.mark.parametrize(
-    ("host", "cookie", "headers"),
+    ("host", "headers"),
     [
-        (None, False, None),  # no cookie
-        ("evil.example", True, None),  # DNS rebinding: another Host
-        ("127.0.0.1:1", True, None),  # another port
-        (None, True, {"Sec-Fetch-Site": "cross-site"}),  # started by another site
-        (None, True, {"Sec-Fetch-Site": "same-site"}),
-        (None, False, {"Cookie": "other=1"}),  # a cookie, but not the cockpit's
-        (None, False, {"Cookie": f"{server.COOKIE}=wrong"}),
+        ("evil.example", None),  # DNS rebinding: another Host
+        ("127.0.0.1:1", None),  # another port
+        (None, {"Sec-Fetch-Site": "cross-site"}),  # started by another site
+        (None, {"Sec-Fetch-Site": "same-site"}),
     ],
 )
-def test_requests_without_the_cookie_from_another_host_or_another_site_are_refused(running, host, cookie, headers):
-    response, body = running.request("GET", "/", host=host, cookie=cookie, headers=headers)
+def test_the_right_prefix_from_another_host_or_another_site_is_refused(running, host, headers):
+    response, body = running.request("GET", BASE, host=host, headers=headers)
     assert response.status == 403
-    assert "h2h-advisor cockpit" in body and "Hoops League" not in body
+    assert "h2h-advisor cockpit" in body and "Hoops League" not in body and TOKEN not in body
     assert running.loads == []
-
-
-def test_the_token_url_is_refused_from_another_host_or_site(running):
-    assert running.request("GET", f"/open?token={TOKEN}", host="evil.example", cookie=False)[0].status == 403
-    headers = {"Sec-Fetch-Site": "cross-site"}
-    assert running.request("GET", f"/open?token={TOKEN}", cookie=False, headers=headers)[0].status == 403
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND", "FOO"])
 def test_any_method_but_get_and_head_is_not_allowed(running, method):
-    response, body = running.request(method, "/")
+    response, body = running.request(method, BASE)
     assert response.status == 405
     assert response.getheader("Allow") == "GET, HEAD"
     assert response.getheader("Cache-Control") == "no-store"
     assert response.getheader("Content-Security-Policy").startswith("default-src 'none';")
-    assert "changes nothing" in body
+    assert "changes nothing" in body and TOKEN not in body
     assert running.loads == []
 
 
@@ -492,9 +551,16 @@ def test_a_handler_has_no_other_attribute_it_was_not_given():
 
 
 def test_the_server_logs_no_request_line_so_the_token_never_reaches_its_log(running, capfd):
-    running.request("GET", f"/open?token={TOKEN}", cookie=False)
-    running.request("GET", "/")
-    running.request("GET", "/open?token=wrong", cookie=False)
+    running.request("GET", BASE)
+    running.request("GET", f"{BASE}league/{A}")
+    running.request("GET", f"{BASE}league/999")
+    running.request("GET", f"/s/{TOKEN}x/")
+    running.request("POST", BASE)
+    running.request("GET", BASE, host="evil.example")
+    with socket.create_connection(("127.0.0.1", running.port), timeout=5) as raw:  # a malformed request line
+        raw.sendall(f"GET {BASE} HTTP/9\r\n\r\n".encode())
+        while raw.recv(65536):
+            pass
     out, err = capfd.readouterr()
     assert TOKEN not in out + err and "GET /" not in out + err
 
@@ -521,9 +587,10 @@ def test_a_model_that_cannot_be_built_is_an_error_page():
     httpd = server.CockpitServer(TOKEN, model.Kept(broken))
     thread = serve(httpd)
     try:
-        response, body = Running(httpd).request("GET", "/")
+        response, body = Running(httpd).request("GET", BASE)
         assert response.status == 500
         assert "could not read h2h-advisor&#x27;s config or cache" in body and "roster must be" in body
+        assert f'href="{BASE}"' in body
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -540,22 +607,23 @@ def test_the_server_stops_after_its_idle_time():
         pass
 
 
-@pytest.mark.parametrize(("path", "cookie"), [("/", True), (f"/open?token={TOKEN}", False)])
-def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path, cookie):
+@pytest.mark.parametrize("path", [BASE, f"{BASE}league/{A}"])
+def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path):
     httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
     up = Running(httpd)
     thread = threading.Thread(target=server.serve_until_idle, args=(httpd, 0.6, 0.05), daemon=True)
     thread.start()
     for _ in range(6):  # 1.2 s of requests, twice the idle time
         time.sleep(0.2)
-        assert up.request("GET", path, cookie=cookie)[0].status in (200, 303)
-        up.request("GET", "/", cookie=False)  # refused: no cookie
+        assert up.request("GET", path)[0].status in (200, 404)
+        up.request("GET", "/")  # refused: no prefix
     assert thread.is_alive()
     for _ in range(8):  # only refused requests and pings from here: they do not keep it up
         time.sleep(0.2)
         with contextlib.suppress(OSError):
-            up.request("GET", "/", cookie=False)
-            up.request("GET", "/ping?nonce=n", cookie=False)
+            up.request("GET", "/")
+            up.request("GET", "/s/other-token/")
+            up.request("GET", "/ping?nonce=n")
     assert not thread.is_alive()  # gone 1.6 s after the last owner's request, while pings came
 
 
@@ -571,7 +639,7 @@ def test_the_server_process_records_its_state_owner_only_and_removes_it_on_exit(
     state = server.read_state(path)
     assert state is not None and state.pid == os.getpid()
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert state.url == f"http://127.0.0.1:{state.port}/open?token={state.token}"
+    assert state.url == f"http://127.0.0.1:{state.port}/s/{state.token}/"
     assert launch.answers(state)
     done.join(timeout=10)
     assert not done.is_alive() and not path.exists()
@@ -665,7 +733,7 @@ def test_the_launcher_reuses_a_live_server_and_replaces_a_dead_one(started):
 
     first = launch.ensure(_start_in_thread(started))
     assert first.reused is False and len(started) == 1
-    assert first.url == f"http://127.0.0.1:{started[0][0].port}/open?token={TOKEN}"
+    assert first.url == f"http://127.0.0.1:{started[0][0].port}{BASE}"
 
     again = launch.ensure(_start_in_thread(started))
     assert again == launch.Opened(first.url, reused=True) and len(started) == 1

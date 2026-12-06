@@ -7,6 +7,8 @@
   upgrades, opponent, trade ideas ("not scanned yet" without them), notes, facts, notices,
   each source's age and its own to-do list.
 
+Every link is built from ``base``, the start's ``/s/<token>/`` prefix, so it stays inside it;
+a refusal (``message`` without ``base``) links nowhere.
 Every value goes through ``_e`` (``html.escape``): names come from other sites' pages.
 One inline stylesheet under the response's CSP nonce, system fonts, no script, nothing
 from the network. Every page says the moves are the owner's to make by hand.
@@ -61,7 +63,7 @@ body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,
 background:var(--bg)}
 header.top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:14px 24px;
 border-bottom:1px solid var(--line);background:var(--card)}
-header.top a.brand{font-weight:650;color:var(--fg);text-decoration:none;font-size:17px}
+header.top .brand{font-weight:650;color:var(--fg);text-decoration:none;font-size:17px}
 header.top .ro{color:var(--muted);font-size:13px}
 main{max-width:1180px;margin:0 auto;padding:20px 24px 8px}
 footer{max-width:1180px;margin:0 auto;padding:12px 24px 32px;color:var(--muted);font-size:13px}
@@ -136,19 +138,22 @@ def _cats(cats: Iterable[Category]) -> str:
     return ", ".join(sorted(c.value for c in cats)) or "none"
 
 
-def _page(title: str, body: str, nonce: str) -> str:
+def _page(title: str, body: str, nonce: str, base: str | None) -> str:
+    """A whole page. Its header links home at ``base``, the start's prefix, or nowhere when
+    ``base`` is None: a refused request must not be handed the prefix."""
+    brand = f'<span class="brand">{TITLE}</span>' if base is None else f'<a class="brand" href="{_e(base)}">{TITLE}</a>'
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{_e(title)}</title><style nonce="{_e(nonce)}">{CSS}</style></head><body>'
-        f'<header class="top"><a class="brand" href="/">{TITLE}</a>'
+        f'<header class="top">{brand}'
         '<span class="ro">Read-only: every move is yours to make by hand on Yahoo</span></header>'
         f"<main>{body}</main><footer>{_e(READ_ONLY)}</footer></body></html>"
     )
 
 
-def message(title: str, text: str, nonce: str) -> str:
-    return _page(title, f"<h1>{_e(title)}</h1><p>{_e(text)}</p>", nonce)
+def message(title: str, text: str, nonce: str, base: str | None = None) -> str:
+    return _page(title, f"<h1>{_e(title)}</h1><p>{_e(text)}</p>", nonce, base)
 
 
 def _notices(notices: Iterable[str]) -> str:
@@ -221,7 +226,7 @@ def _age_cell(ages: list[SourceAge], now: datetime) -> str:
     return f"oldest {_e(_ago(_oldest(ages), now))}{flag}"
 
 
-def _todo_list(items: list[TodoItem], today: date, with_league: bool) -> str:
+def _todo_list(items: list[TodoItem], today: date, base: str, with_league: bool) -> str:
     if not items:
         return '<p class="muted">Nothing to do: no planned move or sit.</p>'
     out: list[str] = []
@@ -231,7 +236,7 @@ def _todo_list(items: list[TodoItem], today: date, with_league: bool) -> str:
             label = f"Today, {_day(today)}" if item.day == today else _day(item.day)
             out.append(("</ol>" if shown is not None else "") + f'<h3>{_e(label)}</h3><ol class="todo">')
             shown = item.day
-        league = f'<a href="/league/{_e(item.league_id)}">{_e(item.league)}</a>: ' if with_league else ""
+        league = f'<a href="{_e(base)}league/{_e(item.league_id)}">{_e(item.league)}</a>: ' if with_league else ""
         contested = _tag("contested: make it first", "contested") if item.contested else ""
         out.append(f"<li>{league}{_e(item.text)}{contested}</li>")
     return "".join(out) + "</ol>"
@@ -250,7 +255,7 @@ def _login(site: dict[str, Any]) -> str:
 # -- home -----------------------------------------------------------------------------
 
 
-def home(model: Envelope, now: datetime, nonce: str) -> str:
+def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
     data = model.data
     leagues: list[dict[str, Any]] = data["leagues"]
     every_age = [*model.ages, *(a for league in leagues for a in league["ages"])]
@@ -269,8 +274,9 @@ def home(model: Envelope, now: datetime, nonce: str) -> str:
     ]
     if not leagues:
         body.append(f"<h2>No data yet</h2><p>{_e(EMPTY)}</p>")
-        return _page(TITLE, "".join(body), nonce)
-    body.append(f'<h2>To do</h2><div class="box">{_todo_list(data["todo"], data["today"], with_league=True)}</div>')
+        return _page(TITLE, "".join(body), nonce, base)
+    todo = _todo_list(data["todo"], data["today"], base, with_league=True)
+    body.append(f'<h2>To do</h2><div class="box">{todo}</div>')
     rows = []
     for league in leagues:
         brief = league["brief"] or {}
@@ -281,7 +287,7 @@ def home(model: Envelope, now: datetime, nonce: str) -> str:
         notices = _tag(f"{count} notice{'' if count == 1 else 's'}", "stale") if count else ""
         rows.append(
             _row(
-                f'<a href="/league/{_e(league["league_id"])}">{_e(league["name"])}</a>{notices}'
+                f'<a href="{_e(base)}league/{_e(league["league_id"])}">{_e(league["name"])}</a>{notices}'
                 f'<div class="muted">{_e(league["team"])}</div>',
                 _e(_matchup(league)),
                 _Num(f'{_e(measured)}<div class="big">{_e(as_is)}</div>'),
@@ -293,7 +299,7 @@ def home(model: Envelope, now: datetime, nonce: str) -> str:
         )
     head = ["League", "Matchup", _Num("As is"), _Num("With moves"), _Num("Adds left"), "Next move", "Data"]
     body.append("<h2>Leagues</h2>" + _table(head, rows))
-    return _page(TITLE, "".join(body), nonce)
+    return _page(TITLE, "".join(body), nonce, base)
 
 
 # -- one league -----------------------------------------------------------------------
@@ -502,19 +508,19 @@ def _ages(ages: list[SourceAge], now: datetime) -> str:
     return _table(["Source", "Fetched at", "Age", "State"], rows)
 
 
-def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str) -> str:
+def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, base: str) -> str:
     today = model.data["today"]
     brief = league["brief"] or {}
     measured, as_is, with_moves = _headline(brief)
     body = [
-        '<p><a href="/">&larr; Every league</a></p>',
+        f'<p><a href="{_e(base)}">&larr; Every league</a></p>',
         f"<h1>{_e(league['name'])}</h1>",
         (
             f'<p class="sub">{_e(league["team"])} &middot; {_e(_matchup(league))} &middot; '
             f"{_e(measured)} {_e(as_is)} as is, {_e(with_moves)} with the planned moves</p>"
         ),
         _notices(league["notices"]),
-        f'<h2>To do in this league</h2><div class="box">{_todo_list(league["todo"], today, with_league=False)}</div>',
+        f'<h2>To do in this league</h2><div class="box">{_todo_list(league["todo"], today, base, with_league=False)}</div>',
     ]
     if brief.get("analysis") is None:
         body.append(f"<h2>This week</h2><p>{_e(NO_WEEK)}</p>")
@@ -543,4 +549,4 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str) -
     if facts:
         body.append('<h2>Facts</h2><ul class="plain">' + "".join(f"<li>{_e(f)}</li>" for f in facts) + "</ul>")
     body += ["<h2>Data</h2>", _ages(league["ages"], now)]
-    return _page(f"{league['name']} - {TITLE}", "".join(body), nonce)
+    return _page(f"{league['name']} - {TITLE}", "".join(body), nonce, base)

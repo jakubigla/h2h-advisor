@@ -1,16 +1,20 @@
 """The cockpit's on-demand server (ADR 0002): standard library ``http.server`` on 127.0.0.1.
 
-- It binds 127.0.0.1 on a free port. ``/open?token=<token>`` sets an HttpOnly, SameSite=Strict
-  cookie and redirects to ``/``; every other request needs that cookie and a Host of
-  ``127.0.0.1:<port>`` or ``localhost:<port>``, else 403, as is a request a browser marks
-  cross-site (``Sec-Fetch-Site``).
-- GET and HEAD only; any other method is 405. Pages: ``/`` (every league) and
-  ``/league/<id>`` (one league; 404 for one the cache does not list).
+- It binds 127.0.0.1 on a free port. Every page lives under ``/s/<token>/`` (``prefix``), the
+  secret of this start, carried in the path rather than a cookie, because browsers send a
+  127.0.0.1 cookie to every port there. A path without that prefix (compared in constant time)
+  is 403, as is a Host other than ``127.0.0.1:<port>`` or ``localhost:<port>`` and a request a
+  browser marks cross-site (``Sec-Fetch-Site``). No response sets a cookie.
+- GET and HEAD only; any other method is 405. Pages: ``/s/<token>/`` (every league) and
+  ``/s/<token>/league/<id>`` (one league; 404 for one the cache does not list). Their links are
+  built from the prefix, and ``Referrer-Policy: no-referrer`` keeps the path out of any request
+  a link starts.
 - The model is ``model.Kept``: the cache-only Advisor's cockpit, rebuilt at most once a minute.
 - Its state (pid, port, token, started) goes to ``paths.cockpit_file()`` (mode 0600); it exits
   after ``IDLE_S`` without a request, or on SIGTERM, and removes the file either way.
-- ``/ping?nonce=<n>`` needs no cookie: it answers ``proof(token, n)``, an HMAC, so the launcher
+- ``/ping?nonce=<n>`` needs no prefix: it answers ``proof(token, n)``, an HMAC, so the launcher
   learns the server holds the token without sending it.
+- It logs no request line, since the path carries the token.
 """
 
 from __future__ import annotations
@@ -29,7 +33,6 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -40,7 +43,6 @@ from h2h_advisor.cockpit import model, render
 HOST = "127.0.0.1"
 IDLE_S = 2 * 3600
 CONN_TIMEOUT_S = 30.0  # a connection that sends nothing is dropped
-COOKIE = "h2h_cockpit"
 LEAGUE_PATH = re.compile(r"/league/([0-9]{1,20})")
 ALLOWED = "GET, HEAD"
 
@@ -56,7 +58,12 @@ class ServerState:
 
     @property
     def url(self) -> str:
-        return f"http://{HOST}:{self.port}/open?token={self.token}"
+        return f"http://{HOST}:{self.port}{prefix(self.token)}"
+
+
+def prefix(token: str) -> str:
+    """The path every page of the start that holds ``token`` lives under."""
+    return f"/s/{token}/"
 
 
 def write_state(path: Path, state: ServerState) -> None:
@@ -89,6 +96,7 @@ class CockpitServer(ThreadingHTTPServer):
     ) -> None:
         super().__init__((HOST, 0), Handler)  # a free port
         self.token = token
+        self.prefix = prefix(token)
         self.conn_timeout = conn_timeout
         self.kept = kept or model.Kept()
         self.now = now
@@ -111,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
 
     def log_message(self, format: str, *args: object) -> None:
-        """Quiet: the request line of ``/open`` carries the token."""
+        """Quiet: a page's request line carries the token in its path."""
 
     # -- access ----------------------------------------------------------------------------
 
@@ -122,9 +130,14 @@ class Handler(BaseHTTPRequestHandler):
         """False for a request the browser says another site started."""
         return self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
 
-    def _cookie_ok(self) -> bool:
-        got = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)  # a malformed header reads as none
-        return got is not None and hmac.compare_digest(got.value.encode(), self.server.token.encode())
+    def _inside(self, path: str) -> str | None:
+        """The page path under this start's prefix (``/`` or ``/league/<id>``), or None when
+        ``path`` does not start with the prefix. The prefix is compared in constant time."""
+        want = self.server.prefix.encode()
+        got = path.encode()
+        if not hmac.compare_digest(got[: len(want)], want):
+            return None
+        return "/" + path[len(self.server.prefix) :]
 
     def _send(
         self,
@@ -154,9 +167,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self.head_only:
             self.wfile.write(data)
 
-    def _message(self, status: HTTPStatus, title: str, text: str, headers: dict[str, str] | None = None) -> None:
+    def _message(
+        self,
+        status: HTTPStatus,
+        title: str,
+        text: str,
+        headers: dict[str, str] | None = None,
+        base: str | None = None,
+    ) -> None:
+        """A message page; it links home only when given ``base``, inside the prefix."""
         nonce = _nonce()
-        self._send(status, render.message(title, text, nonce), nonce=nonce, headers=headers)
+        self._send(status, render.message(title, text, nonce, base), nonce=nonce, headers=headers)
 
     def _refuse(self) -> None:
         self._message(HTTPStatus.FORBIDDEN, "Not allowed", FORBIDDEN)
@@ -172,43 +193,34 @@ class Handler(BaseHTTPRequestHandler):
         if not (self._host_ok() and self._same_site()):
             self._refuse()
             return
-        if url.path == "/open":
-            self._open(url.query)
-            return
         if url.path == "/ping":
             self._ping(url.query)
             return
-        if not self._cookie_ok():
+        page = self._inside(url.path)
+        if page is None:
             self._refuse()
             return
         self.server.last_request = time.monotonic()
-        match = LEAGUE_PATH.fullmatch(url.path)
-        if url.path != "/" and match is None:
-            self._message(HTTPStatus.NOT_FOUND, "Not found", NOT_FOUND)
+        base = self.server.prefix
+        match = LEAGUE_PATH.fullmatch(page)
+        if page != "/" and match is None:
+            self._message(HTTPStatus.NOT_FOUND, "Not found", NOT_FOUND, base=base)
             return
         try:
             cockpit = self.server.kept.get()
         except Exception as exc:  # noqa: BLE001 - a broken config or cache is a page, not a dropped request
-            self._message(HTTPStatus.INTERNAL_SERVER_ERROR, "Cannot read the data", f"{UNREADABLE} ({exc})")
+            text = f"{UNREADABLE} ({exc})"
+            self._message(HTTPStatus.INTERNAL_SERVER_ERROR, "Cannot read the data", text, base=base)
             return
         now, nonce = self.server.now(), _nonce()
         if match is None:
-            self._send(HTTPStatus.OK, render.home(cockpit, now, nonce), nonce=nonce)
+            self._send(HTTPStatus.OK, render.home(cockpit, now, nonce, base), nonce=nonce)
             return
         league = next((lg for lg in cockpit.data["leagues"] if lg["league_id"] == match.group(1)), None)
         if league is None:
-            self._message(HTTPStatus.NOT_FOUND, "Not found", NO_LEAGUE)
+            self._message(HTTPStatus.NOT_FOUND, "Not found", NO_LEAGUE, base=base)
             return
-        self._send(HTTPStatus.OK, render.league(cockpit, league, now, nonce), nonce=nonce)
-
-    def _open(self, query: str) -> None:
-        token = parse_qs(query).get("token", [""])[0]
-        if not hmac.compare_digest(token.encode(), self.server.token.encode()):
-            self._refuse()
-            return
-        self.server.last_request = time.monotonic()
-        cookie = f"{COOKIE}={self.server.token}; HttpOnly; SameSite=Strict; Path=/"
-        self._send(HTTPStatus.SEE_OTHER, b"", headers={"Location": "/", "Set-Cookie": cookie})
+        self._send(HTTPStatus.OK, render.league(cockpit, league, now, nonce, base), nonce=nonce)
 
     def _ping(self, query: str) -> None:
         nonce = parse_qs(query).get("nonce", [""])[0]

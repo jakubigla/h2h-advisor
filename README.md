@@ -313,14 +313,16 @@ uv run --directory /absolute/path/to/h2h-advisor h2h-advisor refresh
 
 **Only you can reach it.**
 - The page is served on 127.0.0.1 only, on a free port.
-- The link it opens carries a secret made for each start, which it swaps for a cookie. Every page needs that
-  cookie and a `127.0.0.1` or `localhost` address. A request from another website gets 403.
+- Every page sits under a secret made for each start, in the link it opens
+  (`http://127.0.0.1:<port>/s/<secret>/`). Every page needs that secret in its address and a
+  `127.0.0.1` or `localhost` address. A request without it, or from another website, gets 403.
+- It sets no cookie, so no other local server you open in the same browser receives the secret.
 - It answers only GET and HEAD and loads nothing from the network.
 - It stops after two hours without a visit, or when the Mac logs out.
 
-A limit: browsers send cookies for 127.0.0.1 to every local port, so another local server you
-open in the same browser also receives the cockpit's cookie. That matters only on a Mac shared
-with another user ([#158](https://github.com/jakubigla/h2h-advisor/issues/158)).
+A trade-off: the link, secret and all, stays in your browser's history. It works only until
+that cockpit stops, because each start makes a new secret. Only you can read that history, and
+you can read the secret in `cockpit.json` (see Configuration) anyway.
 
 ## Tools
 
