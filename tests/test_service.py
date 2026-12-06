@@ -3380,9 +3380,25 @@ def test_a_league_that_fails_in_the_cockpit_is_a_notice_of_its_own(make, monkeyp
     monkeypatch.setattr(advisor, "_brief", failing)
     first, second = advisor.cockpit().data["leagues"]
     assert first["brief"] is not None and first["notices"] == []
-    assert (second["brief"], second["trades"], second["todo"]) == (None, None, [])
+    assert (second["brief"], second["todo"]) == (None, [])
+    assert second["trades"]["proposals"]  # built apart: a failed brief keeps the trade ideas
     assert (second["settings"], second["matchup"]) == (None, None)
     assert second["notices"] == ["Big Men League: odd cache"]
+
+
+def test_failing_trade_ideas_in_the_cockpit_keep_the_leagues_brief(make, monkeypatch):
+    rig = make()
+    rig.advisor.daily_brief("all", horizon="rest_of_week")
+    advisor = cache_only(rig, Config(projections="bbm"))
+
+    def failing(call, lid, *args):
+        raise RuntimeError("odd taken list")
+
+    monkeypatch.setattr(advisor, "_trades", failing)
+    for league in advisor.cockpit().data["leagues"]:
+        assert league["brief"]["analysis"] is not None and league["matchup"] is not None
+        assert league["trades"] is None
+        assert league["notices"] == [f"{league['name']}: trade ideas: odd taken list"]
 
 
 def test_the_cockpit_to_do_list_puts_todays_moves_first_and_names_each_league(make, monkeypatch):

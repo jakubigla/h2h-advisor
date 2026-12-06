@@ -291,6 +291,14 @@ def test_a_league_with_nothing_cached_shows_its_notices_and_no_trades_scanned():
     )
 
 
+def test_a_league_whose_build_failed_before_any_read_is_never_shown_fresh():
+    failed = league_view(brief=None, trades=None, settings=None, matchup=None, todo=[], ages=[],
+                         notices=["Hoops League: odd cache"])  # fmt: skip
+    home = render.home(cockpit([failed]), NOW, "n")
+    assert 'oldest never fetched<span class="tag stale">no data</span>' in home
+    assert 'class="tag fresh"' not in home
+
+
 def test_a_league_page_explains_every_empty_section():
     brief = full_brief()
     brief.update(

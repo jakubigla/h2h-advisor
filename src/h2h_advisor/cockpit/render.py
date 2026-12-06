@@ -210,8 +210,14 @@ def _oldest(ages: Iterable[SourceAge]) -> datetime | None:
 
 
 def _age_cell(ages: list[SourceAge], now: datetime) -> str:
+    """Fresh only when some data was read and none of it is stale."""
     stale = sum(1 for a in ages if a.stale)
-    flag = _tag(f"{stale} stale", "stale") if stale else _tag("fresh", "fresh")
+    if stale:
+        flag = _tag(f"{stale} stale", "stale")
+    elif ages:
+        flag = _tag("fresh", "fresh")
+    else:
+        flag = _tag("no data", "stale")
     return f"oldest {_e(_ago(_oldest(ages), now))}{flag}"
 
 
