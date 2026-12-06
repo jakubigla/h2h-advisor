@@ -1679,6 +1679,28 @@ def test_categories_plan_never_takes_an_add_that_sinks_a_safe_strong_category():
     assert streams == none
 
 
+def test_a_categories_league_guards_expected_categories_not_the_matchup_chance():
+    # Every category counts: dropping my rebounder for an assist man lifts AST more than REB
+    # falls, so the real expected categories rise, while the chance to win the matchup falls
+    # (88% to 84%, REB being the likelier fifth category). The swap is still offered and planned.
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, reb=3.0, ast=3.0)},
+        my_totals=replace(_MINE, reb=18, ast=26),
+        opp_totals=replace(_THEIRS, reb=9.5),
+    )
+    pool = ctx.my_roster[:1]
+    base = analyze_week(ctx)
+    after = analyze_week(_swap(ctx, pool[0], fas[0].player, set(WEEK_DAYS), day(0)))
+    assert after.expected_cats_won > base.expected_cats_won + MIN_GAIN
+    assert round(base.matchup_win_prob, 2) == 0.88 and round(after.matchup_win_prob, 2) == 0.84
+
+    (option,), _ = rank_streamers(ctx, fas, pool, "rest_of_week", NO_BUILD)
+    (move,) = plan_adds(ctx, fas, pool, build=NO_BUILD).moves
+
+    assert (option.add.key, option.drop.key) == (move.add.key, move.drop.key) == ("a", "M1")
+
+
 def test_a_categories_follow_up_never_lowers_the_real_expected_categories():
     # TO is strong and safe (99.9%), so it weighs nothing. "late" brings AST and 4 turnovers
     # a game: alone his AST (+0.39) outweighs the TO he sinks (-0.32) and he is a stream. After
