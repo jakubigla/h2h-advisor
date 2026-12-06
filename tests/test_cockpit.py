@@ -464,6 +464,19 @@ def test_a_missing_or_wrong_prefix_is_refused(running, path):
     assert running.loads == []
 
 
+def test_the_prefix_is_compared_in_constant_time(running, monkeypatch):
+    compared, real = [], server.hmac.compare_digest
+
+    def spy(a, b):
+        compared.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(server.hmac, "compare_digest", spy)
+    assert running.request("GET", BASE)[0].status == 200
+    assert running.request("GET", "/s/other-token-xyz/")[0].status == 403
+    assert compared == [(BASE.encode(), BASE.encode()), (b"/s/other-token-xyz/", BASE.encode())]
+
+
 def test_no_response_sets_a_cookie_and_the_old_cookie_opens_nothing(running):
     old = {"Cookie": f"h2h_cockpit={TOKEN}"}
     for path, status in (("/", 403), (f"/league/{A}", 403), (f"/open?token={TOKEN}", 403), (BASE, 200),
