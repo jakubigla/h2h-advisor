@@ -42,7 +42,7 @@
   can be dropped..." when the pool fell back to players worth more than a free agent, so a stream
   rarely pays until the user frees one; its "Held back:" list names every other active player with
   his reason: back from IL (the plan counts him), makes room for <player> from IL (dropped for that
-  return), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out;
+  return), moves to IL for <player> (IL-eligible, parked in IL in the returner's place: no drop), keep note, never-drop, minutes, out, IL park or worth more. IL-slot players are left out;
   "Contested: <opponent> is modelled to add X too. Make that add first, today..." for each contested
   plan move, and "X is on waivers: <opponent>, with N add(s) left this week, may claim him too" for
   each waiver move in the plan while the opponent is expected to add: "up to N" when their adds this

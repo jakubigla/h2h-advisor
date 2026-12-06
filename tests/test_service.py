@@ -962,6 +962,22 @@ def test_an_exhausted_pool_names_out_and_il_return_players(make):
     assert f"{SPARE.name} (out)" in fact
 
 
+def test_an_exhausted_pool_says_a_parked_release_moves_to_il_not_dropped(make):
+    # Big Center returns on the 28th. Spare Guard is Q, IL-eligible in this league, and plays until
+    # then: he takes Big Center's IL slot on the 28th (a park, no drop) and stays on the roster
+    # before it, so he is held back. His reason must not read "makes room for", glossed as dropped.
+    world = _mid_week_return()
+    world.yahoo_status[SPARE.name] = "Q"
+    world.settings[A] = settings(A, "Hoops League", il_statuses=("Q", "O", "INJ"))
+    rig = make(world, config=Config(never_drop=[MID.name, WING.name], projections="bbm"))
+    with rig.advisor._calling() as call:
+        (move,) = rig.advisor._week(call, A, "rest_of_week", False).il_moves
+    assert (move.released.name, move.parked, move.on) == (SPARE.name, True, date(2026, 11, 28))
+    (fact,) = _exhausted_facts(rig)
+    assert f"{SPARE.name} (moves to IL for {BIG.name})" in fact
+    assert "makes room for" not in fact
+
+
 def test_an_exhausted_pool_leaves_out_a_player_who_stays_in_il(make):
     # Big Center (O) has no game left: he stays in his IL slot, no stream's price
     world = World(
