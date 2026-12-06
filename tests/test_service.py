@@ -3029,9 +3029,12 @@ def test_the_as_rostered_odds_are_the_odds_against_a_passive_opponent(make):
 
 def test_the_as_rostered_odds_are_the_old_ones_when_their_add_swings_a_contested_category(make):
     # one-win league, Spare Guard and Bench Wing contest my Util; Hot Pickup steals 5 a game,
-    # so their add of him moves STL, and with it who I start
+    # so their add of him moves STL, and with it who I start. Bench Wing's second category is
+    # TO, outside the targets: REB, a won punt, is now a target (#139) and would make the two
+    # league types start the same player.
     def world() -> World:
         w = _crowded_util("one_win")
+        w.ros_edit = {**w.ros_edit, WING.name: {"cats": {Category.STL: 2.0, Category.TO: 1.0}}}
         w.lines = {**w.lines, HOT.name: replace(line(HOT.pts), stl=5.0)}
         w.matchups[A] = replace(matchup(A), my_totals=replace(line(300, 120, 70, 30), blk=200.0, stl=25.0))
         return w
