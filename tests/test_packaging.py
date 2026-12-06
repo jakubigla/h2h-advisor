@@ -160,9 +160,10 @@ def test_a_slash_command_runs_only_its_own_cli_command_from_the_plugin_root(name
 
 
 @pytest.mark.parametrize("name", COMMANDS)
-def test_the_docs_name_each_slash_command(name):
-    docs = readme() + "".join(p.read_text(encoding="utf-8") for p in GUIDE.glob("*.md"))
-    assert f"/h2h-advisor:{name}" in docs
+def test_the_readme_and_the_guide_each_name_each_slash_command(name):
+    guide_pages = "".join(p.read_text(encoding="utf-8") for p in GUIDE.glob("*.md"))
+    assert f"/h2h-advisor:{name}" in readme()
+    assert f"/h2h-advisor:{name}" in guide_pages
 
 
 def test_streaming_skill_routes_the_cockpit_and_offers_it_after_the_all_leagues_brief():
