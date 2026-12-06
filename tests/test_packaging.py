@@ -145,9 +145,23 @@ COMMANDS = ("refresh", "cockpit", "login")  # the CLI's user commands; serve and
 USER_ONLY = ("refresh", "login")
 # What each command must say, beyond running its one call.
 COMMAND_RULES = {
-    "refresh": ("can take a few minutes", "do not run it again", "Never retry it in a loop", "600000 ms"),
-    "cockpit": ("and nothing else", "loads nothing"),
-    "login": ("before running anything", "Cmd+Q", "`run_in_background: true`", "Never type credentials"),
+    "refresh": (
+        "can take a few minutes",
+        "do not run it again",
+        "Never retry it in a loop",
+        "600000 ms",
+        '"<site> needs login" means `/h2h-advisor:login`',
+        "page loads used today against the daily caps",
+        "shows the new numbers on reload",
+    ),
+    "cockpit": ("and nothing else", "loads nothing", "Give the link on its own line"),
+    "login": (
+        "before running anything",
+        "Cmd+Q",
+        "`run_in_background: true`",
+        "Never type credentials",
+        "`sites.yahoo.logged_in` must be `true`",
+    ),
 }
 
 
