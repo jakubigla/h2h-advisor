@@ -498,7 +498,8 @@ def test_pages_answer_with_a_strict_policy(running):
     assert response.getheader("Referrer-Policy") == "no-referrer"  # no link a page starts carries the path
     response, body = running.request("GET", f"{BASE}league/999")
     assert response.status == 404 and f'href="{BASE}"' in body
-    assert running.request("GET", f"{BASE}elsewhere")[0].status == 404
+    response, body = running.request("GET", f"{BASE}elsewhere")
+    assert response.status == 404 and f'href="{BASE}"' in body  # a 404 inside the prefix links home
     assert running.request("GET", BASE, host=f"localhost:{running.port}")[0].status == 200
     response, body = running.request("HEAD", BASE)
     assert response.status == 200 and body == "" and int(response.getheader("Content-Length")) > 0
