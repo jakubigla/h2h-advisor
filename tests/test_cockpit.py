@@ -476,6 +476,29 @@ def test_any_method_but_get_and_head_is_not_allowed(running, method):
     assert "changes nothing" in body
 
 
+def test_the_server_logs_no_request_line_so_the_token_never_reaches_its_log(running, capfd):
+    running.request("GET", f"/open?token={TOKEN}", cookie=False)
+    running.request("GET", "/")
+    running.request("GET", "/open?token=wrong", cookie=False)
+    out, err = capfd.readouterr()
+    assert TOKEN not in out + err and "GET /" not in out + err
+
+
+def test_a_connection_that_sends_nothing_is_dropped():
+    assert server.CockpitServer.__init__.__defaults__[-1] == server.CONN_TIMEOUT_S == 30
+    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])), conn_timeout=0.2)
+    thread = serve(httpd)
+    try:
+        with socket.create_connection(("127.0.0.1", httpd.port), timeout=5) as idle:
+            started = time.monotonic()
+            assert idle.recv(1024) == b""  # closed by the server, not timed out here
+            assert time.monotonic() - started < 4
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
 def test_a_model_that_cannot_be_built_is_an_error_page():
     def broken():
         raise ValueError("config.toml: [ttl_s] roster must be a whole number")
@@ -662,7 +685,13 @@ def test_the_launcher_starts_the_server_module_detached(monkeypatch):
         return Proc()
 
     monkeypatch.setattr(launch.subprocess, "Popen", popen)
+    log = paths.cockpit_log()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("from before\n")
+    log.chmod(0o644)
     assert launch.start_server() == 31337
+    assert stat.S_IMODE(log.stat().st_mode) == 0o600  # the log is the owner's only
+    assert log.read_text() == "from before\n"  # appended to, not replaced
     assert seen["argv"][1:] == ["-m", "h2h_advisor.cockpit"]
     assert seen["start_new_session"] is True and seen["stdin"] is launch.subprocess.DEVNULL
     assert paths.cockpit_log().exists()

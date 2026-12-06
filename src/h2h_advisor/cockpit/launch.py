@@ -8,6 +8,7 @@ answers. Nothing here loads a page from any site: the only request is the ping t
 from __future__ import annotations
 
 import fcntl
+import os
 import subprocess
 import sys
 import time
@@ -48,7 +49,9 @@ def start_server() -> int:
     """Start the server process detached; its pid."""
     log = paths.cockpit_log()
     log.parent.mkdir(parents=True, exist_ok=True)
-    with open(log, "ab") as out:
+    fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.fchmod(fd, 0o600)  # a log from before may have been created wider
+    with os.fdopen(fd, "ab") as out:
         proc = subprocess.Popen(
             [sys.executable, "-m", "h2h_advisor.cockpit"],
             stdin=subprocess.DEVNULL,

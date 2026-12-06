@@ -35,6 +35,7 @@ from h2h_advisor.cockpit import model, render
 
 HOST = "127.0.0.1"
 IDLE_S = 2 * 3600
+CONN_TIMEOUT_S = 30.0  # a connection that sends nothing is dropped
 COOKIE = "h2h_cockpit"
 PING = b"h2h-advisor-cockpit"
 LEAGUE_PATH = re.compile(r"/league/([0-9]{1,20})")
@@ -81,9 +82,11 @@ class CockpitServer(ThreadingHTTPServer):
         token: str,
         kept: model.Kept | None = None,
         now: Callable[[], datetime] = model.now,
+        conn_timeout: float = CONN_TIMEOUT_S,
     ) -> None:
         super().__init__((HOST, 0), Handler)  # a free port
         self.token = token
+        self.conn_timeout = conn_timeout
         self.kept = kept or model.Kept()
         self.now = now
         self.last_request = time.monotonic()
@@ -98,8 +101,11 @@ class CockpitServer(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server: CockpitServer
-    timeout = 30  # a connection that sends nothing is dropped
     head_only = False
+
+    def setup(self) -> None:
+        self.timeout = self.server.conn_timeout  # read by StreamRequestHandler.setup
+        super().setup()
 
     def log_message(self, format: str, *args: object) -> None:
         """Quiet: the request line of ``/open`` carries the token."""
