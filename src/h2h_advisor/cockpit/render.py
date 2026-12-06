@@ -1,26 +1,33 @@
 """The cockpit's HTML: the model (``Advisor.cockpit()``'s envelope) in, one page out.
 
-- ``home``: the projection source, each site's login state and the oldest data shown; the
-  to-do list across leagues, today first; one row per league (matchup, the win chance or
-  expected categories as is and with the planned moves, adds left, the next move, data age).
-- ``league``: one league's scoreboard and build, add plan, sits, claims, long-term
-  upgrades, opponent, trade ideas ("not scanned yet" without them), notes, facts, notices,
-  each source's age and its own to-do list.
+- ``home``: headed by the moves to make, with the projection source, each site's login and
+  the oldest data shown; a row per league (matchup, an outlook meter from as is to with the
+  planned moves, adds left, the next move, data age); the to-do list across leagues by day,
+  today first; each league's data age.
+- ``league``: one league's figures, its scoreboard (a win-chance bar per category around
+  50%) beside its own to-do list, then the add plan, sits, claims, long-term upgrades,
+  opponent, trade ideas ("not scanned yet" without them), notes, facts and each source's age.
 
-Every link is built from ``base``, the start's ``/s/<token>/`` prefix, so it stays inside it;
-a refusal (``message`` without ``base``) links nowhere.
-Every value goes through ``_e`` (``html.escape``): names come from other sites' pages.
-One inline stylesheet under the response's CSP nonce, system fonts, no script, nothing
-from the network. Every page says the moves are the owner's to make by hand.
+Every page has a league switcher. Every link is built from ``base``, the start's
+``/s/<token>/`` prefix, so it stays inside it; a refusal (``message`` without ``base``)
+links nowhere. Every value goes through ``_e`` (``html.escape``): names come from other
+sites' pages. One inline stylesheet under the response's CSP nonce and no ``style``
+attribute, since the CSP allows only that sheet: a meter's or bar's position is an ``at-N``
+(left N%) or ``w-N`` (width N%) class whose rule the page's sheet carries. No script,
+nothing from the network: the owner's theme (``model.data["look"]``, a ``theme.Look``) gives
+colours and asks for fonts by local name only. Every page says the moves are the owner's to
+make by hand.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import date, datetime
 from html import escape
 from typing import Any
 
+from h2h_advisor.cockpit.theme import Look
 from h2h_advisor.models import Category, LeagueSettings, Matchup
 from h2h_advisor.service import Envelope, SourceAge, TodoItem
 
@@ -50,47 +57,102 @@ STATUS_WORDS = {
     "likely_loss": "likely loss",
     "locked_loss": "locked loss",
 }
-STATUS_CLASS = {"locked_win": "good", "likely_win": "good", "likely_loss": "bad", "locked_loss": "bad"}
+STATUS_CLASS = {"locked_win": "win", "likely_win": "win", "likely_loss": "lose", "locked_loss": "lose"}
 PERCENT_CATS = frozenset({Category.FG_PCT, Category.FT_PCT})
 
+SANS = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif'
+# the default look by day and by night; a theme replaces all but the win, loss and warning colours
+LIGHT = {
+    "bg": "#ffffff", "ink": "#14171c", "muted": "#5b6472", "rule": "#e4e6ea", "panel": "#f4f6fb",
+    "track": "#eef0f3", "band": "#12161d", "band-ink": "#ffffff", "band-muted": "#aeb6c4",
+    "tab-on": "#ffffff", "link": "#1f4fd1", "win": "#1f4fd1", "lose": "#c2410c",
+    "warn-bg": "#fdebdc", "warn-ink": "#8a3405", "note-bg": "#fdf3ea", "note-line": "#f3d3b8", "note-ink": "#6b2c06",
+}  # fmt: skip
+DARK = {
+    "bg": "#0f1217", "ink": "#eef0f3", "muted": "#a3abb8", "rule": "#262b33", "panel": "#171b22",
+    "track": "#1e232b", "band": "#07090c", "band-ink": "#ffffff", "band-muted": "#a3abb8",
+    "tab-on": "#ffffff", "link": "#8fb0ff", "win": "#8fb0ff", "lose": "#ff9a5c",
+    "warn-bg": "#4a2a12", "warn-ink": "#ffb37a", "note-bg": "#3a2410", "note-line": "#7a4a20", "note-ink": "#ffd2ae",
+}  # fmt: skip
+
 CSS = """
-:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#f5f5f7;--card:#fff;--line:#e3e3e8;
---accent:#0a5cd6;--warn:#a34a00;--warn-bg:#fff4e5;--good:#1a7f37;--bad:#c4302b}
-@media (prefers-color-scheme:dark){:root{--fg:#f2f2f7;--muted:#a1a1a6;--bg:#111113;--card:#1c1c1f;
---line:#2c2c31;--accent:#5b9cff;--warn:#ffb35c;--warn-bg:#3a2a12;--good:#4ac26b;--bad:#ff6b63}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--fg);
-background:var(--bg)}
-header.top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:14px 24px;
-border-bottom:1px solid var(--line);background:var(--card)}
-header.top .brand{font-weight:650;color:var(--fg);text-decoration:none;font-size:17px}
-header.top .ro{color:var(--muted);font-size:13px}
-main{max-width:1180px;margin:0 auto;padding:20px 24px 8px}
-footer{max-width:1180px;margin:0 auto;padding:12px 24px 32px;color:var(--muted);font-size:13px}
-h1{font-size:24px;margin:4px 0}h2{font-size:17px;margin:28px 0 8px}
-h3{font-size:12px;margin:14px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-a{color:var(--accent)}
-.sub{color:var(--muted);margin:0 0 12px}
-.strip{display:flex;flex-wrap:wrap;gap:8px 22px;padding:10px 14px;background:var(--card);
-border:1px solid var(--line);border-radius:10px}
-.strip b{font-weight:600}
-.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 16px 10px}
-table{border-collapse:separate;border-spacing:0;width:100%;background:var(--card);border:1px solid var(--line);
-border-radius:10px;overflow:hidden}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
-tr:last-child td{border-bottom:0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body-font);overflow-x:clip}
+h1,h2{font-family:var(--head-font)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1288px;margin-left:auto;margin-right:auto;padding:0 max(4vw,16px)}
+header.band{background:var(--band);color:var(--band-ink)}
+.top{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;justify-content:space-between;min-height:48px}
+.brand{color:var(--band-ink);font-weight:700;font-size:17px}.brand span{font-weight:400;color:var(--band-muted)}
+a.brand:hover{text-decoration:none}
+.ro{color:var(--band-muted);font-size:13px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:0 28px}
+.tab{color:var(--band-muted);font-size:14px;font-weight:600;padding:10px 0 8px;border-bottom:3px solid transparent;white-space:nowrap}
+.tab:hover{color:var(--band-ink);text-decoration:none}
+.tab.on{color:var(--band-ink);border-bottom-color:var(--tab-on)}
+main{padding-bottom:48px}
+section{margin-top:36px}
+.hero{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:flex-end;justify-content:space-between;margin-top:32px}
+.hero .title{flex:1 1 420px}
+h1{margin:0;font-size:40px;line-height:1.08;letter-spacing:-.02em;font-weight:750}
+h2{margin:0 0 10px;font-size:22px;letter-spacing:-.01em}
+.date,.sub{margin:0 0 6px;color:var(--muted)}.sub{margin:6px 0 10px}
+dl.facts{margin:0;display:flex;flex-wrap:wrap;gap:6px 32px}
+dl.facts dt{color:var(--muted);font-size:13px}dl.facts dd{margin:0;font-weight:600}
+.fig{font-size:32px;font-weight:750;letter-spacing:-.02em;line-height:1.15}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.muted{color:var(--muted)}.small{font-size:13px}
+.win{color:var(--win)}.lose{color:var(--lose)}
+.tag{display:inline-block;font-size:12px;font-weight:600;line-height:20px;padding:0 8px;border-radius:10px;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.tag.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.tag.ok{background:color-mix(in srgb,var(--link) 14%,var(--bg));color:var(--ink)}
+.tag.mute{background:var(--panel);color:var(--ink)}
+ul.notices{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+section.notes{margin-top:20px}
+ul.notices li{padding:10px 14px;background:var(--note-bg);border:1px solid var(--note-line);border-radius:8px;color:var(--note-ink)}
+.lhead{display:flex;flex-wrap:wrap;gap:8px 24px;padding-bottom:8px;color:var(--muted);font-size:13px}
+.lrow{display:flex;flex-wrap:wrap;gap:12px 24px;padding:18px 0;align-items:center;border-top:1px solid var(--rule)}
+.c-name{flex:2 1 220px}.c-meter{flex:3 1 300px}.c-adds{flex:0 0 72px;text-align:right}.c-next{flex:2 1 240px}
+.lg{font-size:19px;font-weight:700}
+.mhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}
+.mhead .with{font-size:26px;font-weight:750;letter-spacing:-.02em}
+.meter{position:relative;height:14px}
+.meter i{position:absolute;display:block}
+.meter .track{left:0;right:0;top:5px;height:4px;border-radius:2px;background:var(--track)}
+.meter .mid{top:0;width:1px;height:14px;background:var(--muted)}
+.meter .span{top:4px;height:6px;border-radius:3px;background:currentColor}
+.meter .dot{top:0;width:14px;height:14px;margin-left:-7px;border-radius:7px;background:currentColor}
+.meter .dot.asis{background:var(--bg);border:2px solid currentColor;width:12px;height:12px;margin-left:-6px;top:1px}
+.scale{display:flex;justify-content:space-between;margin-top:2px}
+.split{display:flex;flex-wrap:wrap;gap:32px 56px;align-items:flex-start}
+.split>.main{flex:999 1 600px}.split>aside{flex:1 1 300px}
+aside.panel{background:var(--panel);border-radius:10px;padding:20px 22px}
+.day{display:flex;gap:20px;padding:14px 0;border-top:1px solid var(--rule)}
+.dlabel{flex:0 0 132px}.dlabel .fig{font-size:20px}.dlabel.today{color:var(--link)}
+ol.todo{flex:1 1 0;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+ol.todo a{font-weight:600}
+aside .day{display:block;padding:10px 0}aside .dlabel .fig{font-size:15px;font-weight:650;letter-spacing:0}
+ul.lines{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+ul.lines li{padding:8px 0;border-bottom:1px solid var(--rule)}
+.ages{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--rule)}
+.grid2,.grid3{display:grid;gap:40px 56px}
+.grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.grid3{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;font-weight:500;color:var(--muted);text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 25%,var(--bg))}
+td{padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-ul.notices{list-style:none;padding:0;margin:10px 0}
-ul.notices li{background:var(--warn-bg);border-left:3px solid var(--warn);padding:6px 10px;margin:0 0 6px;
-border-radius:4px}
-ol.todo{padding-left:22px;margin:4px 0 8px}ol.todo li{margin:4px 0}
-ul.plain{padding-left:20px;margin:6px 0}ul.plain li{margin:3px 0}
-.tag{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;border-radius:9px;margin-left:6px;
-border:1px solid currentColor;vertical-align:1px;white-space:nowrap}
-.stale{color:var(--warn)}.fresh{color:var(--good)}.contested{color:var(--bad)}.muted{color:var(--muted)}
-.good{color:var(--good)}.bad{color:var(--bad)}
-.big{font-size:19px;font-weight:650}
+td.b{font-weight:650}
+.barcell{display:flex;align-items:center;gap:8px;min-width:180px}
+.bar{position:relative;flex:1 1 0;height:16px;background:var(--track);border-radius:3px}
+.bar i{position:absolute;display:block}
+.bar .mid{top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.bar .fill{top:3px;height:10px;border-radius:2px;background:currentColor}
+.barcell .num{flex:0 0 40px;text-align:right;font-weight:600}
+footer{border-top:1px solid var(--rule);padding:16px 0 32px;color:var(--muted);font-size:13px}
+footer p{margin:0 0 4px}
+@media(max-width:600px){h1{font-size:32px}.fig{font-size:26px}.c-adds{text-align:left}.day{flex-direction:column;gap:4px}.dlabel{flex:none}.lhead{display:none}}
 """
 
 
@@ -138,27 +200,79 @@ def _cats(cats: Iterable[Category]) -> str:
     return ", ".join(sorted(c.value for c in cats)) or "none"
 
 
-def _page(title: str, body: str, nonce: str, base: str | None) -> str:
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _at(share: float) -> int:
+    """A share of a track (0 to 1) as a whole percent inside it."""
+    return max(0, min(100, round(share * 100)))
+
+
+# -- the page -------------------------------------------------------------------------
+
+
+def _vars(colours: dict[str, str]) -> str:
+    return ";".join(f"--{k}:{v}" for k, v in colours.items())
+
+
+def _sheet(body: str, look: Look | None) -> str:
+    """The page's one stylesheet: its colours (the theme's, else the default), its fonts, the
+    rules, and a rule for each ``at-N``/``w-N`` position class the body uses."""
+    theme = look.theme if look else None
+    light, dark = dict(LIGHT), dict(DARK)
+    if theme is not None:
+        light.update(theme.light)
+        dark.update(theme.dark)
+    head = f'"{theme.head_font}",{SANS}' if theme and theme.head_font else SANS
+    text = f'"{theme.body_font}",{SANS}' if theme and theme.body_font else SANS
+    used = sorted(
+        {tok for classes in re.findall(r'class="([^"]*)"', body) for tok in classes.split() if re.fullmatch(r"(at|w)-\d{1,3}", tok)}
+    )  # fmt: skip
+    positions = "".join(f".{tok}{{{'left' if tok.startswith('at') else 'width'}:{tok.split('-')[1]}%}}" for tok in used)
+    return (
+        f":root{{color-scheme:light dark;{_vars(light)};--head-font:{head};--body-font:{text}}}"
+        f"@media(prefers-color-scheme:dark){{:root{{{_vars(dark)}}}}}{CSS}{positions}"
+    )
+
+
+def _tabs(model: Envelope, base: str, current: str | None) -> str:
+    """The league switcher: every league, the current page marked (``current`` a league id,
+    or None for home)."""
+    pages = [(base, "All leagues", None), *((f"{base}league/{lg['league_id']}", lg["name"], lg["league_id"])
+                                           for lg in model.data["leagues"])]  # fmt: skip
+    links = []
+    for href, name, lid in pages:
+        on = lid == current
+        mark = ' class="tab on" aria-current="page"' if on else ' class="tab"'
+        links.append(f'<a{mark} href="{_e(href)}">{_e(name)}</a>')
+    return f'<nav class="wrap tabs" aria-label="Leagues">{"".join(links)}</nav>'
+
+
+def _page(title: str, body: str, nonce: str, base: str | None, tabs: str = "", look: Look | None = None) -> str:
     """A whole page. Its header links home at ``base``, the start's prefix, or nowhere when
     ``base`` is None: a refused request must not be handed the prefix."""
-    brand = f'<span class="brand">{TITLE}</span>' if base is None else f'<a class="brand" href="{_e(base)}">{TITLE}</a>'
+    brand = "h2h-advisor <span>cockpit</span>"
+    brand = f'<span class="brand">{brand}</span>' if base is None else f'<a class="brand" href="{_e(base)}">{brand}</a>'
+    note = f"<p>{_e(look.note)}</p>" if look and look.note else ""
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{_e(title)}</title><style nonce="{_e(nonce)}">{CSS}</style></head><body>'
-        f'<header class="top">{brand}'
-        '<span class="ro">Read-only: every move is yours to make by hand on Yahoo</span></header>'
-        f"<main>{body}</main><footer>{_e(READ_ONLY)}</footer></body></html>"
+        f'<title>{_e(title)}</title><style nonce="{_e(nonce)}">{_sheet(body, look)}</style></head><body>'
+        f'<header class="band"><div class="wrap top">{brand}'
+        '<span class="ro">Read-only: every move is yours to make by hand on Yahoo</span></div>'
+        f"{tabs}</header><main>{body}</main>"
+        f'<footer><div class="wrap"><p>{_e(READ_ONLY)}</p>{note}</div></footer></body></html>'
     )
 
 
 def message(title: str, text: str, nonce: str, base: str | None = None) -> str:
-    return _page(title, f"<h1>{_e(title)}</h1><p>{_e(text)}</p>", nonce, base)
+    return _page(title, f'<section class="wrap"><h1>{_e(title)}</h1><p>{_e(text)}</p></section>', nonce, base)
 
 
 def _notices(notices: Iterable[str]) -> str:
     items = "".join(f"<li>{_e(n)}</li>" for n in notices)
-    return f'<ul class="notices">{items}</ul>' if items else ""
+    return f'<section class="wrap notes"><ul class="notices">{items}</ul></section>' if items else ""
 
 
 class _Num(str):
@@ -172,14 +286,25 @@ def _cell(tag: str, text: str) -> str:
 
 
 def _table(head: Iterable[str], rows: Iterable[str]) -> str:
-    """A table of headings (plain text; ``_Num`` ones right-aligned) and rows from ``_row``."""
+    """A table of headings (plain text; ``_Num`` ones right-aligned) and rows from ``_row``,
+    in a box that scrolls sideways on a narrow screen."""
     cells = "".join(_cell("th", _Num(_e(h)) if isinstance(h, _Num) else _e(h)) for h in head)
-    return f"<table><thead><tr>{cells}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    return f'<div class="scroll"><table><thead><tr>{cells}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
 def _row(*cells: str) -> str:
     """A table row of prepared (escaped) cells; ``_Num`` ones right-aligned."""
     return "<tr>" + "".join(_cell("td", c) for c in cells) + "</tr>"
+
+
+def _lines(lines: Iterable[str], muted: bool = False) -> str:
+    """Prepared (escaped) lines as a ruled list."""
+    cls = ' class="muted"' if muted else ""
+    return '<ul class="lines">' + "".join(f"<li{cls}>{line}</li>" for line in lines) + "</ul>"
+
+
+def _section(heading: str, content: str) -> str:
+    return f"<div><h2>{_e(heading)}</h2>{content}</div>"
 
 
 # -- shared pieces --------------------------------------------------------------------
@@ -195,6 +320,57 @@ def _headline(brief: dict[str, Any] | None) -> tuple[str, str, str]:
     if data["objective"] == "one_win":
         return "Win chance", _pct(data["matchup_win_prob"]), _pct(plan.matchup_win_prob) if plan else "-"
     return "Expected categories", f"{data['expected_cats_won']:.1f}", f"{plan.expected_cats_won:.1f}" if plan else "-"
+
+
+def _leaning(brief: dict[str, Any] | None) -> str:
+    """ "win" or "lose": where the outlook ends, with the plan's moves when there is a plan,
+    against half the track; "" without a week analysis."""
+    data = (brief or {}).get("analysis")
+    if data is None:
+        return ""
+    plan = brief["potential"] if brief else None
+    if data["objective"] == "one_win":
+        end = plan.matchup_win_prob if plan else data["matchup_win_prob"]
+        return "win" if end >= 0.5 else "lose"
+    n = len(data["analysis"].categories) or 1
+    end = plan.expected_cats_won if plan else data["expected_cats_won"]
+    return "win" if end >= n / 2 else "lose"
+
+
+def _meter(brief: dict[str, Any] | None) -> str:
+    """The outlook on one track: 0 to 100% win chance in a one-win league, 0 to the number of
+    categories in a categories one; a line at half, a hollow dot as is, a filled one with the
+    plan's moves and the span between them."""
+    data = (brief or {}).get("analysis")
+    measured, as_is, with_moves = _headline(brief)
+    if data is None:
+        return f'<span class="small muted">{_e(measured)}: no week analysis in the cache</span>'
+    plan = brief["potential"] if brief else None
+    if data["objective"] == "one_win":
+        top, low, half = "100%", "0%", "50%"
+        start = data["matchup_win_prob"]
+        end = plan.matchup_win_prob if plan else None
+    else:
+        n = len(data["analysis"].categories) or 1
+        top, low, half = str(n), "0", f"{n / 2:g}"
+        start = data["expected_cats_won"] / n
+        end = plan.expected_cats_won / n if plan else None
+    a, b = _at(start), None if end is None else _at(end)
+    marks = ['<i class="track"></i><i class="mid at-50"></i>']
+    if b is not None:
+        marks.append(f'<i class="span at-{min(a, b)} w-{abs(b - a)}"></i>')
+    marks.append(f'<i class="dot asis at-{a}"></i>')
+    if b is not None:
+        marks.append(f'<i class="dot moves at-{b}"></i>')
+    lean = _leaning(brief)
+    return (
+        f'<div class="mhead"><span class="small muted">{_e(measured)}</span>'
+        f'<span class="num muted">{_e(as_is)}</span><span class="muted">to</span>'
+        f'<span class="num with {lean}">{_e(with_moves)}</span></div>'
+        f'<div class="meter {lean}" role="img" aria-label="{_e(measured)} {_e(as_is)} as is, {_e(with_moves)} '
+        f'with the planned moves">{"".join(marks)}</div>'
+        f'<div class="scale small muted"><span>{low}</span><span>{half}</span><span>{top}</span></div>'
+    )
 
 
 def _matchup(league: dict[str, Any]) -> str:
@@ -218,28 +394,36 @@ def _age_cell(ages: list[SourceAge], now: datetime) -> str:
     """Fresh only when some data was read and none of it is stale."""
     stale = sum(1 for a in ages if a.stale)
     if stale:
-        flag = _tag(f"{stale} stale", "stale")
+        flag = _tag(f"{stale} stale", "warn")
     elif ages:
-        flag = _tag("fresh", "fresh")
+        flag = _tag("fresh", "ok")
     else:
-        flag = _tag("no data", "stale")
+        flag = _tag("no data", "warn")
     return f"oldest {_e(_ago(_oldest(ages), now))}{flag}"
 
 
 def _todo_list(items: list[TodoItem], today: date, base: str, with_league: bool) -> str:
+    """The to-do list by day, today first: a hanging day label, then that day's moves."""
     if not items:
         return '<p class="muted">Nothing to do: no planned move or sit.</p>'
-    out: list[str] = []
-    shown: date | None = None
+    days: dict[date, list[TodoItem]] = {}
     for item in items:
-        if item.day != shown:
-            label = f"Today, {_day(today)}" if item.day == today else _day(item.day)
-            out.append(("</ol>" if shown is not None else "") + f'<h3>{_e(label)}</h3><ol class="todo">')
-            shown = item.day
-        league = f'<a href="{_e(base)}league/{_e(item.league_id)}">{_e(item.league)}</a>: ' if with_league else ""
-        contested = _tag("contested: make it first", "contested") if item.contested else ""
-        out.append(f"<li>{league}{_e(item.text)}{contested}</li>")
-    return "".join(out) + "</ol>"
+        days.setdefault(item.day, []).append(item)
+    out = []
+    for day, moves in days.items():
+        is_today = day == today
+        label = '<div class="small">Today</div>' if is_today else ""
+        lis = []
+        for item in moves:
+            href = f"{base}league/{item.league_id}"
+            league = f'<a href="{_e(href)}">{_e(item.league)}</a> ' if with_league else ""
+            contested = _tag("contested: make it first", "warn") if item.contested else ""
+            lis.append(f"<li>{league}{_e(item.text)}{contested}</li>")
+        out.append(
+            f'<div class="day"><div class="dlabel{" today" if is_today else ""}">{label}'
+            f'<div class="fig num">{_e(_day(day))}</div></div><ol class="todo">{"".join(lis)}</ol></div>'
+        )
+    return "".join(out)
 
 
 def _login(site: dict[str, Any]) -> str:
@@ -252,7 +436,39 @@ def _login(site: dict[str, Any]) -> str:
     return f"needs login ({site['login_reason']}): run /h2h-advisor:setup"
 
 
+def _fact(term: str, value: str) -> str:
+    return f"<div><dt>{_e(term)}</dt><dd>{value}</dd></div>"
+
+
 # -- home -----------------------------------------------------------------------------
+
+
+def _home_headline(items: list[TodoItem], leagues: int) -> str:
+    if not items:
+        return f"Nothing to do in {'your league' if leagues == 1 else 'any league'}"
+    across = len({t.league_id for t in items})
+    return f"{_plural(len(items), 'move')} to make {'in' if across == 1 else 'across'} {_plural(across, 'league')}"
+
+
+def _league_row(league: dict[str, Any], base: str, now: datetime) -> str:
+    brief = league["brief"] or {}
+    week = (brief.get("analysis") or {}).get("analysis")
+    nxt = league["todo"][0] if league["todo"] else None
+    count = len(league["notices"])
+    notices = _tag(_plural(count, "notice"), "warn") if count else ""
+    href = f"{base}league/{league['league_id']}"
+    nxt_day = "" if nxt is None else f'<div class="small muted">{_e(_day(nxt.day))}</div>'
+    return (
+        '<div class="lrow">'
+        f'<div class="c-name"><a class="lg" href="{_e(href)}">{_e(league["name"])}</a>{notices}'
+        f'<div class="muted">{_e(league["team"])}</div><div class="small muted">{_e(_matchup(league))}</div></div>'
+        f'<div class="c-meter">{_meter(league["brief"])}</div>'
+        f'<div class="c-adds"><div class="fig num">{_e("-" if week is None else week.adds_left)}</div>'
+        '<div class="small muted">adds left</div></div>'
+        f'<div class="c-next">{nxt_day}<div>{_e("nothing planned" if nxt is None else nxt.text)}</div>'
+        f'<div class="small muted">Data {_age_cell(league["ages"], now)}</div></div>'
+        "</div>"
+    )
 
 
 def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
@@ -260,73 +476,71 @@ def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
     leagues: list[dict[str, Any]] = data["leagues"]
     every_age = [*model.ages, *(a for league in leagues for a in league["ages"])]
     stale = sum(1 for a in every_age if a.stale)
-    sites = "".join(
-        f"<span><b>{_e(SITE_NAMES[name])}:</b> {_e(_login(site))}</span>" for name, site in data["sites"].items()
-    )
-    body = [
-        f'<h1>Every H2H league</h1><p class="sub">{_e(_day(data["today"]))}</p>',
-        (
-            f'<div class="strip"><span><b>Projections:</b> {_e(SITE_NAMES[data["projections"]])}</span>{sites}'
-            f"<span><b>Oldest data shown:</b> {_e(_ago(_oldest(every_age), now))}"
-            f"{_tag(f'{stale} stale', 'stale') if stale else ''}</span></div>"
+    today: date = data["today"]
+    facts = [
+        _fact("Projections", _e(SITE_NAMES[data["projections"]])),
+        *(_fact(SITE_NAMES[name], _e(_login(site))) for name, site in data["sites"].items()),
+        _fact(
+            "Oldest data shown", _e(_ago(_oldest(every_age), now)) + (_tag(f"{stale} stale", "warn") if stale else "")
         ),
-        _notices(model.notices),
     ]
+    headline = _home_headline(data["todo"], len(leagues)) if leagues else "No data yet"
+    hero = (
+        f'<section class="wrap hero"><div class="title"><p class="date">{_e(f"{today:%A} {today.day} {today:%B}")}</p>'
+        f'<h1>{_e(headline)}</h1></div><dl class="facts">{"".join(facts)}</dl></section>'
+    )
+    body = [hero, _notices(model.notices)]
     if not leagues:
-        body.append(f"<h2>No data yet</h2><p>{_e(EMPTY)}</p>")
-        return _page(TITLE, "".join(body), nonce, base)
-    todo = _todo_list(data["todo"], data["today"], base, with_league=True)
-    body.append(f'<h2>To do</h2><div class="box">{todo}</div>')
-    rows = []
-    for league in leagues:
-        brief = league["brief"] or {}
-        week = (brief.get("analysis") or {}).get("analysis")
-        measured, as_is, with_moves = _headline(brief)
-        nxt = league["todo"][0] if league["todo"] else None
-        count = len(league["notices"])
-        notices = _tag(f"{count} notice{'' if count == 1 else 's'}", "stale") if count else ""
-        rows.append(
-            _row(
-                f'<a href="{_e(base)}league/{_e(league["league_id"])}">{_e(league["name"])}</a>{notices}'
-                f'<div class="muted">{_e(league["team"])}</div>',
-                _e(_matchup(league)),
-                _Num(f'{_e(measured)}<div class="big">{_e(as_is)}</div>'),
-                _Num(f'with moves<div class="big">{_e(with_moves)}</div>'),
-                _Num(f"{_e('-' if week is None else week.adds_left)}"),
-                _e("nothing planned" if nxt is None else f"{_day(nxt.day)}: {nxt.text}"),
-                _age_cell(league["ages"], now),
-            )
-        )
-    head = ["League", "Matchup", _Num("As is"), _Num("With moves"), _Num("Adds left"), "Next move", "Data"]
-    body.append("<h2>Leagues</h2>" + _table(head, rows))
-    return _page(TITLE, "".join(body), nonce, base)
+        body.append(f'<section class="wrap"><p>{_e(EMPTY)}</p></section>')
+        return _page(TITLE, "".join(body), nonce, base, _tabs(model, base, None), data.get("look"))
+    body.append(
+        '<section class="wrap"><div class="lhead"><span class="c-name">League and matchup</span>'
+        '<span class="c-meter">Outlook: as is, then with the planned moves</span>'
+        '<span class="c-adds">Adds left</span><span class="c-next">Next move</span></div>'
+        + "".join(_league_row(league, base, now) for league in leagues)
+        + "</section>"
+    )
+    ages = [_e("League list") + f'<span class="num muted">{_age_cell(model.ages, now)}</span>']
+    ages += [_e(lg["name"]) + f'<span class="num muted">{_age_cell(lg["ages"], now)}</span>' for lg in leagues]
+    body.append(
+        '<section class="wrap split"><div class="main"><h2>To do</h2>'
+        '<p class="sub">Claims go in today; adds and sits on the day named.</p>'
+        f"{_todo_list(data['todo'], today, base, with_league=True)}</div>"
+        '<aside><h2>Data</h2><p class="sub">What this page read from the local cache.</p>'
+        + "".join(f'<div class="ages">{line}</div>' for line in ages)
+        + "</aside></section>"
+    )
+    return _page(TITLE, "".join(body), nonce, base, _tabs(model, base, None), data.get("look"))
 
 
 # -- one league -----------------------------------------------------------------------
 
 
+def _bar(p: float) -> str:
+    """A category's win chance as a bar from the line at 50%: right when winning, left when not."""
+    at = _at(p)
+    lean = "win" if p >= 0.5 else "lose"  # as the meter reads half, on the unrounded chance
+    return (
+        f'<div class="barcell {lean}"><div class="bar"><i class="mid at-50"></i>'
+        f'<i class="fill at-{min(at, 50)} w-{abs(at - 50)}"></i></div><span class="num">{_pct(p)}</span></div>'
+    )
+
+
 def _scoreboard(data: dict[str, Any]) -> str:
     rows = [
         _row(
-            _e(o.category.value),
+            f'<span class="b">{_e(o.category.value)}</span>',
             _Num(f"{_stat(o.category, o.my_now)}"),
             _Num(f"{_stat(o.category, o.opp_now)}"),
             _Num(f"{_stat(o.category, o.my_proj)}"),
             _Num(f"{_stat(o.category, o.opp_proj)}"),
-            _Num(f"{_pct(o.win_prob)}"),
-            f'<span class="{STATUS_CLASS.get(o.status, "")}">{_e(STATUS_WORDS.get(o.status, o.status))}</span>',
+            _bar(o.win_prob),
+            f'<span class="b {STATUS_CLASS.get(o.status, "")}">{_e(STATUS_WORDS.get(o.status, o.status))}</span>',
         )
         for o in data["analysis"].categories
     ]
-    head = [
-        "Category",
-        _Num("Me now"),
-        _Num("Them now"),
-        _Num("Me projected"),
-        _Num("Them projected"),
-        _Num("Win chance"),
-        "Status",
-    ]
+    head = ["Category", _Num("Me now"), _Num("Them now"), _Num("Me projected"), _Num("Them projected"),
+            "Win chance (line at 50%)", "Status"]  # fmt: skip
     build = data["build"]
     lines = [
         (
@@ -338,7 +552,7 @@ def _scoreboard(data: dict[str, Any]) -> str:
         lines.append(f"<b>Strong but not safe this week:</b> {_e(_cats(data['at_risk_strong']))}")
     if "targets" in data:
         lines.append(f"<b>Categories to win (a majority):</b> {_e(_cats(data['targets']))}")
-    return _table(head, rows) + '<ul class="plain">' + "".join(f"<li>{line}</li>" for line in lines) + "</ul>"
+    return _table(head, rows) + _lines(lines)
 
 
 def _plan(brief: dict[str, Any]) -> str:
@@ -353,35 +567,37 @@ def _plan(brief: dict[str, Any]) -> str:
         )
     total += f"; adds left {plan.adds_left}."
     if not plan.moves:
-        return f"<p>{_e(total)}</p><p>None qualify: {_e(plan.reason)}</p>"
+        return f'<p class="sub">{_e(total)}</p>{_lines([_e(f"None qualify: {plan.reason}")])}'
     rows = []
     for m in plan.moves:
         flags = [
-            _tag("claim: place it now", "stale") if m.claim else "",
-            _tag("if still free", "stale") if m.if_free else "",
-            _tag("IL park, no drop", "fresh") if m.park else "",
-            _tag("contested: make it first", "contested") if m.contested else "",
-            _tag("drop costs season value", "bad") if m.ros_cost_flag else "",
+            _tag("claim: place it now", "warn") if m.claim else "",
+            _tag("if still free", "mute") if m.if_free else "",
+            _tag("IL park, no drop", "ok") if m.park else "",
+            _tag("contested: make it first", "warn") if m.contested else "",
+            _tag("drop costs season value", "warn") if m.ros_cost_flag else "",
         ]
         rows.append(
             _row(
                 _e(_day(m.make_on or m.on)),
                 _e(_day(m.on)),
-                _e(m.add.name) + (f" ({_e(m.add.status)})" if m.add.status else "") + "".join(flags),
+                f'<span class="b">{_e(m.add.name)}</span>'
+                + (f" ({_e(m.add.status)})" if m.add.status else "")
+                + "".join(flags),
                 _e(m.drop.name),
                 _e(_days(m.usable_days)),
-                _Num(f"{m.gain:+.2f}"),
+                _Num(f'<span class="b win">{m.gain:+.2f}</span>'),
                 _Num(f"{m.adds_left_after}"),
             )
         )
     head = ["Make it on", "Counts from", "Add", "Drop", "Plays", _Num("Gain"), _Num("Adds left after")]
-    return f"<p>{_e(total)}</p>" + _table(head, rows)
+    return f'<p class="sub">{_e(total)}</p>' + _table(head, rows)
 
 
 def _sits(brief: dict[str, Any]) -> str:
     sits = brief["sits"]
     if sits is None:
-        return f'<p class="muted">None: {_e(brief["sit_reason"] or "no sit pays")}</p>'
+        return _lines([_e(f"None: {brief['sit_reason'] or 'no sit pays'}")], muted=True)
     rows = []
     for s in sits.moves:
         instead = ", ".join(p.name for p in sits.starts.get(s.on, []))
@@ -391,7 +607,7 @@ def _sits(brief: dict[str, Any]) -> str:
                 _e(_day(s.on)),
                 _e(s.player.name),
                 _e(instead or "-"),
-                _Num(f"{s.gain:+.2f}"),
+                _Num(f'<span class="b win">{s.gain:+.2f}</span>'),
             )
         )
     return _table(["Bench on", "For the game of", "Player", "Start in his place", _Num("Gain")], rows)
@@ -415,24 +631,24 @@ def _names(brief: dict[str, Any]) -> dict[str, str]:
 def _claims(brief: dict[str, Any]) -> str:
     claims: dict[str, dict[str, Any]] = brief["claims"]
     if not claims:
-        return '<p class="muted">None of the adds named here is on waivers.</p>'
+        return _lines(["None of the adds named here is on waivers."], muted=True)
     names = _names(brief)
     items = []
     for key, claim in claims.items():
         clears = claim["waiver_clear"] or "not this week"
         kind = "a FAB bid" if claim["faab"] else "a claim"
-        items.append(f"<li>{_e(names.get(key, key))}: on waivers, clears {_e(clears)} ({kind})</li>")
-    return f'<ul class="plain">{"".join(items)}</ul>'
+        items.append(_e(f"{names.get(key, key)}: on waivers, clears {clears} ({kind})"))
+    return _lines(items)
 
 
 def _upgrades(brief: dict[str, Any]) -> str:
     if not brief["upgrades"]:
-        return '<p class="muted">None: no free agent beats anyone on the roster for the season.</p>'
+        return _lines(["None: no free agent beats anyone on the roster for the season."], muted=True)
     rows = [
         _row(
-            _e(u.add.name) + (_tag("contested", "contested") if u.contested else ""),
+            _e(u.add.name) + (_tag("contested", "warn") if u.contested else ""),
             _e(u.drop.name),
-            _Num(f"{u.ros_value_gain:+.2f}"),
+            _Num(f'<span class="b win">{u.ros_value_gain:+.2f}</span>'),
             _e(_days(u.usable_days_this_week)),
         )
         for u in brief["upgrades"]
@@ -443,7 +659,7 @@ def _upgrades(brief: dict[str, Any]) -> str:
 def _opponent(brief: dict[str, Any]) -> str:
     activity = brief.get("opponent_activity")
     if activity is None:
-        return '<p class="muted">Their moves are unknown, so their adds are not counted (see the notices).</p>'
+        return _lines(["Their moves are unknown, so their adds are not counted (see the notices)."], muted=True)
     used = "unknown" if activity.adds_used is None else str(activity.adds_used)
     if activity.adds_used is not None and not activity.adds_complete:
         used = f"at least {used}"
@@ -456,28 +672,28 @@ def _opponent(brief: dict[str, Any]) -> str:
         f"Likely to add {a.add.name} for {a.drop.name} (plays {_days(a.games)}): modelled, not made"
         for a in activity.adds
     ]
-    return '<ul class="plain">' + "".join(f"<li>{_e(line)}</li>" for line in lines) + "</ul>"
+    return _lines(_e(line) for line in lines)
 
 
 def _trades(trades: dict[str, Any] | None) -> str:
     if trades is None:
-        return f"<p>{_e(NOT_SCANNED)}</p>"
+        return _lines([_e(NOT_SCANNED)])
     if not trades["proposals"]:
-        return f'<p class="muted">{_e(trades["reason"])}</p>'
+        return _lines([_e(trades["reason"])], muted=True)
     rows = [
         _row(
             _e(p.team_name),
             _e(p.give.player.name),
             _e(p.get.player.name),
-            _Num(f"{p.my_gain:+.2f}"),
+            _Num(f'<span class="b win">{p.my_gain:+.2f}</span>'),
             _Num(f"{p.their_gain:+.2f}"),
             _e("works for both" if p.fit == "works_for_both" else "works for me")
-            + "".join(_tag(f, "stale") for f in p.flags),
+            + "".join(_tag(f, "mute") for f in p.flags),
         )
         for p in trades["proposals"]
     ]
     return _table(["Team", "You give", "You get", _Num("Your gain"), _Num("Their gain"), "Fit"], rows) + (
-        '<p class="muted">Only ideas: you propose any trade on Yahoo by hand.</p>'
+        '<p class="sub small">Only ideas: you propose any trade on Yahoo by hand.</p>'
     )
 
 
@@ -491,8 +707,8 @@ def _notes(league: dict[str, Any], today: date) -> str:
         ends = "ends today" if n.until == today else f"until {n.until.isoformat()}"
         lines.append(f"#{n.id} {action} {n.player}, {ends}{f' ({n.reason})' if n.reason else ''}")
     if not lines:
-        return '<p class="muted">No active note or week build.</p>'
-    return '<ul class="plain">' + "".join(f"<li>{_e(line)}</li>" for line in lines) + "</ul>"
+        return _lines(["No active note or week build."], muted=True)
+    return _lines(_e(line) for line in lines)
 
 
 def _ages(ages: list[SourceAge], now: datetime) -> str:
@@ -501,7 +717,7 @@ def _ages(ages: list[SourceAge], now: datetime) -> str:
             _e(a.source),
             _e("-" if a.fetched_at is None else f"{a.fetched_at:%Y-%m-%d %H:%M} UTC"),
             _e(_ago(a.fetched_at, now)),
-            _tag("stale", "stale") if a.stale else _tag("fresh", "fresh"),
+            _tag("stale", "warn") if a.stale else _tag("fresh", "ok"),
         )
         for a in sorted(ages, key=lambda a: a.source)
     ]
@@ -512,41 +728,45 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, b
     today = model.data["today"]
     brief = league["brief"] or {}
     measured, as_is, with_moves = _headline(brief)
-    body = [
-        f'<p><a href="{_e(base)}">&larr; Every league</a></p>',
-        f"<h1>{_e(league['name'])}</h1>",
-        (
-            f'<p class="sub">{_e(league["team"])} &middot; {_e(_matchup(league))} &middot; '
-            f"{_e(measured)} {_e(as_is)} as is, {_e(with_moves)} with the planned moves</p>"
+    week = (brief.get("analysis") or {}).get("analysis")
+    lean = _leaning(brief)
+    figures = [
+        _fact(
+            measured,
+            f'<span class="num muted">{_e(as_is)}</span> <span class="small muted">as is, then</span> '
+            f'<span class="num fig {lean}">{_e(with_moves)}</span> <span class="small muted">with moves</span>',
         ),
-        _notices(league["notices"]),
-        f'<h2>To do in this league</h2><div class="box">{_todo_list(league["todo"], today, base, with_league=False)}</div>',
+        _fact("Adds left", f'<span class="num fig">{_e("-" if week is None else week.adds_left)}</span>'),
+        _fact("Data", _age_cell(league["ages"], now)),
     ]
-    if brief.get("analysis") is None:
-        body.append(f"<h2>This week</h2><p>{_e(NO_WEEK)}</p>")
-    else:
-        body += [
-            "<h2>Scoreboard</h2>",
-            _scoreboard(brief["analysis"]),
-            "<h2>Add plan</h2>",
-            _plan(brief),
-            "<h2>Sits</h2>",
-            _sits(brief),
-            "<h2>Claims on waivers</h2>",
-            _claims(brief),
-            "<h2>Long-term upgrades</h2>",
-            _upgrades(brief),
-            "<h2>Opponent</h2>",
-            _opponent(brief),
-        ]
-    body += [
-        "<h2>Trade ideas</h2>",
-        _trades(league["trades"]),
-        "<h2>Notes and week builds</h2>",
-        _notes(league, today),
-    ]
+    hero = (
+        f'<section class="wrap hero"><div class="title"><h1>{_e(league["name"])}</h1>'
+        f'<p class="sub">{_e(league["team"])}: {_e(_matchup(league))}</p></div>'
+        f'<dl class="facts">{"".join(figures)}</dl></section>'
+    )
+    body = [hero, _notices(league["notices"])]
+    board = _scoreboard(brief["analysis"]) if brief.get("analysis") else f"<p>{_e(NO_WEEK)}</p>"
+    body.append(
+        f'<section class="wrap split"><div class="main"><h2>{"Scoreboard" if week else "This week"}</h2>{board}</div>'
+        '<aside class="panel"><h2>To do in this league</h2>'
+        f"{_todo_list(league['todo'], today, base, with_league=False)}</aside></section>"
+    )
+    if brief.get("analysis") is not None:
+        body.append(f'<section class="wrap"><h2>Add plan</h2>{_plan(brief)}</section>')
+        body.append(
+            '<section class="wrap grid2">'
+            + _section("Sits", _sits(brief))
+            + _section("Claims on waivers", _claims(brief))
+            + _section("Long-term upgrades", _upgrades(brief))
+            + _section("Opponent", _opponent(brief))
+            + "</section>"
+        )
+    body.append(f'<section class="wrap"><h2>Trade ideas</h2>{_trades(league["trades"])}</section>')
     facts = brief.get("facts") or []
+    tail = [_section("Notes and week builds", _notes(league, today))]
     if facts:
-        body.append('<h2>Facts</h2><ul class="plain">' + "".join(f"<li>{_e(f)}</li>" for f in facts) + "</ul>")
-    body += ["<h2>Data</h2>", _ages(league["ages"], now)]
-    return _page(f"{league['name']} - {TITLE}", "".join(body), nonce, base)
+        tail.append(_section("Facts", _lines(_e(f) for f in facts)))
+    body.append(f'<section class="wrap grid3">{"".join(tail)}</section>')
+    body.append(f'<section class="wrap"><h2>Data</h2>{_ages(league["ages"], now)}</section>')
+    tabs = _tabs(model, base, league["league_id"])
+    return _page(f"{league['name']} - {TITLE}", "".join(body), nonce, base, tabs, model.data.get("look"))

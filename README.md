@@ -265,27 +265,31 @@ A second ask, or a second `cockpit`, reuses the page already running rather than
 another.
 
 <p align="center">
-  <img alt="The cockpit's home page on two made-up leagues: the status strip, one To do list across leagues grouped by day, and one row per league with the win numbers as is and with moves, adds left, the next move and the data's age" src="docs/assets/readme/cockpit-home.png" width="100%">
+  <img alt="The cockpit's home page on two made-up leagues: the moves to make today, one row per league with an outlook meter from as is to with moves, adds left and the next move, then one To do list across leagues grouped by day" src="docs/assets/readme/cockpit-home.png" width="100%">
 </p>
 
-**The home page** has three parts:
+**Every page** has a switcher along the top: *All leagues*, then one tab per league. The page
+follows your Mac's light or dark mode, and when your deck theme is set up (`[presentation]
+theme`, previewed once by `/h2h-advisor:setup`) it takes that theme's colours.
 
-- **A status strip:** the projection source, whether you are logged in to each site, and the
-  age of the oldest data shown, with a count of stale sources.
+**The home page** is headed by how many moves you have to make, with the projection source, your
+login to each site and the age of the oldest data shown beside it. Below that:
+
+- **One row per league:** the matchup (week, opponent, scoring), and a meter from **as is** to
+  **with moves** (the add plan's own total, never recalculated): the win chance in a One Win
+  league, expected categories out of the league's categories otherwise. Then adds left, the next
+  move, the oldest data's age with a stale count, and a badge for each league's notices.
 - **To do:** every move across your leagues, grouped by the day to make it, today's first. Each
   names its league and links to it. It holds the add plan's moves, claims to place now
   (a waiver add must be claimed before he clears), "add if he is still free" moves, IL parks and
   sits. A move your opponent is likely to make too is flagged *contested: make it first*.
-- **One row per league:** the matchup (week, opponent, scoring), the win chance in a One Win
-  league or expected categories otherwise, both **as is** and **with moves** (the add plan's own
-  total, never recalculated), adds left, the next move, the oldest data's age with a stale count,
-  and a badge for each league's notices.
 
 **A league's page** holds everything for that matchup:
 
-- its own to-do list;
-- the category scoreboard (now, projected, win chance, status) with the build: season or this
-  week's, and any strong category that is not safe this week;
+- the win chance or expected categories as is and with moves, adds left and the data's age;
+- the category scoreboard (now, projected, status, and each category's win chance as a bar from
+  50%) with the build: season or this week's, and any strong category that is not safe this
+  week, beside its own to-do list;
 - the dated add plan (the day to make each move, the day it counts from, the add, the drop, the
   days he plays, the gain and the adds left after it);
 - sits, waiver claims and long-term upgrades;
