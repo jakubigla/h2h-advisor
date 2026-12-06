@@ -146,7 +146,10 @@ USER_ONLY = ("refresh", "login")
 # What each command must say, beyond running its one call.
 COMMAND_RULES = {
     "refresh": (
-        "can take a few minutes",
+        "Say in one line that it can take a few minutes",
+        "how many leagues it refreshed",
+        "every `notice:` line",
+        "If it exits non-zero, show its error line and stop: a broken `config.toml`",
         "do not run it again",
         "Never retry it in a loop",
         "600000 ms",
@@ -154,9 +157,19 @@ COMMAND_RULES = {
         "page loads used today against the daily caps",
         "shows the new numbers on reload",
     ),
-    "cockpit": ("and nothing else", "loads nothing", "Give the link on its own line"),
+    "cockpit": (
+        "and nothing else",
+        "loads nothing",
+        "Give the link on its own line",
+        'If it printed "no browser could be opened", say to open the link',
+        "If it exits non-zero, show its error line and stop.",
+    ),
     "login": (
         "before running anything",
+        "A plain Google Chrome window will open",
+        "ask them to log in to both",
+        '"That Chrome profile is already open"',
+        "quit it with Cmd+Q, then run `/h2h-advisor:login` again",
         "Cmd+Q",
         "`run_in_background: true`",
         "Never type credentials",
