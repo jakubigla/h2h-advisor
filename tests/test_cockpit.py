@@ -403,6 +403,24 @@ def test_a_categories_meter_runs_out_of_the_leagues_number_of_categories():
     assert "Outlook: no week analysis in the cache" in page and 'class="meter' not in page
 
 
+def test_a_meter_stays_on_its_track_and_reads_exactly_half_as_winning():
+    off_the_end = full_brief()  # 4.7 and 5.5 expected categories out of the 3 the fixture has
+    page = render.home(cockpit([league_view(brief=off_the_end)]), NOW, "n", BASE)
+    assert '<i class="dot asis at-100">' in page and '<i class="dot moves at-100">' in page
+    assert "at-157" not in page and "at-183" not in page
+
+    def meter(brief: dict) -> str:
+        return re.search(r'<div class="meter (\w+)"', render.home(cockpit([league_view(brief=brief)]), NOW, "n", BASE))[
+            1
+        ]
+
+    one_win = full_brief("one_win")
+    assert meter({**one_win, "potential": replace(one_win["potential"], matchup_win_prob=0.5)}) == "win"
+    assert meter({**one_win, "potential": None}) == "lose"  # 23% as is, no plan
+    cats = full_brief()
+    assert meter({**cats, "potential": replace(cats["potential"], expected_cats_won=1.5)}) == "win"  # half of 3
+
+
 def test_each_category_bar_runs_from_50_percent_toward_its_win_chance():
     brief = full_brief()
     analysis_ = brief["analysis"]["analysis"]
