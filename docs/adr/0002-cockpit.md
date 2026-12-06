@@ -57,7 +57,8 @@ An on-demand localhost server with a cache-only advisor. `h2h-advisor cockpit` a
   blocks `style` attributes, so positions (meters, bars) are classes whose rules the page's own
   sheet carries. The owner's `[presentation] theme` colours the pages from its cached theme
   file (#170): only six-digit hex colours and plain font names are taken from it, the fonts
-  are asked for by local name only, and anything else falls back to the default look.
+  are asked for by local name only. A bad font name falls back to the system font, any other
+  bad value to the default look, and the footer says why in one line.
 - **A cache-only advisor** (`Advisor.cached`): its session factory refuses to open a browser, it
   has no ESPN source, and it never fetches, so every source is served from the cache with its
   `stale` flag and a notice naming `h2h-advisor refresh`. `Advisor.cockpit` reuses the brief and

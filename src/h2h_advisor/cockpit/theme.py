@@ -73,7 +73,8 @@ def load(presentation: Presentation) -> Look:
     ):
         return Look(note=f'Your theme "{name}" has a colour the cockpit cannot use: {SETUP} again.')
     dark = {k: tokens[t] for k, t in DARK.items()}
-    if contrast(dark["link"], dark["bg"]) < READABLE:  # the kit never checks its accent on its dark
+    # the kit never checks its accent on its dark grounds: the page and the panels (a league's to-do)
+    if min(contrast(dark["link"], dark["bg"]), contrast(dark["link"], dark["panel"])) < READABLE:
         dark["link"] = dark["ink"]
     fonts = raw.get("fonts") if isinstance(raw.get("fonts"), dict) else {}
     head, body = _font(fonts.get("head")), _font(fonts.get("body"))

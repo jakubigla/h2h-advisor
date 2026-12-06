@@ -523,6 +523,10 @@ def test_a_dark_accent_too_dim_to_read_on_the_dark_ground_gives_dark_links_the_l
     assert dark["link"] == "#F7F3E6" and dark["tab-on"] == "#CE1141"  # the underline keeps the accent
     assert round(theme.contrast("#FFFFFF", "#000000"), 2) == 21.0 and theme.contrast("#777777", "#777777") == 1.0
     assert round(theme.contrast("#FFC200", "#0A2A1C"), 1) > theme.READABLE  # gold on green stays gold
+    red = {**TOKENS, "--accent": "#E03A3E", "--dark": "#0B0B0B", "--panel": "#222222"}
+    assert theme.contrast("#E03A3E", "#0B0B0B") >= theme.READABLE > theme.contrast("#E03A3E", "#222222")
+    write_theme("Red and Black", tokens=red)  # readable on the page, not on a panel
+    assert theme.load(Presentation("deck", "Red and Black")).theme.dark["link"] == "#F7F3E6"
 
 
 def test_no_theme_gives_the_default_look_and_says_how_to_get_one():
