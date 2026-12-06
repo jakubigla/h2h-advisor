@@ -894,6 +894,64 @@ def test_one_win_counts_a_punted_category_it_is_winning():
     assert rank_streamers(ctx, fas, [m1], "rest_of_week", PUNT_BLK) == ([], "no move improves this week's outlook")
 
 
+def _blk_only_ctx():
+    """BLK is punted and lost (~4%); the one free agent's only stat is 3 BLK a game."""
+    return streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": StatLine(blk=3.0)},
+        my_totals=_MINE,
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+
+
+def test_one_win_plan_gives_no_credit_for_a_conceded_punt():
+    ctx, fas, pool = _blk_only_ctx()
+    assert rank_streamers(ctx, fas, pool, "rest_of_week", PUNT_BLK) == ([], "no move improves this week's outlook")
+    assert plan_adds(ctx, fas, pool).moves  # chased, the BLK is worth an add...
+    plan = plan_adds(ctx, fas, pool, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")  # ...conceded, it is not
+
+
+def test_target_plan_gives_no_credit_for_a_conceded_punt():
+    ctx, fas, pool = _blk_only_ctx()
+    chased = plan_adds(ctx, fas, pool, target_cats=5)
+    assert chased.moves and chased.target_prob > chased.base_target_prob
+    plan = plan_adds(ctx, fas, pool, target_cats=5, build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
+    # The reported chances stay raw, as matchup_win_prob does: only the scoring holds BLK. An
+    # AST add that also brings BLK is planned either way and reports the BLK it brings.
+    ctx, fas, pool = streaming_ctx(
+        {"a": [day(0)]},
+        fa_per_game={"a": StatLine(ast=5.4, blk=2.5)},
+        my_totals=_MINE,
+        opp_totals=_THEIRS,
+        scoring_type="one_win",
+    )
+    chased = plan_adds(ctx, fas, pool, target_cats=5)
+    punted = plan_adds(ctx, fas, pool, target_cats=5, build=PUNT_BLK)
+    moves = [(m.on, m.add.key, m.drop.key) for m in chased.moves]
+    assert moves and [(m.on, m.add.key, m.drop.key) for m in punted.moves] == moves
+    assert punted.moves[0].gain < chased.moves[0].gain  # the move's gain is scored: BLK held
+    assert punted.target_prob == chased.target_prob
+
+
+def test_one_win_plan_counts_a_punted_category_it_is_winning():
+    # #92's week: BLK is punted but won, and the AST stream sinks it. Held at its base value
+    # (every punt frozen), the AST gain would look free and be planned; counted, it is a loss.
+    mine = replace(_MINE, blk=5.0)
+    theirs = replace(_THEIRS, blk=3.0)
+    ctx, fas, _ = streaming_ctx(
+        {"a": WEEK_DAYS},
+        fa_per_game={"a": replace(AVG, blk=0.0, ast=AVG.ast + 0.6)},
+        my_totals=mine,
+        opp_totals=theirs,
+        scoring_type="one_win",
+    )
+    plan = plan_adds(ctx, fas, ctx.my_roster[:1], build=PUNT_BLK)
+    assert (plan.moves, plan.reason) == ([], "no move improves this week's outlook")
+
+
 def test_one_win_needs_a_real_gain():
     # Every category is already decided in my favour: no swap can raise the win probability.
     sweep = StatLine(fgm=200, fga=400, ftm=160, fta=200, pts=1000, reb=500, ast=500, stl=100, blk=100, tpm=100)

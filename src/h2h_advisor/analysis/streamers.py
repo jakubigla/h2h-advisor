@@ -806,12 +806,19 @@ def plan_adds(
         (PLAN_MIN_GAIN_CATS, PLAN_SPARE_GAIN_CATS) if objective == "categories" else (PLAN_MIN_GAIN, PLAN_SPARE_GAIN)
     )
 
+    # conceded categories (punted, at or below 50%) held at the base's win probability, as
+    # `rank_streamers` scores them: a gain there alone earns a one-win or target plan nothing
+    frozen = {o.category: o.win_prob for o in base.categories if conceded(build or Build(), o)}
+
+    def target_prob(a: WeekAnalysis, held: dict[Category, float]) -> float:
+        return prob_at_least([held.get(o.category, o.win_prob) for o in a.categories], target_cats or 0)
+
     def score(a: WeekAnalysis) -> float:
         if objective == "target":
-            return prob_at_least([o.win_prob for o in a.categories], target_cats or 0)
+            return target_prob(a, frozen)
         if objective == "categories":
             return sum(weights.get(o.category, 0.0) * in_play(o.win_prob) for o in a.categories)
-        return a.matchup_win_prob
+        return matchup_win_prob([frozen.get(o.category, o.win_prob) for o in a.categories])
 
     def tiebreak(a: WeekAnalysis) -> float:
         """Raw expected categories: among plans `in_play` scores alike (a category past 90%
@@ -843,8 +850,8 @@ def plan_adds(
             moves=numbered,
             reason=reason,
             target_cats=target_cats,
-            base_target_prob=None if target_cats is None else score(base),
-            target_prob=None if target_cats is None else score(analysis),
+            base_target_prob=None if target_cats is None else target_prob(base, {}),
+            target_prob=None if target_cats is None else target_prob(analysis, {}),
             objective=objective,
         )
 
