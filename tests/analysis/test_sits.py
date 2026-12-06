@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from h2h_advisor.analysis.build import Build
-from h2h_advisor.analysis.outlook import WeekContext, analyze_week
+from h2h_advisor.analysis.outlook import WeekContext, analyze_week, matchup_win_prob
 from h2h_advisor.analysis.projection import lineup_by_day
 from h2h_advisor.analysis.sits import _sit, plan_sits
 from h2h_advisor.analysis.streamers import PLAN_MIN_GAIN_CATS
@@ -218,6 +218,15 @@ def test_one_win_sits_go_around_the_start_that_sinks_a_conceded_punt():
     assert plan is not None, reason
     assert {s.player.key for s in plan.moves} == {"G2"}
     assert round(plan.base_win_prob, 2) == 0.25 and round(plan.matchup_win_prob, 2) == 0.31
+
+    # each sit's gain is still on the held score (REB at its base 50%), not the raw chance it was ranked by
+    def held(a):
+        return matchup_win_prob([0.5 if o.category is C.REB else o.win_prob for o in a.categories])
+
+    g2p = plan.moves[0].player
+    after = analyze_week(_sit(_sit(c, g2p, DAYS[0]), g2p, DAYS[1]))
+    assert abs(sum(s.gain for s in plan.moves) - (held(after) - held(analyze_week(c)))) < 1e-9
+    assert abs(sum(s.gain for s in plan.moves) - (plan.matchup_win_prob - plan.base_win_prob)) > 0.005
 
 
 def test_one_win_sits_are_judged_on_the_whole_plan_not_each_sit():
