@@ -165,7 +165,7 @@ def test_a_value_of_the_wrong_type_in_a_table_is_a_value_error_naming_it(home, t
         ("[limits]\nbbm_daily_pages = false\n", "[limits] bbm_daily_pages must be a whole number"),
         # text
         (
-            '[league."1"]\nbbm_league_id = 3.5\n',
+            '[league."1"]\nbbm_league_id = 1.5\n',
             '[league.1] bbm_league_id must be text, such as bbm_league_id = "30101"',
         ),
         ('[league."1"]\nbbm_league_id = true\n', "[league.1] bbm_league_id must be text"),
