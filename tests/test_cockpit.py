@@ -185,7 +185,8 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert '<p class="date">Wednesday 25 November</p><h1>2 moves to make across 2 leagues</h1>' in page
     assert "<dt>Projections</dt><dd>Yahoo</dd>" in page and "<dt>Yahoo</dt><dd>logged in</dd>" in page
     assert "<dt>Basketball Monster</dt><dd>not used</dd>" in page
-    assert '<dt>Oldest data shown</dt><dd>2 d ago<span class="tag warn">2 stale</span>' in page
+    assert '<dt>Live data</dt><dd>live 3 h ago<span class="tag warn" title=' in page
+    assert ">2 due for refresh</span>" in page
     assert "the league list is old" in page
     # to do: today first, each naming its league with a link to it
     todo_ = page[page.index("<h2>To do</h2>") :]
@@ -200,8 +201,8 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
     assert "one win: a majority of categories" in page and ">23%<" in page and ">41%<" in page
     assert '<div class="small muted">Wed 25 Nov</div><div>Add Hot Pickup, dropping Bench Wing</div>' in page
-    assert 'oldest 3 h ago<span class="tag warn">2 stale</span>' in page
-    assert 'oldest 20 min ago<span class="tag ok">fresh</span>' in page
+    assert 'Data: live 3 h ago<span class="tag warn" title=' in page
+    assert 'Data: live 20 min ago<span class="tag ok">fresh</span>' in page
     assert ">1 notice<" in page
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
 
@@ -1164,3 +1165,29 @@ def test_the_launcher_starts_the_server_module_detached(monkeypatch):
     assert seen["argv"][1:] == ["-m", "h2h_advisor.cockpit"]
     assert seen["start_new_session"] is True and seen["stdin"] is launch.subprocess.DEVNULL
     assert paths.cockpit_log().exists()
+
+
+def test_a_data_age_is_the_live_datas_and_a_week_old_history_does_not_make_it_old():
+    ages = [
+        SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=30), True),
+        SourceAge(f"yahoo:matchup:{A}", NOW - timedelta(minutes=25), True),
+        SourceAge("bbm:day:2026-11-25", NOW - timedelta(minutes=31), False),
+        SourceAge(f"yahoo:history:{A}", NOW - timedelta(days=7), False),
+        SourceAge(f"yahoo:settings:{A}", NOW - timedelta(days=6), False),
+    ]
+    model_ = cockpit([league_view(ages=ages)])
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    assert "Data: live 31 min ago" in home and "7 d ago" not in home.split("<h2>Data</h2>")[0]
+    assert "<dt>Live data</dt><dd>live 31 min ago" in home
+    assert ">2 due for refresh</span>" in home
+    hint = render.DUE_HINT.replace("'", "&#x27;")
+    assert f'title="{hint}"' in home and "/h2h-advisor:refresh" in render.DUE_HINT
+    assert "stale</span>" not in home
+    # the league page: live and slow sources named, each source due or fresh
+    assert "<th>Kind</th>" in page and ">slow<" in page and ">live<" in page
+    assert page.count(">due for refresh</span>") == 2 and "Due for refresh: older than its cache limit." in page
+
+
+def test_a_list_with_no_live_source_shows_its_oldest_age():
+    model_ = cockpit([league_view(ages=[SourceAge(f"yahoo:history:{A}", NOW - timedelta(days=7), False)])])
+    assert "Data: oldest 7 d ago" in render.home(model_, NOW, "n", BASE)

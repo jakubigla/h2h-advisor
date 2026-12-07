@@ -1,9 +1,13 @@
 """The cockpit's HTML: the model (``Advisor.cockpit()``'s envelope) in, one page out.
 
 - ``home``: headed by the moves to make, with the projection source, each site's login and
-  the oldest data shown; a row per league (matchup, an outlook meter from as is to with the
+  the live data's age; a row per league (matchup, an outlook meter from as is to with the
   planned moves, adds left, the next move, data age); the to-do list across leagues by day,
   today first; each league's data age.
+
+A data age is the oldest *live* source's (``_live``: what moves during a matchup, such as
+rosters), so a weekly history cached for days never reads as an old refresh; and "due for
+refresh" counts the sources past their cache limit (the tools' ``stale``).
 - ``league``: one league's figures, its scoreboard (a win-chance bar per category around
   50%) beside its own to-do list, then the add plan, sits, claims, long-term upgrades,
   opponent, trade ideas ("not scanned yet" without them), notes, facts and each source's age.
@@ -387,20 +391,57 @@ def _matchup(league: dict[str, Any]) -> str:
     return f"{week}, vs {matchup.opponent_name}"
 
 
+# Sources that change slowly by design (the league list, settings, season moves, the
+# matchup history, season projections, the schedule, recent minutes): cached for hours or
+# days, so their age says nothing about how fresh the matchup's data is.
+SLOW_SOURCES = (
+    "yahoo:leagues",
+    "yahoo:settings:",
+    "yahoo:moves:",
+    "yahoo:history:",
+    "bbm:ros",
+    "bbm:week",
+    "espn:schedule",
+    "espn:minutes",
+)
+DUE_HINT = (
+    "Older than its cache limit (rosters and the matchup 20 min, day projections 3 h): "
+    "/h2h-advisor:refresh in Claude Code, or h2h-advisor refresh in a terminal, reloads it."
+)
+
+
+def _live(age: SourceAge) -> bool:
+    """A source that moves during a matchup (rosters, the matchup, free agents, day projections)."""
+    return not age.source.startswith(SLOW_SOURCES)
+
+
 def _oldest(ages: Iterable[SourceAge]) -> datetime | None:
     return min((a.fetched_at for a in ages if a.fetched_at is not None), default=None)
 
 
+def _due(count: int | None = None) -> str:
+    """The "due for refresh" tag, with what it means as its tooltip; ``count`` sources of a summary."""
+    text = "due for refresh" if count is None else f"{count} due for refresh"
+    return f'<span class="tag warn" title="{_e(DUE_HINT)}">{_e(text)}</span>'
+
+
+def _age_flag(ages: list[SourceAge]) -> str:
+    """Fresh only when some data was read and none of it is past its cache limit."""
+    due = sum(1 for a in ages if a.stale)
+    if due:
+        return _due(due)
+    return _tag("fresh", "ok") if ages else _tag("no data", "warn")
+
+
+def _age(ages: list[SourceAge], now: datetime) -> str:
+    """The live data's age (the oldest live source's); "oldest" over every source only when
+    none is live, such as the league list's."""
+    live = [a for a in ages if _live(a)]
+    return _e(f"live {_ago(_oldest(live), now)}" if live else f"oldest {_ago(_oldest(ages), now)}")
+
+
 def _age_cell(ages: list[SourceAge], now: datetime) -> str:
-    """Fresh only when some data was read and none of it is stale."""
-    stale = sum(1 for a in ages if a.stale)
-    if stale:
-        flag = _tag(f"{stale} stale", "warn")
-    elif ages:
-        flag = _tag("fresh", "ok")
-    else:
-        flag = _tag("no data", "warn")
-    return f"oldest {_e(_ago(_oldest(ages), now))}{flag}"
+    return _age(ages, now) + _age_flag(ages)
 
 
 def _todo_list(items: list[TodoItem], today: date, base: str, with_league: bool) -> str:
@@ -467,7 +508,7 @@ def _league_row(league: dict[str, Any], base: str, now: datetime) -> str:
         f'<div class="c-adds"><div class="fig num">{_e("-" if week is None else week.adds_left)}</div>'
         '<div class="small muted">adds left</div></div>'
         f'<div class="c-next">{nxt_day}<div>{_e("nothing planned" if nxt is None else nxt.text)}</div>'
-        f'<div class="small muted">Data {_age_cell(league["ages"], now)}</div></div>'
+        f'<div class="small muted">Data: {_age_cell(league["ages"], now)}</div></div>'
         "</div>"
     )
 
@@ -476,14 +517,12 @@ def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
     data = model.data
     leagues: list[dict[str, Any]] = data["leagues"]
     every_age = [*model.ages, *(a for league in leagues for a in league["ages"])]
-    stale = sum(1 for a in every_age if a.stale)
     today: date = data["today"]
     facts = [
         _fact("Projections", _e(SITE_NAMES[data["projections"]])),
         *(_fact(SITE_NAMES[name], _e(_login(site))) for name, site in data["sites"].items()),
-        _fact(
-            "Oldest data shown", _e(_ago(_oldest(every_age), now)) + (_tag(f"{stale} stale", "warn") if stale else "")
-        ),
+        # no "fresh" here: a league that read nothing must not look fresh in the summary
+        _fact("Live data", _age(every_age, now) + (_due(due) if (due := sum(a.stale for a in every_age)) else "")),
     ]
     headline = _home_headline(data["todo"], len(leagues)) if leagues else "No data yet"
     hero = (
@@ -718,11 +757,12 @@ def _ages(ages: list[SourceAge], now: datetime) -> str:
             _e(a.source),
             _e("-" if a.fetched_at is None else f"{a.fetched_at:%Y-%m-%d %H:%M} UTC"),
             _e(_ago(a.fetched_at, now)),
-            _tag("stale", "warn") if a.stale else _tag("fresh", "ok"),
+            "live" if _live(a) else "slow",
+            _due() if a.stale else _tag("fresh", "ok"),
         )
         for a in sorted(ages, key=lambda a: a.source)
     ]
-    return _table(["Source", "Fetched at", "Age", "State"], rows)
+    return _table(["Source", "Fetched at", "Age", "Kind", "State"], rows)
 
 
 def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, base: str) -> str:
@@ -768,6 +808,10 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, b
     if facts:
         tail.append(_section("Facts", _lines(_e(f) for f in facts)))
     body.append(f'<section class="wrap grid3">{"".join(tail)}</section>')
-    body.append(f'<section class="wrap"><h2>Data</h2>{_ages(league["ages"], now)}</section>')
+    body.append(
+        '<section class="wrap"><h2>Data</h2><p class="sub">Live sources move during the matchup; slow ones are '
+        "cached for hours or days by design. Due for refresh: older than its cache limit.</p>"
+        f"{_ages(league['ages'], now)}</section>"
+    )
     tabs = _tabs(model, base, league["league_id"])
     return _page(f"{league['name']} - {TITLE}", "".join(body), nonce, base, tabs, model.data.get("look"))
