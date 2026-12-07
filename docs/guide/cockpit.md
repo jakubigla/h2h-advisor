@@ -65,8 +65,9 @@ The cockpit analyses nothing and loads nothing: it shows the page the last refre
 so every load is instant, and each page says when that was (*Generated*). It never opens
 Chrome or loads a page from Yahoo, Basketball Monster or ESPN, and it changes nothing anywhere:
 every move on it is yours to make by hand. Each age on the page is worked out when you load
-it, from the fetch times the refresh saved, so it says how old the data is now; *Generated*
-says how old the page itself is. Notices are as of that refresh: when something shown was past
+it, from the fetch times the refresh saved, so it says how old the data is now, and so is its
+tag: *due for refresh* once that age is past the source's cache limit, even if it was fresh at
+the refresh. *Generated* says how old the page itself is. Notices are as of that refresh: when something shown was past
 its cache time or missing, the league says so and how to get fresher numbers. A source with nothing cached reads *never fetched* and counts as stale, never as
 fresh. Before the first refresh, or after an update to h2h-advisor, the page says nothing has
 been generated yet and to run a refresh.

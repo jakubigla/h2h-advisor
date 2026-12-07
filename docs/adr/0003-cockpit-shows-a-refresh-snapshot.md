@@ -27,7 +27,8 @@ pages", and decided that the cockpit analyses nothing, ever.
   h2h-advisor, or one that cannot be read each say why and to run `/h2h-advisor:refresh`.
 - **Each page says when the snapshot was generated** (*Generated*). Data ages are worked out
   when the page is served, from the fetch times the snapshot holds, so they say how old the
-  data is now; notices are as of the refresh.
+  data is now, and so are the *fresh* and *due for refresh* tags beside them: a source is due
+  once its age now is past its cache limit. Notices are as of the refresh.
 - **The snapshot is tied to the package version.** The server's state file records its
   version, and the launcher stops a server of another version (one left running across an
   update) and starts this one's. A request answered with "another version's snapshot" does

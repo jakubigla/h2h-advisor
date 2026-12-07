@@ -1424,13 +1424,37 @@ def test_the_source_table_holds_exactly_the_labelled_sources():
     assert len(render.SOURCES) == len({p for p, _, _ in render.SOURCES}) == 16
 
 
-def test_a_source_past_its_limit_but_not_stale_when_the_model_was_built_reads_fresh():
-    # the snapshot keeps the refresh's stale flags: a roster fresh when the refresh generated
-    # the cockpit may be past its 20 min when the page is served
-    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=20, seconds=30), False)]
-    home = render.home(cockpit([league_view(ages=ages)]), NOW, "n", BASE)
-    assert 'Data: live 20 min ago<span class="tag ok">fresh</span>' in home
+def test_a_source_fresh_at_the_refresh_is_due_once_past_its_limit_when_the_page_is_served():
+    # R8: a roster fetched 2 min before the refresh, its page served 6 h after it
+    generated = NOW - timedelta(hours=6)
+    ages = [SourceAge(f"yahoo:roster:{A}:9", generated - timedelta(minutes=2), False)]
+    env = cockpit([league_view(ages=ages)])
+    home = render.home(env, NOW, "n", BASE, generated)
+    assert "Data: live 6 h ago<span" in home and "1 due for refresh</span>" in home
+    assert 'live 6 h ago<span class="tag ok">fresh' not in home and "not loaded</span>" not in home
+    page = render.league(env, league_view(ages=ages), NOW, "n", BASE, generated)
+    assert ">due for refresh</span>" in page and "Older than its 20 min cache limit" in page
+    assert 'class="tag ok">fresh</span>' not in page
+
+
+def test_a_source_within_its_limit_when_the_page_is_served_reads_fresh():
+    generated = NOW - timedelta(minutes=15)
+    ages = [SourceAge(f"yahoo:roster:{A}:9", generated - timedelta(minutes=2), False)]  # 17 min now
+    env = cockpit([league_view(ages=ages)])
+    home = render.home(env, NOW, "n", BASE, generated)
+    assert 'Data: live 17 min ago<span class="tag ok">fresh</span>' in home
     assert "due for refresh</span>" not in home and "not loaded</span>" not in home
+    page = render.league(env, league_view(ages=ages), NOW, "n", BASE, generated)
+    assert 'class="tag ok">fresh</span>' in page and "due for refresh</span>" not in page
+
+
+def test_a_source_the_refresh_could_not_load_reads_not_loaded_until_past_its_limit():
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=5), True)]  # a load failed
+    page = render.league(cockpit([league_view(ages=ages)]), league_view(ages=ages), NOW, "n", BASE)
+    assert ">not loaded</span>" in page and "due for refresh</span>" not in page
+    later = NOW + timedelta(minutes=30)
+    page = render.league(cockpit([league_view(ages=ages)]), league_view(ages=ages), later, "n", BASE)
+    assert ">due for refresh</span>" in page and ">not loaded</span>" not in page
 
 
 @pytest.mark.parametrize(

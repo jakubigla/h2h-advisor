@@ -9,10 +9,12 @@
   opponent, trade ideas ("not scanned yet" without them), notes, facts and each source's age.
 
 A data age is the oldest *live* source's (``SOURCES``: what moves during a matchup, such as
-rosters), so a weekly history cached for days never reads as an old refresh. A stale source
-(the tools' ``stale``) is "due for refresh" when it is past its cache limit (the config's
-``ttl_s``, in ``model.data["ttl_s"]``), else "not loaded": never fetched, its site needs
-login, or its last load failed.
+rosters), so a weekly history cached for days never reads as an old refresh. Ages and tags
+are judged when the page is served, not when the refresh generated the snapshot: a source is
+"due for refresh" when its age now is past its cache limit (the config's ``ttl_s``, in
+``model.data["ttl_s"]``), whatever the refresh's ``stale`` flag said; else "not loaded" when
+the refresh saw it stale (never fetched, its site needs login, or its last load failed); else
+"fresh".
 
 Every page has a league switcher. Every link is built from ``base``, the start's
 ``/s/<token>/`` prefix, so it stays inside it; a refusal (``message`` without ``base``)
@@ -482,11 +484,11 @@ class _Limits:
         return cls(now, model.data["ttl_s"], model.data["projections"] == "bbm")
 
     def due(self, age: SourceAge) -> bool:
-        """Stale because it is past its cache limit (else stale for want of a load)."""
+        """Past its cache limit now, when the page is served: a source fresh when the refresh
+        generated the snapshot comes due as the snapshot ages."""
         key = _source(age)[0]
         return (
-            age.stale
-            and age.fetched_at is not None
+            age.fetched_at is not None
             and key is not None
             and (self.now - age.fetched_at).total_seconds() > self.ttl_s[key]
         )
@@ -517,7 +519,7 @@ def _stale_tags(ages: list[SourceAge], limits: _Limits) -> str:
 
 
 def _age_flag(ages: list[SourceAge], limits: _Limits) -> str:
-    """Fresh only when some data was read and none of it is stale."""
+    """Fresh only when some data was read and none of it is due or not loaded now."""
     return _stale_tags(ages, limits) or (_tag("fresh", "ok") if ages else _tag("no data", "warn"))
 
 
@@ -869,11 +871,11 @@ def _notes(league: dict[str, Any], today: date) -> str:
 
 
 def _source_state(age: SourceAge, limits: _Limits) -> str:
-    if not age.stale:
-        return _tag("fresh", "ok")
     if limits.due(age):
         return _tag("due for refresh", "warn", limits.source_hint(age))
-    return _tag("not loaded", "warn", NOT_LOADED_HINT)
+    if age.stale:
+        return _tag("not loaded", "warn", NOT_LOADED_HINT)
+    return _tag("fresh", "ok")
 
 
 def _sources_table(ages: list[SourceAge], limits: _Limits) -> str:
