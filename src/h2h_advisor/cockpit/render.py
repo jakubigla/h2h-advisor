@@ -436,11 +436,11 @@ def _live(age: SourceAge) -> bool:
 
 
 def _span(seconds: int) -> str:
-    """A cache limit in words: 20 min, 1 h, 7 d."""
+    """A cache limit in words, exactly, in its largest whole unit: 20 min, 1 h, 7 d, 90 min, 90 s."""
     for unit, name in ((86400, "d"), (3600, "h"), (60, "min")):
         if seconds >= unit and seconds % unit == 0:
             return f"{seconds // unit} {name}"
-    return f"{round(seconds / 60)} min" if seconds >= 60 else f"{seconds} s"
+    return f"{seconds} s"
 
 
 @dataclass(frozen=True)
@@ -484,7 +484,7 @@ def _oldest(ages: Iterable[SourceAge]) -> datetime | None:
 def _stale_tags(ages: list[SourceAge], limits: _Limits) -> str:
     """How many sources are due for refresh and how many were not loaded, each tag explained."""
     due = sum(1 for a in ages if limits.due(a))
-    missing = sum(1 for a in ages if a.stale) - due
+    missing = sum(1 for a in ages if a.stale and not limits.due(a))
     tags = [_tag(f"{due} due for refresh", "warn", limits.due_hint())] if due else []
     tags += [_tag(f"{missing} not loaded", "warn", NOT_LOADED_HINT)] if missing else []
     return "".join(tags)

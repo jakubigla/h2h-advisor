@@ -625,6 +625,12 @@ def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
     assert "no cached data for yahoo:leagues" in env.notices
     assert env.data["look"] == theme.Look(note=theme.NO_THEME)  # no theme in the config
     assert env.data["ttl_s"] == Config().ttl_s
+
+
+def test_a_ttl_s_override_in_the_config_file_reaches_the_cockpit_model():
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text("[ttl_s]\nroster = 600\n", encoding="utf-8")
+    assert model.build().data["ttl_s"] == {**Config().ttl_s, "roster": 600}
     assert model.now().tzinfo is UTC
 
 
@@ -1259,3 +1265,29 @@ def test_every_source_label_has_its_kind_and_cache_limit(label, key, live):
 
 def test_the_source_table_holds_exactly_the_labelled_sources():
     assert len(render.SOURCES) == len({p for p, _, _ in render.SOURCES}) == 16
+
+
+def test_a_source_past_its_limit_but_not_stale_when_the_model_was_built_reads_fresh():
+    # the model is kept up to a minute: a roster fresh at build may be past its 20 min at render
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=20, seconds=30), False)]
+    home = render.home(cockpit([league_view(ages=ages)]), NOW, "n", BASE)
+    assert 'Data: live 20 min ago<span class="tag ok">fresh</span>' in home
+    assert "due for refresh</span>" not in home and "not loaded</span>" not in home
+
+
+@pytest.mark.parametrize(
+    ("seconds", "words"),
+    [(45, "45 s"), (90, "90 s"), (600, "10 min"), (5400, "90 min"), (3600, "1 h"), (10800, "3 h"), (172800, "2 d")],
+)
+def test_a_cache_limit_is_worded_exactly_in_its_largest_whole_unit(seconds, words):
+    assert render._span(seconds) == words
+
+
+def test_a_limit_that_is_no_whole_hour_reads_in_minutes_in_both_tooltips():
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(hours=2), True)]
+    model_ = cockpit([league_view(ages=ages)])
+    model_.data["ttl_s"] = {**model_.data["ttl_s"], "roster": 5400, "free_agents": 90}
+    home = render.home(model_, NOW, "n", BASE)
+    assert "(rosters 90 min, the matchup 20 min, free agents and waivers 90 s," in home
+    page = render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    assert 'title="Older than its 90 min cache limit: /h2h-advisor:refresh' in page
