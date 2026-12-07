@@ -23,7 +23,7 @@ cockpit page); the four note tools write only a local notes file (your short-liv
 | `get_history` | Results of this season's earlier matchup weeks |
 | `daily_brief` | Status or moves for one or all leagues in one call |
 | `status` | Login state, page loads against the daily caps, cache ages, blocked requests |
-| `open_cockpit` | Starts (or reuses) the local cockpit page with every league, from the cache, and returns its URL |
+| `open_cockpit` | Starts (or reuses) the local cockpit page with every league, as the last refresh generated it, and returns its URL |
 | `add_note` | Remember guidance on a player until a date: `keep` (never a drop) or `drop_first` |
 | `list_notes` | The notes and week builds that still count today |
 | `remove_note` | Forget one note or week build |

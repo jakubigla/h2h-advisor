@@ -49,6 +49,10 @@ EMPTY = (
     "Nothing is cached yet. Run /h2h-advisor:refresh in Claude Code or h2h-advisor refresh in a "
     "terminal (or ask Claude for the daily brief), then reload this page."
 )
+NOT_GENERATED_HINT = (
+    "The cockpit shows only what a refresh generated: run /h2h-advisor:refresh in Claude Code "
+    "or h2h-advisor refresh in a terminal, then reload this page."
+)
 NO_WEEK = "No week analysis from the cache: the notices below say what is missing."
 NOT_SCANNED = (
     "Not scanned yet: ask Claude for trade ideas in this league, or run /h2h-advisor:refresh "
@@ -274,6 +278,11 @@ def _page(title: str, body: str, nonce: str, base: str | None, tabs: str = "", l
         f"{tabs}</header><main>{body}</main>"
         f'<footer><div class="wrap"><p>{_e(READ_ONLY)}</p>{note}</div></footer></body></html>'
     )
+
+
+def not_generated(reason: str, nonce: str, base: str) -> str:
+    """The page served while no usable snapshot exists: why, and how to generate one."""
+    return message("Nothing to show yet", f"{reason} {NOT_GENERATED_HINT}", nonce, base)
 
 
 def message(title: str, text: str, nonce: str, base: str | None = None) -> str:
@@ -571,6 +580,13 @@ def _fact(term: str, value: str) -> str:
     return f"<div><dt>{_e(term)}</dt><dd>{value}</dd></div>"
 
 
+def _generated_fact(generated_at: datetime | None, now: datetime) -> list[str]:
+    """When the shown snapshot was generated: the page is as of then, until the next refresh."""
+    if generated_at is None:
+        return []
+    return [_fact("Generated", _e(_ago(generated_at, now)))]
+
+
 # -- home -----------------------------------------------------------------------------
 
 
@@ -602,7 +618,7 @@ def _league_row(league: dict[str, Any], base: str, limits: _Limits) -> str:
     )
 
 
-def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
+def home(model: Envelope, now: datetime, nonce: str, base: str, generated_at: datetime | None = None) -> str:
     data = model.data
     leagues: list[dict[str, Any]] = data["leagues"]
     every_age = [*model.ages, *(a for league in leagues for a in league["ages"])]
@@ -612,6 +628,7 @@ def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
         _fact("Projections", _e(SITE_NAMES[data["projections"]])),
         *(_fact(SITE_NAMES[name], _e(_login(site))) for name, site in data["sites"].items()),
         _fact("Live data", _live_fact(every_age, limits)),
+        *_generated_fact(generated_at, now),
     ]
     headline = _home_headline(data["todo"], len(leagues)) if leagues else "No data yet"
     hero = (
@@ -875,7 +892,14 @@ def _sources_table(ages: list[SourceAge], limits: _Limits) -> str:
     return _table(["Source", "Fetched at", "Age", "Kind", "State"], rows)
 
 
-def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, base: str) -> str:
+def league(
+    model: Envelope,
+    league: dict[str, Any],
+    now: datetime,
+    nonce: str,
+    base: str,
+    generated_at: datetime | None = None,
+) -> str:
     today = model.data["today"]
     brief = league["brief"] or {}
     measured, as_is, with_moves = _headline(brief)
@@ -889,6 +913,7 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, b
         ),
         _fact("Adds left", f'<span class="num fig">{_e("-" if week is None else week.adds_left)}</span>'),
         _fact("Data", _age_cell(league["ages"], _Limits.of(model, now))),
+        *_generated_fact(generated_at, now),
     ]
     hero = (
         f'<section class="wrap hero"><div class="title"><h1>{_e(league["name"])}</h1>'

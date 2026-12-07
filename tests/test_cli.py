@@ -176,7 +176,22 @@ def test_refresh_reads_every_leagues_brief_then_its_trade_ideas_through_the_tool
     assert "trade ideas 1/2: Hoops League" in out and "trade ideas 2/2: 58801" in out
     assert out.count("notice: daily page-load cap reached for yahoo (250)") == 1
     assert "notice: 52201: odd" in out and "notice: 58801: odd" in out
-    assert out.endswith("Done. Open the cockpit with: h2h-advisor cockpit\n")
+    assert "cockpit generated" in out and out.endswith("Done. Open the cockpit with: h2h-advisor cockpit\n")
+    from h2h_advisor import paths
+    from h2h_advisor.cockpit import model
+
+    assert model.load(paths.cockpit_model())[0] is not None  # what the cockpit now shows
+
+
+def test_refresh_whose_cockpit_cannot_be_generated_still_succeeds_and_says_so(capsys):
+    def broken() -> None:
+        raise ValueError("disk full")
+
+    advisor = FakeAdvisor({"52201": {"name": "Hoops League"}})
+    assert cli.refresh(lambda: advisor, generate_cockpit=broken) == 0
+    out = capsys.readouterr().out
+    assert "cockpit generated" not in out
+    assert "notice: the cockpit could not be generated (disk full): it still shows the last refresh's" in out
 
 
 def test_refresh_without_the_league_list_exits_1_with_its_notices(capsys):

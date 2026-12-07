@@ -9,7 +9,9 @@
   ``/s/<token>/league/<id>`` (one league; 404 for one the cache does not list). Their links are
   built from the prefix, and ``Referrer-Policy: no-referrer`` keeps the path out of any request
   a link starts.
-- The model is ``model.Kept``: the cache-only Advisor's cockpit, rebuilt at most once a minute.
+- The model is ``model.Snapshot``: what the last ``h2h-advisor refresh`` generated, re-read
+  when the file changes. A request only renders it, in milliseconds, and never analyses; with
+  no usable snapshot it answers a page saying so and how to generate one.
 - Its state (pid, port, token, started) goes to ``paths.cockpit_file()`` (mode 0600); it exits
   after ``IDLE_S`` without a request, or on SIGTERM, and removes the file either way.
 - ``/ping?nonce=<n>`` needs no prefix: it answers ``proof(token, n)``, an HMAC, so the launcher
@@ -90,7 +92,7 @@ class CockpitServer(ThreadingHTTPServer):
     def __init__(
         self,
         token: str,
-        kept: model.Kept | None = None,
+        snapshot: model.Snapshot | None = None,
         now: Callable[[], datetime] = model.now,
         conn_timeout: float = CONN_TIMEOUT_S,
     ) -> None:
@@ -98,7 +100,7 @@ class CockpitServer(ThreadingHTTPServer):
         self.token = token
         self.prefix = prefix(token)
         self.conn_timeout = conn_timeout
-        self.kept = kept or model.Kept()
+        self.snapshot = snapshot or model.Snapshot()
         self.now = now
         self.last_request = time.monotonic()
 
@@ -206,21 +208,21 @@ class Handler(BaseHTTPRequestHandler):
         if page != "/" and match is None:
             self._message(HTTPStatus.NOT_FOUND, "Not found", NOT_FOUND, base=base)
             return
-        try:
-            cockpit = self.server.kept.get()
-        except Exception as exc:  # noqa: BLE001 - a broken config or cache is a page, not a dropped request
-            text = f"{UNREADABLE} ({exc})"
-            self._message(HTTPStatus.INTERNAL_SERVER_ERROR, "Cannot read the data", text, base=base)
-            return
+        snapshot = self.server.snapshot
+        generated = snapshot.get()  # reads what a refresh saved; never analyses
         now, nonce = self.server.now(), _nonce()
+        if generated is None:
+            self._send(HTTPStatus.OK, render.not_generated(snapshot.reason, nonce, base), nonce=nonce)
+            return
+        cockpit, at = generated.model, generated.generated_at
         if match is None:
-            self._send(HTTPStatus.OK, render.home(cockpit, now, nonce, base), nonce=nonce)
+            self._send(HTTPStatus.OK, render.home(cockpit, now, nonce, base, at), nonce=nonce)
             return
         league = next((lg for lg in cockpit.data["leagues"] if lg["league_id"] == match.group(1)), None)
         if league is None:
             self._message(HTTPStatus.NOT_FOUND, "Not found", NO_LEAGUE, base=base)
             return
-        self._send(HTTPStatus.OK, render.league(cockpit, league, now, nonce, base), nonce=nonce)
+        self._send(HTTPStatus.OK, render.league(cockpit, league, now, nonce, base, at), nonce=nonce)
 
     def _ping(self, query: str) -> None:
         nonce = parse_qs(query).get("nonce", [""])[0]
@@ -246,7 +248,6 @@ FORBIDDEN = (
 )
 NOT_FOUND = "There is no page here."
 NO_LEAGUE = "The cache lists no league by that id. Run /h2h-advisor:refresh (or h2h-advisor refresh), then reload."
-UNREADABLE = "The cockpit could not read h2h-advisor's config or cache"
 READ_ONLY_METHODS = "The cockpit only reads: it answers GET and HEAD, and changes nothing."
 
 

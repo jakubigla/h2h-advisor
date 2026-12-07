@@ -24,7 +24,8 @@ it, since it holds the browser and spends the day's page loads.
      session holds the browser, so it loaded nothing new: say so and do not run it again;
      "<site> needs login" means `/h2h-advisor:login`;
    - page loads used today against the daily caps, from the h2h-advisor `status` tool;
-   - that an open cockpit shows the new numbers on reload, or `/h2h-advisor:cockpit` opens it.
+   - that it generated the cockpit (its `cockpit generated` line; a `notice:` says when it could
+     not), so an open cockpit shows the new numbers on reload, or `/h2h-advisor:cockpit` opens it.
 
 If it exits non-zero, show its error line and stop: a broken `config.toml` is fixed with
 `/h2h-advisor:setup`. Never retry it in a loop.

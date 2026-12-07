@@ -47,6 +47,11 @@ def cockpit_file() -> Path:
     return _data_dir() / "cockpit.json"
 
 
+def cockpit_model() -> Path:
+    """The cockpit's last built model (a pickle, mode 0600), so a new server serves at once."""
+    return _data_dir() / "cockpit-model.pickle"
+
+
 def cockpit_log() -> Path:
     return _data_dir() / "cockpit.log"
 

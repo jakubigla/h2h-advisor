@@ -11,6 +11,7 @@ import contextlib
 import http.client
 import json
 import os
+import pickle
 import re
 import runpy
 import signal
@@ -18,10 +19,12 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -603,24 +606,75 @@ def test_the_theme_note_escapes_the_theme_name_from_the_config():
 # -- the model kept between loads ----------------------------------------------------
 
 
-def test_the_model_is_kept_for_a_minute_then_rebuilt():
-    built, clock = [], [100.0]
+def snapshot_of(env: Envelope, at: datetime = NOW) -> model.Snapshot:
+    """A ``Snapshot`` of ``env`` saved as a refresh would, in a file of its own."""
+    path = Path(tempfile.mkdtemp()) / "cockpit-model.pickle"
+    model.save(model.Generated(env, at), path)
+    return model.Snapshot(path)
 
-    def build():
-        built.append(clock[0])
-        return cockpit([])
 
-    kept = model.Kept(build, keep_s=60, clock=lambda: clock[0])
-    first = kept.get()
-    clock[0] += 59
-    assert kept.get() is first and built == [100.0]
-    clock[0] += 1
-    kept.get()
-    assert built == [100.0, 160.0]
+def no_build():
+    raise AssertionError("the cockpit server never builds: only h2h-advisor refresh generates")
+
+
+def test_generate_builds_and_saves_what_a_snapshot_then_serves(monkeypatch):
+    monkeypatch.setattr(model, "build", lambda: cockpit([league_view()]))
+    monkeypatch.setattr(model, "now", lambda: NOW)
+    generated = model.generate()  # what h2h-advisor refresh ends with
+    path = paths.cockpit_model()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert model.load(path) == (generated, "")
+    monkeypatch.setattr(model, "build", no_build)
+    snap = model.Snapshot()  # the server's default: the real path (this test's home)
+    assert snap.get() == generated and generated.generated_at == NOW
+
+
+def test_a_snapshot_is_read_once_and_again_only_when_its_file_changes(monkeypatch):
+    snap = snapshot_of(cockpit([league_view()]))
+    reads = []
+    real_load = model.load
+    monkeypatch.setattr(model, "load", lambda path: (reads.append(path), real_load(path))[1])
+    first = snap.get()
+    assert snap.get() is first and len(reads) == 1  # unchanged file: a stat, no read
+    model.save(model.Generated(cockpit([one_win_league()]), NOW + timedelta(hours=1)), snap.path)
+    stamp = snap.path.stat().st_mtime_ns + 1_000_000_000
+    os.utime(snap.path, ns=(stamp, stamp))  # a later refresh, even within the same clock tick
+    second = snap.get()
+    assert len(reads) == 2 and second.model.data["leagues"][0]["name"] == "Big Men League"
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        (None, model.NOT_GENERATED),
+        (b"not a pickle", model.UNREADABLE),
+        ("other-version", model.OTHER_VERSION),
+        ("not-generated", model.UNREADABLE),
+    ],
+)
+def test_a_missing_foreign_or_broken_snapshot_is_none_with_its_reason(tmp_path, monkeypatch, content, reason):
+    path = tmp_path / "cockpit-model.pickle"
+    if content == "other-version":
+        model.save(model.Generated(cockpit([]), NOW), path)
+        monkeypatch.setattr(model, "version", lambda: "0.0.0-other")
+    elif content == "not-generated":
+        path.write_bytes(pickle.dumps({"version": model.version(), "generated": "no"}))
+    elif content is not None:
+        path.write_bytes(content)
+    snap = model.Snapshot(path)
+    assert snap.get() is None and snap.reason == reason
+
+
+def test_the_pages_say_when_their_snapshot_was_generated():
+    page = render.home(cockpit([league_view()]), NOW, "n", BASE, NOW - timedelta(minutes=3))
+    assert "<dt>Generated</dt><dd>3 min ago</dd>" in page
+    page = render.league(cockpit([league_view()]), league_view(), NOW, "n", BASE, NOW - timedelta(hours=2))
+    assert "<dt>Generated</dt><dd>2 h ago</dd>" in page
+    assert "<dt>Generated</dt>" not in render.home(cockpit([league_view()]), NOW, "n", BASE)
 
 
 def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
-    env = model.build()
+    env = model.build()  # what a refresh generates on a Mac with nothing cached
     assert env.data["leagues"] == [] and env.data["projections"] == "yahoo"
     assert "no cached data for yahoo:leagues" in env.notices
     assert env.data["look"] == theme.Look(note=theme.NO_THEME)  # no theme in the config
@@ -663,14 +717,13 @@ def serve(httpd: server.CockpitServer) -> threading.Thread:
 
 
 @pytest.fixture
-def running():
+def running(monkeypatch):
+    monkeypatch.setattr(model, "build", no_build)  # a request must never build
+    snap = snapshot_of(cockpit([league_view(), one_win_league()]))
     loads = []
-
-    def build():
-        loads.append(1)
-        return cockpit([league_view(), one_win_league()])
-
-    httpd = server.CockpitServer(TOKEN, model.Kept(build), now=lambda: NOW)
+    real_load = model.load
+    monkeypatch.setattr(model, "load", lambda path: (loads.append(1), real_load(path))[1])
+    httpd = server.CockpitServer(TOKEN, snap, now=lambda: NOW)
     thread = serve(httpd)
     up = Running(httpd)
     up.loads = loads
@@ -690,7 +743,7 @@ def test_the_starts_prefix_serves_home_and_a_league_whose_links_stay_inside_it(r
     assert response.status == 200 and "Categories to win" in body
     links = re.findall(r'href="([^"]*)"', body)
     assert BASE in links and all(link.startswith(BASE) for link in links)
-    assert running.loads == [1]  # the model is built once and kept between loads
+    assert running.loads == [1]  # the snapshot is read once; every page after it only renders
 
 
 @pytest.mark.parametrize(
@@ -824,7 +877,7 @@ def test_the_server_logs_no_request_line_so_the_token_never_reaches_its_log(runn
 
 def test_a_connection_that_sends_nothing_is_dropped():
     assert server.CockpitServer.__init__.__defaults__[-1] == server.CONN_TIMEOUT_S == 30
-    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])), conn_timeout=0.2)
+    httpd = server.CockpitServer(TOKEN, snapshot_of(cockpit([])), conn_timeout=0.2)
     thread = serve(httpd)
     try:
         with socket.create_connection(("127.0.0.1", httpd.port), timeout=5) as idle:
@@ -837,17 +890,37 @@ def test_a_connection_that_sends_nothing_is_dropped():
         thread.join()
 
 
-def test_a_model_that_cannot_be_built_is_an_error_page():
-    def broken():
-        raise ValueError("config.toml: [ttl_s] roster must be a whole number")
-
-    httpd = server.CockpitServer(TOKEN, model.Kept(broken))
+def test_with_no_snapshot_the_server_says_nothing_was_generated_and_how_to_generate_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(model, "build", no_build)
+    httpd = server.CockpitServer(TOKEN, model.Snapshot(tmp_path / "none.pickle"), now=lambda: NOW)
     thread = serve(httpd)
     try:
-        response, body = Running(httpd).request("GET", BASE)
-        assert response.status == 500
-        assert "could not read h2h-advisor&#x27;s config or cache" in body and "roster must be" in body
-        assert f'href="{BASE}"' in body
+        for path in (BASE, f"{BASE}league/{A}"):
+            t = time.monotonic()
+            response, body = Running(httpd).request("GET", path)
+            assert time.monotonic() - t < 1 and response.status == 200
+            assert "Nothing to show yet" in body and model.NOT_GENERATED in body
+            assert "/h2h-advisor:refresh" in body and f'href="{BASE}"' in body
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+
+def test_a_page_load_never_analyses_and_shows_when_its_snapshot_was_generated(monkeypatch):
+    from h2h_advisor.service import Advisor
+
+    monkeypatch.setattr(model, "build", no_build)
+    monkeypatch.setattr(Advisor, "cockpit", lambda self: no_build())
+    httpd = server.CockpitServer(
+        TOKEN, snapshot_of(cockpit([league_view()]), NOW - timedelta(minutes=5)), now=lambda: NOW
+    )
+    thread = serve(httpd)
+    try:
+        for path in (BASE, f"{BASE}league/{A}"):
+            response, body = Running(httpd).request("GET", path)
+            assert response.status == 200 and "Hoops League" in body
+            assert "<dt>Generated</dt><dd>5 min ago</dd>" in body
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -855,7 +928,7 @@ def test_a_model_that_cannot_be_built_is_an_error_page():
 
 
 def test_the_server_stops_after_its_idle_time():
-    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+    httpd = server.CockpitServer(TOKEN, snapshot_of(cockpit([])))
     port = httpd.port
     started = time.monotonic()
     server.serve_until_idle(httpd, idle_s=0.3, poll_s=0.05)
@@ -866,7 +939,7 @@ def test_the_server_stops_after_its_idle_time():
 
 @pytest.mark.parametrize("path", [BASE, f"{BASE}league/{A}"])
 def test_the_owners_requests_keep_the_server_up_and_refused_ones_do_not(path):
-    httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+    httpd = server.CockpitServer(TOKEN, snapshot_of(cockpit([])))
     up = Running(httpd)
     thread = threading.Thread(target=server.serve_until_idle, args=(httpd, 0.6, 0.05), daemon=True)
     thread.start()
@@ -963,7 +1036,7 @@ def _start_in_thread(started: list):
     """A ``start`` for ``launch.ensure``: a server in this process, its state recorded."""
 
     def start() -> int:
-        httpd = server.CockpitServer(TOKEN, model.Kept(lambda: cockpit([])))
+        httpd = server.CockpitServer(TOKEN, snapshot_of(cockpit([])))
         started.append((httpd, serve(httpd)))
         pid = os.getpid()  # alive, as a started server's pid is
         server.write_state(paths.cockpit_file(), server.ServerState(pid, httpd.port, TOKEN, NOW.isoformat()))

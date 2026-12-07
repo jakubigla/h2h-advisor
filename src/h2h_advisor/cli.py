@@ -333,10 +333,19 @@ def _advisor() -> Any:
     return server.get_advisor()
 
 
-def refresh(make_advisor: Callable[[], Any] = _advisor) -> int:
+def _generate_cockpit() -> None:
+    from h2h_advisor.cockpit import model  # imported here: the CLI must start fast
+
+    model.generate()
+
+
+def refresh(
+    make_advisor: Callable[[], Any] = _advisor, generate_cockpit: Callable[[], None] = _generate_cockpit
+) -> int:
     """The cockpit's reads, without Claude: every league's rest-of-week brief, then each
     league's trade ideas, through the advisor the tools use (its guard, rate limits and
-    daily caps). An item still within its cache age is not loaded again."""
+    daily caps). An item still within its cache age is not loaded again. Last, it generates
+    the cockpit from the fresh cache and saves it: the cockpit shows only what this saves."""
     try:
         advisor = make_advisor()
     except ValueError as exc:  # a broken config.toml: fix it first
@@ -359,6 +368,11 @@ def refresh(make_advisor: Callable[[], Any] = _advisor) -> int:
         trades = advisor.find_trades(lid)
         notices += [n for n in trades.notices if n not in notices]
         print(f"trade ideas {done}/{len(leagues)}: {name}", flush=True)
+    try:
+        generate_cockpit()
+        print("cockpit generated", flush=True)
+    except Exception as exc:  # noqa: BLE001 - the cache is refreshed; the cockpit keeps its last snapshot
+        notices.append(f"the cockpit could not be generated ({exc}): it still shows the last refresh's")
     for notice in notices:
         print(f"notice: {notice}")
     print("Done. Open the cockpit with: h2h-advisor cockpit")

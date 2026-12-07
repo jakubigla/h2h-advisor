@@ -6,7 +6,7 @@ can navigate, click, type or fetch an arbitrary URL. The note tools write only t
 local notes file (the user's short-lived guidance), never Yahoo or Basketball Monster. The Advisor, and with it the
 cache and browser plumbing, is built on the first tool call; starting the server
 opens no browser and touches no network. ``open_cockpit`` starts or reuses the local cockpit
-page (``h2h_advisor.cockpit``), which reads only the cache.
+page (``h2h_advisor.cockpit``), which shows what the last refresh generated.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ INSTRUCTIONS = (
     "matchup ('this week punt TO', 'we can win AST', 'we need points') goes to "
     "set_week_build: it overrides the season build until the matchup ends. "
     "'Open the cockpit' or 'show me everything': open_cockpit opens a local page with every "
-    "league's advisors from the cache, which daily_brief, /h2h-advisor:refresh or `h2h-advisor refresh` fills."
+    "league's advisors as the last /h2h-advisor:refresh (or `h2h-advisor refresh`) generated them."
 )
 
 Horizon = Literal["today", "rest_of_week"]
@@ -356,8 +356,8 @@ def status() -> dict[str, Any]:
     "Starts (or reuses) the cockpit, a page on this computer (127.0.0.1) with every H2H league at "
     "once: matchup, win chance as is and with the planned moves, add plan, sits, claims, upgrades, "
     "opponent, trade ideas when cached, and one to-do list; and opens it in the browser. Returns its "
-    "URL. The page reads only the local cache and loads no page from any site: daily_brief or "
-    "/h2h-advisor:refresh (`h2h-advisor refresh` in a terminal) brings fresher data.",
+    "URL. The page shows what the last /h2h-advisor:refresh (`h2h-advisor refresh` in a terminal) "
+    "generated, and when; it analyses nothing and loads no page from any site.",
     open_world=False,
 )
 def open_cockpit() -> dict[str, Any]:
