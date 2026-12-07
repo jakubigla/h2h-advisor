@@ -25,11 +25,13 @@ def now() -> datetime:
 
 
 def build() -> Envelope:
-    """Every league's view from the cache, the notes and the config as they are now, and
-    the look (``theme.Look``) the config's theme gives the pages."""
+    """Every league's view from the cache, the notes and the config as they are now, the
+    look (``theme.Look``) the config's theme gives the pages, and the cache limits
+    (``ttl_s``) the pages word data ages by."""
     config = load_config()
     model = Advisor.cached(config, Cache(paths.cache_db()), now).cockpit()
     model.data["look"] = theme.load(config.presentation)
+    model.data["ttl_s"] = dict(config.ttl_s)
     return model
 
 

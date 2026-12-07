@@ -33,7 +33,7 @@ from h2h_advisor.analysis.sits import Sit, SitPlan
 from h2h_advisor.analysis.streamers import AddPlan, LongTermUpgrade, PlannedMove, StreamerOption
 from h2h_advisor.analysis.trades import Candidate, Proposal
 from h2h_advisor.cockpit import launch, model, render, server, theme
-from h2h_advisor.config import Presentation
+from h2h_advisor.config import Config, Presentation
 from h2h_advisor.models import NINE_CAT, Category, LeagueSettings, Matchup, Player, StatLine
 from h2h_advisor.notes import Note, WeekBuild
 from h2h_advisor.service import CACHE_ONLY_NOTICE, Envelope, OpponentActivity, SourceAge, TodoItem
@@ -158,9 +158,12 @@ SITES = {
 }
 
 
-def cockpit(leagues: list[dict], notices: list[str] | None = None, sites: dict | None = None) -> Envelope:
+def cockpit(
+    leagues: list[dict], notices: list[str] | None = None, sites: dict | None = None, projections: str = "yahoo"
+) -> Envelope:
     items = sorted((t for lg in leagues for t in lg["todo"]), key=lambda t: t.day)
-    data = {"today": WED, "projections": "yahoo", "sites": sites or SITES, "leagues": leagues, "todo": items}
+    data = {"today": WED, "projections": projections, "sites": sites or SITES, "leagues": leagues, "todo": items}
+    data["ttl_s"] = Config().ttl_s
     return Envelope(data, [SourceAge("yahoo:leagues", NOW - timedelta(days=2), False)], notices or [])
 
 
@@ -185,7 +188,8 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert '<p class="date">Wednesday 25 November</p><h1>2 moves to make across 2 leagues</h1>' in page
     assert "<dt>Projections</dt><dd>Yahoo</dd>" in page and "<dt>Yahoo</dt><dd>logged in</dd>" in page
     assert "<dt>Basketball Monster</dt><dd>not used</dd>" in page
-    assert '<dt>Oldest data shown</dt><dd>2 d ago<span class="tag warn">2 stale</span>' in page
+    assert '<dt>Live data</dt><dd>live 3 h ago<span class="tag warn" title=' in page
+    assert ">1 due for refresh</span>" in page and ">1 not loaded</span>" in page
     assert "the league list is old" in page
     # to do: today first, each naming its league with a link to it
     todo_ = page[page.index("<h2>To do</h2>") :]
@@ -200,8 +204,8 @@ def test_home_lists_every_league_with_its_numbers_to_do_list_and_data_age():
     assert "Expected categories" in page and ">4.7<" in page and ">5.5<" in page
     assert "one win: a majority of categories" in page and ">23%<" in page and ">41%<" in page
     assert '<div class="small muted">Wed 25 Nov</div><div>Add Hot Pickup, dropping Bench Wing</div>' in page
-    assert 'oldest 3 h ago<span class="tag warn">2 stale</span>' in page
-    assert 'oldest 20 min ago<span class="tag ok">fresh</span>' in page
+    assert 'Data: live 3 h ago<span class="tag warn" title=' in page
+    assert 'Data: live 20 min ago<span class="tag ok">fresh</span>' in page
     assert ">1 notice<" in page
     assert render.READ_ONLY.replace("'", "&#x27;") in page and "yours to make by hand on Yahoo" in page
 
@@ -620,6 +624,13 @@ def test_the_model_of_an_empty_home_has_no_league_and_loads_nothing():
     assert env.data["leagues"] == [] and env.data["projections"] == "yahoo"
     assert "no cached data for yahoo:leagues" in env.notices
     assert env.data["look"] == theme.Look(note=theme.NO_THEME)  # no theme in the config
+    assert env.data["ttl_s"] == Config().ttl_s
+
+
+def test_a_ttl_s_override_in_the_config_file_reaches_the_cockpit_model():
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text("[ttl_s]\nroster = 600\n", encoding="utf-8")
+    assert model.build().data["ttl_s"] == {**Config().ttl_s, "roster": 600}
     assert model.now().tzinfo is UTC
 
 
@@ -1164,3 +1175,119 @@ def test_the_launcher_starts_the_server_module_detached(monkeypatch):
     assert seen["argv"][1:] == ["-m", "h2h_advisor.cockpit"]
     assert seen["start_new_session"] is True and seen["stdin"] is launch.subprocess.DEVNULL
     assert paths.cockpit_log().exists()
+
+
+def test_a_data_age_is_the_live_datas_and_a_week_old_history_does_not_make_it_old():
+    ages = [
+        SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=30), True),
+        SourceAge(f"yahoo:matchup:{A}", NOW - timedelta(minutes=25), True),
+        SourceAge(f"yahoo:waivers:{A}", NOW - timedelta(minutes=31), False),
+        SourceAge(f"yahoo:history:{A}", NOW - timedelta(days=7), False),
+        SourceAge(f"yahoo:settings:{A}", NOW - timedelta(days=6), False),
+    ]
+    model_ = cockpit([league_view(ages=ages)])
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    assert "Data: live 31 min ago" in home and "7 d ago" not in home.split("<h2>Data</h2>")[0]
+    assert "<dt>Live data</dt><dd>live 31 min ago" in home
+    assert ">2 due for refresh</span>" in home and "not loaded" not in home and "stale</span>" not in home
+    hint = (
+        "Older than its cache limit (rosters 20 min, the matchup 20 min, free agents and waivers 1 h, "
+        "the opponent&#x27;s adds 2 h): /h2h-advisor:refresh in Claude Code, or h2h-advisor refresh in a "
+        "terminal, reloads it."
+    )
+    assert f'title="{hint}">2 due for refresh' in home  # Yahoo mode: no day projections named
+    # the league page: live and slow sources named, each due one with its own limit
+    assert "<th>Kind</th>" in page and ">slow<" in page and ">live<" in page
+    assert page.count('title="Older than its 20 min cache limit: /h2h-advisor:refresh') == 2
+    assert "Due for refresh: older than its cache limit; not loaded: never fetched" in page
+
+
+def test_the_due_tooltip_takes_its_limits_from_the_config_and_names_day_projections_in_bbm_mode():
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=15), True)]
+    model_ = cockpit([league_view(ages=ages)], projections="bbm")
+    model_.data["ttl_s"] = {**model_.data["ttl_s"], "roster": 600}
+    home = render.home(model_, NOW, "n", BASE)
+    assert "(rosters 10 min, the matchup 20 min, free agents and waivers 1 h, the opponent&#x27;s adds 2 h, " \
+        "day projections 3 h)" in home  # fmt: skip
+    assert ">1 due for refresh</span>" in home
+    page = render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    assert 'title="Older than its 10 min cache limit: /h2h-advisor:refresh' in page
+
+
+def test_a_source_stale_for_want_of_a_load_reads_not_loaded_not_due():
+    ages = [
+        SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=5), True),  # within 20 min: login or failed load
+        SourceAge("espn:schedule", None, True),  # never fetched
+        SourceAge(f"yahoo:history:{A}", NOW - timedelta(days=7), True),  # no cache limit: a week failed
+    ]
+    model_ = cockpit([league_view(ages=ages)])
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    tip = render.NOT_LOADED_HINT
+    assert f'title="{tip}">3 not loaded</span>' in home and "due for refresh</span>" not in home
+    assert page.count(f'title="{tip}">not loaded</span>') == 3 and "/h2h-advisor:login" in tip
+
+
+def test_the_live_data_fact_says_plainly_when_no_live_source_was_read():
+    model_ = cockpit([league_view(ages=[SourceAge(f"yahoo:history:{A}", NOW - timedelta(days=7), False)])])
+    home = render.home(model_, NOW, "n", BASE)
+    assert "<dt>Live data</dt><dd>no live data read</dd>" in home
+    assert "Data: oldest 7 d ago" in home  # a league row still gives its oldest
+    assert "<dt>Live data</dt><dd>no live data read</dd>" in render.home(cockpit([]), NOW, "n", BASE)
+
+
+# Every source label the service makes, with its cache limit's ttl_s key and whether it is live.
+SOURCE_LABELS = [
+    ("yahoo:leagues", "settings", False),
+    (f"yahoo:settings:{A}", "settings", False),
+    (f"yahoo:moves:{A}", "standings", False),
+    (f"yahoo:history:{A}", None, False),
+    ("bbm:ros", "bbm_ros", False),
+    ("espn:schedule", "espn_schedule", False),
+    ("espn:minutes", "espn_minutes", False),
+    (f"yahoo:week:{A}", "matchup", True),
+    (f"yahoo:matchup:{A}", "matchup", True),
+    (f"yahoo:matchup:{A}:7", "matchup", True),
+    (f"yahoo:roster:{A}:9", "roster", True),
+    (f"yahoo:adds:{A}:3", "adds", True),
+    (f"yahoo:free_agents:{A}", "free_agents", True),
+    (f"yahoo:waivers:{A}", "free_agents", True),
+    (f"yahoo:taken:{A}", "free_agents", True),
+    ("bbm:league:30101", "free_agents", True),
+    ("bbm:day:2026-11-25", "bbm_day", True),
+]
+
+
+@pytest.mark.parametrize(("label", "key", "live"), SOURCE_LABELS)
+def test_every_source_label_has_its_kind_and_cache_limit(label, key, live):
+    assert render._source(SourceAge(label, NOW, False)) == (key, live)
+    assert key is None or key in Config().ttl_s
+
+
+def test_the_source_table_holds_exactly_the_labelled_sources():
+    assert len(render.SOURCES) == len({p for p, _, _ in render.SOURCES}) == 16
+
+
+def test_a_source_past_its_limit_but_not_stale_when_the_model_was_built_reads_fresh():
+    # the model is kept up to a minute: a roster fresh at build may be past its 20 min at render
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(minutes=20, seconds=30), False)]
+    home = render.home(cockpit([league_view(ages=ages)]), NOW, "n", BASE)
+    assert 'Data: live 20 min ago<span class="tag ok">fresh</span>' in home
+    assert "due for refresh</span>" not in home and "not loaded</span>" not in home
+
+
+@pytest.mark.parametrize(
+    ("seconds", "words"),
+    [(45, "45 s"), (90, "90 s"), (600, "10 min"), (5400, "90 min"), (3600, "1 h"), (10800, "3 h"), (172800, "2 d")],
+)
+def test_a_cache_limit_is_worded_exactly_in_its_largest_whole_unit(seconds, words):
+    assert render._span(seconds) == words
+
+
+def test_a_limit_that_is_no_whole_hour_reads_in_minutes_in_both_tooltips():
+    ages = [SourceAge(f"yahoo:roster:{A}:9", NOW - timedelta(hours=2), True)]
+    model_ = cockpit([league_view(ages=ages)])
+    model_.data["ttl_s"] = {**model_.data["ttl_s"], "roster": 5400, "free_agents": 90}
+    home = render.home(model_, NOW, "n", BASE)
+    assert "(rosters 90 min, the matchup 20 min, free agents and waivers 90 s," in home
+    page = render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
+    assert 'title="Older than its 90 min cache limit: /h2h-advisor:refresh' in page
