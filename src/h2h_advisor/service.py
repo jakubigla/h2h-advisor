@@ -554,11 +554,14 @@ class Advisor:
         strong: list[str],
         reason: str = "",
         until: date | None = None,
+        target_cats: int | None = None,
     ) -> Envelope:
-        """One matchup's punt and strong categories over the season build, until `until`.
+        """One matchup's punt and strong categories over the season build, and its target
+        (plans ranked by P(at least `target_cats` categories)), until `until`.
 
         Default `until`: the current matchup's last day (a two-week matchup included).
-        Names are checked against the league's scoring categories.
+        Names are checked against the league's scoring categories, the target against
+        their number.
         """
         with self._calling() as call:
             lid = self._resolve(call, league)
@@ -573,6 +576,8 @@ class Advisor:
                 raise ValueError(
                     f"unknown categories {', '.join(unknown)}; this league scores {', '.join(sorted(scored))}"
                 )
+            if target_cats is not None and not 1 <= target_cats <= len(scored):
+                raise ValueError(f"target_cats must be from 1 to {len(scored)}, the categories this league scores")
             stored = notes_store.set_week_build(
                 self._notes_path(),
                 lid,
@@ -581,6 +586,7 @@ class Advisor:
                 reason,
                 self._today(),
                 last_day,
+                target_cats,
             )
             return self._envelope(call, {"week_build": stored, "week_builds": self._week_builds(None)})
 
@@ -621,9 +627,13 @@ class Advisor:
             return self._envelope(call, _streamer_data(options, reason, fas, week.settings, build))
 
     def plan_adds(self, league: str, refresh: bool = False, target_cats: int | None = None) -> Envelope:
-        """Dated add/drop plan for the rest of the week (moves dated today are "do now")."""
+        """Dated add/drop plan for the rest of the week (moves dated today are "do now").
+
+        Without `target_cats`, the league's active week build's target, if it has one.
+        """
         with self._calling() as call:
             lid = self._resolve(call, league)
+            target_cats = target_cats if target_cats is not None else self._week_target(lid)
             week = self._week(call, lid, "rest_of_week", refresh)
             fas = None if week is None else self._week_free_agents(call, lid, week, refresh)
             if week is None or fas is None:
@@ -1850,6 +1860,10 @@ class Advisor:
             self._notes_unreadable(exc)
             return []
 
+    def _week_target(self, lid: str) -> int | None:
+        """The league's active week build's target_cats: what every plan of the matchup ranks by."""
+        return next((b.target_cats for b in self._week_builds(lid)), None)
+
     def _week_builds(self, lid: str | None = None) -> list[notes_store.WeekBuild]:
         """Week builds that count today, one league's or all; unreadable: a notice."""
         try:
@@ -2078,6 +2092,7 @@ class Advisor:
                     fas,
                     pool,
                     self._config.drop_margin,
+                    target_cats=self._week_target(lid),
                     build=build,
                     drop_first=drop_first,
                     parks=week.parks,
@@ -2457,6 +2472,8 @@ def _note_text(note: notes_store.Note, roster: list[RosterEntry], today: date) -
 
 def _week_build_text(build: notes_store.WeekBuild, today: date) -> str:
     lists = [f"{label} {', '.join(cats)}" for label, cats in (("punt", build.punt), ("strong", build.strong)) if cats]
+    if build.target_cats is not None:
+        lists.append(f"plans ranked by the chance of {build.target_cats}+ categories")
     ends = "ends today" if build.until == today else f"until {build.until.isoformat()}"
     parts = [ends, *([build.reason] if build.reason else [])]
     return f"#{build.id} week build: {'; '.join(lists)} ({', '.join(parts)})"

@@ -40,6 +40,7 @@ Lookups, read when you need them:
 | "Who usually beats me in X?" | - | `get_history(league)` |
 | Guidance on a player ("keep him for now", "drop him first") | - | `add_note(kind, player, league, reason, until)`; `list_notes()`, `remove_note(id)` |
 | Categories for this matchup ("this week punt TO", "we can win AST", "we need points") | - | `set_week_build(league, punt, strong, reason)`, then re-read the week |
+| What this matchup is played for ("protect the 5-4", "just win the week") | - | `set_week_build(league, ..., target_cats=N)`, then re-read the week |
 
 `league` is a league name (or a unique part of it) or an id. Status mode shows numbers and
 facts, no moves unless asked. Moves mode always shows both lists, **This week** and
@@ -65,6 +66,10 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
      lowers the real chance is offered).
    - `categories`: every category counts; rank by `delta_expected_cats` (no swap that lowers the
      real expected categories won, every category counted, is offered).
+   - A week build's target (`potential.objective` = `target`, `potential.target_cats` = N): the
+     user plays this matchup for at least N categories. Headline `base_target_prob` -> `target_prob`
+     ("93% to win 5+ as is, 99% with the plan"), with expected categories beside it, and say what
+     the target costs in expected categories when the plan lowers them.
 5. **This week** from `streamers` / `rank_streamers(`, checked against the rules below. With
    more than one add left, the week is a chain: show `potential.moves` (or `plan_adds(`) day by
    day, not only the first stream.
@@ -199,6 +204,13 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   matchup included). It overrides the season build until then (`build.source` = `week`), so
   re-read the week before advising: the engine now chases what the user named. Say what you
   stored and until when. A season-long build is `/h2h-advisor:setup`'s, in config.
+- **Store what the matchup is played for as the week build's target, at once, without asking.**
+  "Protecting the 5-4 matters more than a 6-3" -> `set_week_build(league, ..., target_cats=5)`,
+  with the punt and strong categories the week build already holds (a call replaces the old
+  one; a target alone is a valid week build). "Just win the week" in a categories league -> the
+  majority, 5 of 9. Then every plan of the matchup ranks by the chance of winning at least N
+  categories: the brief's `potential`, `plan_adds` without its own `target_cats`, and the
+  cockpit's to-do. Re-read the week and say what you stored and until when.
 - **Chain the adds; adds left are use-it-or-lose-it.** A streamer whose games are played is
   swapped for whoever fits the next days (Fri add, Sun swap). Show the whole dated chain and how
   many adds it leaves unused; adds left unused while a day with games has an open slot is a gap

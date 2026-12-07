@@ -156,7 +156,7 @@ def test_remove_takes_a_week_build_by_id(home):
 @pytest.mark.parametrize(
     ("punt", "strong", "until", "message"),
     [
-        ([], [], WEEK_END, "at least one category"),
+        ([], [], WEEK_END, "a category to punt or to call strong, or a target_cats"),
         (["TO"], ["TO"], WEEK_END, "both punt and strong"),
         (["TO"], [], TODAY - timedelta(days=1), "already past"),
     ],
@@ -164,6 +164,41 @@ def test_remove_takes_a_week_build_by_id(home):
 def test_bad_week_builds_are_refused(home, punt, strong, until, message):
     with pytest.raises(ValueError, match=message):
         notes.set_week_build(paths.notes_file(), "55501", punt, strong, "", TODAY, until)
+
+
+def test_a_week_build_keeps_its_target_and_may_hold_only_a_target(home):
+    path = paths.notes_file()
+    both = notes.set_week_build(path, "55501", ["TO"], ["AST"], "protect the 5-4", TODAY, WEEK_END, target_cats=5)
+    only = notes.set_week_build(path, "52201", [], [], "just win the week", TODAY, WEEK_END, target_cats=5)
+    assert both.target_cats == only.target_cats == 5 and only.punt == only.strong == ()
+    assert notes.load_week_builds(path) == [both, only]
+    assert json.loads(path.read_text(encoding="utf-8"))["week_builds"][0]["target_cats"] == 5
+
+
+def test_a_week_build_written_before_targets_loads_without_one(home):
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = {"id": 1, "league": "1", "punt": ["TO"], "strong": [], "reason": "",
+           "created": TODAY.isoformat(), "until": WEEK_END.isoformat()}  # fmt: skip
+    path.write_text(json.dumps({"notes": [], "week_builds": [old]}), encoding="utf-8")
+    assert notes.load_week_builds(path)[0].target_cats is None
+
+
+@pytest.mark.parametrize("target", [0, -1, True, 4.5, "5"])
+def test_a_target_that_is_no_whole_number_of_categories_is_refused(home, target):
+    with pytest.raises(ValueError, match="target_cats must be a whole number of categories, at least 1"):
+        notes.set_week_build(paths.notes_file(), "55501", ["TO"], [], "", TODAY, WEEK_END, target_cats=target)
+
+
+@pytest.mark.parametrize("stored", [0, "5", 2.5, False])
+def test_a_bad_stored_target_makes_the_file_unreadable(home, stored):
+    path = paths.notes_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    item = {"id": 1, "league": "1", "punt": ["TO"], "strong": [], "reason": "",
+            "created": TODAY.isoformat(), "until": WEEK_END.isoformat(), "target_cats": stored}  # fmt: skip
+    path.write_text(json.dumps({"notes": [], "week_builds": [item]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="unreadable notes file"):
+        notes.load_week_builds(path)
 
 
 def test_a_write_keeps_keys_another_version_wrote(home):
@@ -196,7 +231,7 @@ def test_a_write_keeps_item_fields_another_version_wrote(home):
     notes.set_week_build(path, "3", ["AST"], [], "", TODAY, WEEK_END)
     notes.remove(path, other.id)
     # the rest is kept; the fields this version reads are written its way (the id "2" comes back a number)
-    assert stored()[1] == note and stored()[2] == build | {"id": 2}
+    assert stored()[1] == note and stored()[2] == build | {"id": 2, "target_cats": None}
     assert "future" not in stored()[other.id + 1]  # a new item carries only this version's fields
 
     # the user's last word replaces the item under a new id: nothing of the old one carries over

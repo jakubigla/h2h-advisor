@@ -248,7 +248,8 @@ def rank_streamers(
     "'do now'; the rest are for planning. A waiver player's move is a claim on the day he "
     "clears (`claim`) or, dated later, a free-agent add if he clears unclaimed (`if_free`). "
     "Pass target_cats (e.g. 6) to rank moves by the chance of winning at least that "
-    "many categories instead of the chance of winning the matchup.",
+    "many categories instead of the chance of winning the matchup; without it, the "
+    "league's week build's target_cats (set_week_build), if it has one.",
 )
 def plan_adds(league: str, refresh: bool = False, target_cats: int | None = None) -> dict[str, Any]:
     return _respond("plan_adds", league=league, refresh=refresh, target_cats=target_cats)
@@ -439,7 +440,10 @@ def remove_note(note_id: int) -> dict[str, Any]:
     "last day it counts; default the matchup's last day. A new one replaces the "
     "league's older one; list_notes lists it and remove_note removes it by id. It "
     "shapes this matchup only: rest-of-season values, upgrades and trades keep the "
-    "season build.",
+    "season build. target_cats (e.g. 5, 'protect the 5-4') ranks every plan for the "
+    "matchup by the chance of winning at least that many categories: the brief's plan, "
+    "plan_adds without its own target_cats and the cockpit's to-do list. A week build "
+    "may hold only a target.",
     idempotent=False,
 )
 def set_week_build(
@@ -448,6 +452,7 @@ def set_week_build(
     strong: list[str] | None = None,
     reason: str = "",
     until: str | None = None,
+    target_cats: int | None = None,
 ) -> dict[str, Any]:
     return _respond(
         "set_week_build",
@@ -456,6 +461,7 @@ def set_week_build(
         strong=list(strong or []),
         reason=reason,
         until=None if until is None else _parse_date(until, "until"),
+        target_cats=target_cats,
     )
 
 

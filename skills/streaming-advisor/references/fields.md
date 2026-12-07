@@ -39,7 +39,10 @@
   expected categories in this week's chase categories; each move's `gain` is in categories, and a plan never
   lowers the real `expected_cats_won`, every category counted, below `base_expected_cats`) or `one_win` (matchup
   win probability; `gain` in probability, with a conceded punt held at its current chance, so the gains can add up
-  to more than `matchup_win_prob` rises; a plan never lowers the real chance).
+  to more than `matchup_win_prob` rises; a plan never lowers the real chance) or `target` (the league's week build
+  has `target_cats`, or `plan_adds(` was given one: it maximised the chance of winning at least `target_cats`
+  categories, `base_target_prob` with no move and `target_prob` after the plan; `gain` in that chance; it may
+  lower `expected_cats_won`, which is the trade the user chose).
 - `streamers` (top 3) or `streamer_reason`; `upgrades` (up to 5); `claims`; `facts` (2-4 ready lines:
   usable games me vs opponent, light days, no-game days, close categories, kept-off-drop-list players,
   "Your notes" - the user's active notes and week build with `#id`, until when and why, and "Only <names>
@@ -74,6 +77,9 @@
   the majority to win, best win chance first; a punt you are winning counts, a conceded one comes last),
   `build` (`punt`, `strong`, `weak`; `source`: `pinned` from config, `inferred`, or `week` while a
   `set_week_build(` override counts), `at_risk_strong`, `adds_left`, `days_left`.
+- A week build (`set_week_build(`, `list_notes(`) holds `punt`, `strong`, `until`, `reason` and
+  `target_cats` (null, or N: every plan of the matchup ranks by the chance of winning at least N
+  categories). "Your notes" names it as "plans ranked by the chance of N+ categories".
 
 ## `opponent_activity` (`daily_brief` per league, `analyze_week(`)
 The opponent's profile, and the adds the week's numbers assume they make. **The headline odds

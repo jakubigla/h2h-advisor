@@ -319,64 +319,82 @@ def _section(heading: str, content: str) -> str:
 # -- shared pieces --------------------------------------------------------------------
 
 
-def _headline(brief: dict[str, Any] | None) -> tuple[str, str, str]:
-    """(what is measured, as is, with the planned moves): the win chance in a one-win league,
-    expected categories won in a categories one; "with moves" is the plan's own total."""
+@dataclass(frozen=True)
+class _Outlook:
+    """The week's outlook on one scale: the win chance in a one-win league, expected
+    categories won in a categories one, and the chance of the week build's target when the
+    plan was ranked by one (``potential.target_cats``)."""
+
+    measured: str
+    as_is: float
+    with_moves: float | None  # the plan's own total; None without a plan
+    top: float  # the scale's end: 1 for a chance, the number of categories otherwise
+
+    @property
+    def percent(self) -> bool:
+        return self.top == 1
+
+    def text(self, value: float | None) -> str:
+        if value is None:
+            return "-"
+        return _pct(value) if self.percent else f"{value:.1f}"
+
+    @property
+    def lean(self) -> str:
+        """ "win" or "lose": where the outlook ends, with the plan's moves when there is a plan."""
+        end = self.as_is if self.with_moves is None else self.with_moves
+        return "win" if end >= self.top / 2 else "lose"
+
+    def scale(self) -> tuple[str, str, str]:
+        return ("0%", "50%", "100%") if self.percent else ("0", f"{self.top / 2:g}", f"{self.top:g}")
+
+
+def _outlook(brief: dict[str, Any] | None) -> _Outlook | None:
     data = (brief or {}).get("analysis")
     if data is None:
-        return "Outlook", "-", "-"
+        return None
     plan = brief["potential"] if brief else None
+    if plan is not None and plan.target_cats is not None:
+        return _Outlook(f"Chance of {plan.target_cats}+ categories", plan.base_target_prob, plan.target_prob, 1)
     if data["objective"] == "one_win":
-        return "Win chance", _pct(data["matchup_win_prob"]), _pct(plan.matchup_win_prob) if plan else "-"
-    return "Expected categories", f"{data['expected_cats_won']:.1f}", f"{plan.expected_cats_won:.1f}" if plan else "-"
+        return _Outlook("Win chance", data["matchup_win_prob"], plan.matchup_win_prob if plan else None, 1)
+    n = len(data["analysis"].categories) or 1
+    return _Outlook("Expected categories", data["expected_cats_won"], plan.expected_cats_won if plan else None, n)
+
+
+def _headline(brief: dict[str, Any] | None) -> tuple[str, str, str]:
+    """(what is measured, as is, with the planned moves); "with moves" is the plan's own total."""
+    o = _outlook(brief)
+    return ("Outlook", "-", "-") if o is None else (o.measured, o.text(o.as_is), o.text(o.with_moves))
 
 
 def _leaning(brief: dict[str, Any] | None) -> str:
-    """ "win" or "lose": where the outlook ends, with the plan's moves when there is a plan,
-    against half the track; "" without a week analysis."""
-    data = (brief or {}).get("analysis")
-    if data is None:
-        return ""
-    plan = brief["potential"] if brief else None
-    if data["objective"] == "one_win":
-        end = plan.matchup_win_prob if plan else data["matchup_win_prob"]
-        return "win" if end >= 0.5 else "lose"
-    n = len(data["analysis"].categories) or 1
-    end = plan.expected_cats_won if plan else data["expected_cats_won"]
-    return "win" if end >= n / 2 else "lose"
+    """ "win" or "lose" (``_Outlook.lean``); "" without a week analysis."""
+    o = _outlook(brief)
+    return "" if o is None else o.lean
 
 
 def _meter(brief: dict[str, Any] | None) -> str:
-    """The outlook on one track: 0 to 100% win chance in a one-win league, 0 to the number of
-    categories in a categories one; a line at half, a hollow dot as is, a filled one with the
-    plan's moves and the span between them."""
-    data = (brief or {}).get("analysis")
-    measured, as_is, with_moves = _headline(brief)
-    if data is None:
-        return f'<span class="small muted">{_e(measured)}: no week analysis in the cache</span>'
-    plan = brief["potential"] if brief else None
-    if data["objective"] == "one_win":
-        top, low, half = "100%", "0%", "50%"
-        start = data["matchup_win_prob"]
-        end = plan.matchup_win_prob if plan else None
-    else:
-        n = len(data["analysis"].categories) or 1
-        top, low, half = str(n), "0", f"{n / 2:g}"
-        start = data["expected_cats_won"] / n
-        end = plan.expected_cats_won / n if plan else None
-    a, b = _at(start), None if end is None else _at(end)
+    """The outlook on one track (``_Outlook``'s scale); a line at half, a hollow dot as is,
+    a filled one with the plan's moves and the span between them."""
+    o = _outlook(brief)
+    if o is None:
+        return '<span class="small muted">Outlook: no week analysis in the cache</span>'
+    a = _at(o.as_is / o.top)
+    b = None if o.with_moves is None else _at(o.with_moves / o.top)
     marks = ['<i class="track"></i><i class="mid at-50"></i>']
     if b is not None:
         marks.append(f'<i class="span at-{min(a, b)} w-{abs(b - a)}"></i>')
     marks.append(f'<i class="dot asis at-{a}"></i>')
     if b is not None:
         marks.append(f'<i class="dot moves at-{b}"></i>')
-    lean = _leaning(brief)
+    measured, as_is, with_moves = o.measured, o.text(o.as_is), o.text(o.with_moves)
+    low, half, top = o.scale()
     return (
         f'<div class="mhead"><span class="small muted">{_e(measured)}</span>'
         f'<span class="num muted">{_e(as_is)}</span><span class="muted">to</span>'
-        f'<span class="num with {lean}">{_e(with_moves)}</span></div>'
-        f'<div class="meter {lean}" role="img" aria-label="{_e(measured)} {_e(as_is)} as is, {_e(with_moves)} '
+        f'<span class="num with {o.lean}">{_e(with_moves)}</span></div>'
+        f'<div class="meter {o.lean}" role="img" aria-label="{_e(measured)} {_e(as_is)} as is, {_e(with_moves)} '
         f'with the planned moves">{"".join(marks)}</div>'
         f'<div class="scale small muted"><span>{low}</span><span>{half}</span><span>{top}</span></div>'
     )
@@ -810,7 +828,9 @@ def _trades(trades: dict[str, Any] | None) -> str:
 def _notes(league: dict[str, Any], today: date) -> str:
     lines = []
     for b in league["week_builds"]:
-        cats = "; ".join(f"{label} {', '.join(c)}" for label, c in (("punt", b.punt), ("strong", b.strong)) if c)
+        parts = [f"{label} {', '.join(c)}" for label, c in (("punt", b.punt), ("strong", b.strong)) if c]
+        parts += [f"plans ranked by the chance of {b.target_cats}+ categories"] if b.target_cats is not None else []
+        cats = "; ".join(parts)
         lines.append(f"#{b.id} week build: {cats}, until {b.until.isoformat()}{f' ({b.reason})' if b.reason else ''}")
     for n in league["notes"]:
         action = "keep" if n.kind == "keep" else "drop first"

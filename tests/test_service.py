@@ -1981,6 +1981,40 @@ def test_unreadable_notes_leave_the_season_build_with_a_notice(make):
     assert any(n.startswith("notes ignored") for n in env.notices)
 
 
+def test_a_week_builds_target_ranks_every_plan_of_the_matchup_until_it_ends(make):
+    rig = make()
+    plain = rig.advisor.plan_adds(A).data["plan"]
+    assert plain.objective != "target" and plain.target_cats is None
+    until = date(2026, 11, 26)  # a day before the matchup ends, so the plan still has days after it
+    wb = rig.advisor.set_week_build(A, punt=[], strong=[], reason="5-4", until=until, target_cats=5).data["week_build"]
+    assert wb.target_cats == 5 and wb.punt == wb.strong == ()
+    plan = rig.advisor.plan_adds(A).data["plan"]
+    assert plan.objective == "target" and plan.target_cats == 5
+    assert plan.base_target_prob is not None and plan.target_prob is not None
+    brief = rig.advisor.daily_brief([A], horizon="rest_of_week").data["leagues"][A]
+    assert brief["potential"].objective == "target" and brief["potential"].target_cats == 5
+    assert brief["potential"].target_prob == plan.target_prob
+    noted = next(f for f in brief["facts"] if f.startswith("Your notes"))
+    assert f"#{wb.id} week build: plans ranked by the chance of 5+ categories (until " in noted
+    # an explicit target wins; another league is untouched
+    assert rig.advisor.plan_adds(A, target_cats=6).data["plan"].target_cats == 6
+    assert rig.advisor.plan_adds(B).data["plan"].target_cats is None
+    # the cockpit's view is the brief's, so its plan follows the target too
+    cockpit = next(lg for lg in rig.advisor.cockpit().data["leagues"] if lg["league_id"] == A)
+    assert cockpit["brief"]["potential"].target_cats == 5
+    rig.clock.advance(days=2)  # past its until: the league's own objective is back
+    assert rig.advisor.plan_adds(A).data["plan"].target_cats is None
+
+
+def test_a_week_build_target_must_be_one_of_the_leagues_category_counts(make):
+    rig = make()
+    for bad in (0, 10):
+        with pytest.raises(ValueError, match="target_cats must be from 1 to 9, the categories this league scores"):
+            rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=bad)
+    assert rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=9).data["week_build"].target_cats == 9
+    assert rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=1).data["week_build"].target_cats == 1
+
+
 def test_week_build_without_settings_needs_an_until(make):
     rig = make(World(errors={("settings", A): ParseError("yahoo", "no table")}))
     with pytest.raises(ValueError, match="give until"):
