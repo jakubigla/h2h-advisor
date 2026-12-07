@@ -39,7 +39,8 @@ Lookups, read when you need them:
 | A roster, the opponent's, free agents | - | `get_roster(league, team="me" or "opponent")`, `get_free_agents(league)` |
 | "Who usually beats me in X?" | - | `get_history(league)` |
 | Guidance on a player ("keep him for now", "drop him first") | - | `add_note(kind, player, league, reason, until)`; `list_notes()`, `remove_note(id)` |
-| Categories for this matchup ("this week punt TO", "we can win AST", "we need points") | - | `set_week_build(league, punt, strong, reason)`, then re-read the week |
+| Categories for this matchup ("this week punt TO", "we can win AST", "we need points") | - | `set_week_build(league, punt, strong, reason)` (a stored target is kept), then re-read the week |
+| What this matchup is played for ("protect the 5-4", "just win the week") | - | `set_week_build(league, ..., target_cats=N)` (`target_cats=0` clears it), then re-read the week |
 
 `league` is a league name (or a unique part of it) or an id. Status mode shows numbers and
 facts, no moves unless asked. Moves mode always shows both lists, **This week** and
@@ -65,6 +66,10 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
      lowers the real chance is offered).
    - `categories`: every category counts; rank by `delta_expected_cats` (no swap that lowers the
      real expected categories won, every category counted, is offered).
+   - A week build's target (`potential.objective` = `target`, `potential.target_cats` = N): the
+     user plays this matchup for at least N categories. Headline `base_target_prob` -> `target_prob`
+     ("93% to win 5+ as is, 99% with the plan"), with expected categories beside it, and say what
+     the target costs in expected categories when the plan lowers them.
 5. **This week** from `streamers` / `rank_streamers(`, checked against the rules below. With
    more than one add left, the week is a chain: show `potential.moves` (or `plan_adds(`) day by
    day, not only the first stream.
@@ -197,8 +202,18 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
   we lose TO but can win AST, and need points" -> `set_week_build(league, punt=["TO"],
   strong=["AST", "PTS"], reason=...)`; `until` defaults to the matchup's last day (a two-week
   matchup included). It overrides the season build until then (`build.source` = `week`), so
-  re-read the week before advising: the engine now chases what the user named. Say what you
+  re-read the week before advising: the engine now chases what the user named. A call replaces
+  the league's week build but keeps its target: leave `target_cats` out to keep it. Say what you
   stored and until when. A season-long build is `/h2h-advisor:setup`'s, in config.
+- **Store what the matchup is played for as the week build's target, at once, without asking.**
+  "Protecting the 5-4 matters more than a 6-3" -> `set_week_build(league, ..., target_cats=5)`,
+  with the punt and strong categories the week build already holds (a call replaces those; a
+  target alone is a valid week build). A later punt call leaves `target_cats` out and keeps the
+  target. Change it only when the user does: "go for the 6-3" -> 6, "forget the 5-4" -> 0,
+  which clears it. "Just win the week" in a categories league -> the majority, 5 of 9. Then
+  every plan of the matchup ranks by the chance of winning at least N categories: the brief's
+  `potential`, `plan_adds` without its own `target_cats`, and the cockpit's to-do and Add plan.
+  Re-read the week and say what you stored and until when.
 - **Chain the adds; adds left are use-it-or-lose-it.** A streamer whose games are played is
   swapped for whoever fits the next days (Fri add, Sun swap). Show the whole dated chain and how
   many adds it leaves unused; adds left unused while a day with games has an open slot is a gap
@@ -228,7 +243,7 @@ group it belongs to (or a new group). Keep it to a line or two; put lookups in `
 - **A sit-only turnover chase needs TO in play: un-punt it with `set_week_build`.** A punted
   category at or below 50% earns no sit. When TO is punted for the season but a swing this week
   (roughly 25-50%) and the counting categories you lead are safe, store a week build without the
-  TO punt and re-read the week, so the engine weighs the sits. `sits` is scored without the
+  TO punt (its target is kept) and re-read the week, so the engine weighs the sits. `sits` is scored without the
   planned adds; when both exist, the facts say so.
 
 **Waivers**

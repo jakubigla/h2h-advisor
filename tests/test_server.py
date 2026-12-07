@@ -287,13 +287,26 @@ def test_every_tool_maps_parameters_to_the_advisor(stub):
             "set_week_build",
             {"league": "Hoops", "punt": ["TO"], "strong": ["AST", "PTS"], "until": "2026-12-13"},
             "set_week_build",
-            {"league": "Hoops", "punt": ["TO"], "strong": ["AST", "PTS"], "reason": "", "until": date(2026, 12, 13)},
+            {
+                "league": "Hoops",
+                "punt": ["TO"],
+                "strong": ["AST", "PTS"],
+                "reason": "",
+                "until": date(2026, 12, 13),
+                "target_cats": None,
+            },
         ),
         (
             "set_week_build",
             {"league": "Hoops", "punt": ["TO"]},
             "set_week_build",
-            {"league": "Hoops", "punt": ["TO"], "strong": [], "reason": "", "until": None},
+            {"league": "Hoops", "punt": ["TO"], "strong": [], "reason": "", "until": None, "target_cats": None},
+        ),
+        (
+            "set_week_build",
+            {"league": "Hoops", "target_cats": 5},
+            "set_week_build",
+            {"league": "Hoops", "punt": [], "strong": [], "reason": "", "until": None, "target_cats": 5},
         ),
     ]
     for tool, arguments, method, expected in cases:

@@ -50,11 +50,13 @@ class Note:
 
 @dataclass(frozen=True)
 class WeekBuild:
-    """Punt and strong categories for one league's matchup, over its season build.
+    """Punt and strong categories for one league's matchup, over its season build, and
+    the matchup's target.
 
     "This week we lose TO and can win AST": the opponent, not the season, decides
-    which categories are worth chasing. It stops counting after `until`, the
-    matchup's last day unless the user says otherwise.
+    which categories are worth chasing. "Protect the 5-4": `target_cats` ranks every
+    plan for the matchup by the chance of winning at least that many categories. It
+    stops counting after `until`, the matchup's last day unless the user says otherwise.
     """
 
     id: int  # shares the notes' ids, so remove_note names either
@@ -64,6 +66,7 @@ class WeekBuild:
     reason: str
     created: date
     until: date
+    target_cats: int | None = None  # rank plans by P(at least this many categories)
 
     def counts_on(self, today: date) -> bool:
         return today <= self.until
@@ -115,11 +118,21 @@ def load_week_builds(path: Path) -> list[WeekBuild]:
                 reason=item.get("reason", ""),
                 created=date.fromisoformat(item["created"]),
                 until=date.fromisoformat(item["until"]),
+                target_cats=_target(item.get("target_cats")),
             )
             for item in raw.get("week_builds", [])
         ]
     except (ValueError, KeyError, TypeError) as e:
         raise ValueError(f"unreadable notes file {path}: {e}") from e
+
+
+def _target(value: Any) -> int | None:
+    """A stored target: None, or a whole number of categories, at least 1."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"target_cats must be a whole number of categories, at least 1, not {value!r}")
+    return value
 
 
 def active(path: Path, today: date, league_id: str | None = None) -> list[Note]:
@@ -175,15 +188,17 @@ def set_week_build(
     reason: str,
     today: date,
     until: date,
+    target_cats: int | None = None,
 ) -> WeekBuild:
     """Store a league's week build; it replaces the league's older one.
 
-    Category names are stored as given (the caller checks them against the league).
-    Expired notes and week builds are pruned on every write.
+    Category names and the target are stored as given (the caller checks them against
+    the league's categories). Expired notes and week builds are pruned on every write.
     """
     punt_t, strong_t = tuple(dict.fromkeys(punt)), tuple(dict.fromkeys(strong))
-    if not punt_t and not strong_t:
-        raise ValueError("a week build needs at least one category to punt or to call strong")
+    target = _target(target_cats)
+    if not punt_t and not strong_t and target is None:
+        raise ValueError("a week build needs a category to punt or to call strong, or a target_cats")
     both = sorted(set(punt_t) & set(strong_t))
     if both:
         raise ValueError(f"{', '.join(both)} cannot be both punt and strong")
@@ -197,6 +212,7 @@ def set_week_build(
         reason=reason.strip(),
         created=today,
         until=until,
+        target_cats=target,
     )
     kept = [b for b in builds if b.counts_on(today) and b.league != league]
     _save(path, [n for n in existing if n.counts_on(today)], [*kept, build])

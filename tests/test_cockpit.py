@@ -1291,3 +1291,40 @@ def test_a_limit_that_is_no_whole_hour_reads_in_minutes_in_both_tooltips():
     assert "(rosters 90 min, the matchup 20 min, free agents and waivers 90 s," in home
     page = render.league(model_, model_.data["leagues"][0], NOW, "n", BASE)
     assert 'title="Older than its 90 min cache limit: /h2h-advisor:refresh' in page
+
+
+def test_a_plan_ranked_by_a_target_shows_the_targets_chance_on_the_meter_and_figures():
+    brief = full_brief()
+    brief["potential"] = replace(
+        brief["potential"], objective="target", target_cats=5, base_target_prob=0.934, target_prob=0.987
+    )
+    build = WeekBuild(2, A, (), (), "protect the 5-4", WED, date(2026, 11, 29), target_cats=5)
+    view = league_view(brief=brief, week_builds=[build])
+    model_ = cockpit([view])
+    home, page = render.home(model_, NOW, "n", BASE), render.league(model_, view, NOW, "n", BASE)
+    assert '<span class="small muted">Chance of 5+ categories</span><span class="num muted">93%</span>' in home
+    assert '<span class="num with win">99%</span>' in home
+    assert 'class="dot asis at-93"' in home and 'class="dot moves at-99"' in home
+    assert "<span>0%</span><span>50%</span><span>100%</span>" in home
+    assert "<dt>Chance of 5+ categories</dt>" in page and ">99%</span>" in page
+    assert "#2 week build: plans ranked by the chance of 5+ categories, until 2026-11-29 (protect the 5-4)" in page
+    # the Add plan names the target and reads each move's gain as points of its chance
+    p = brief["potential"]
+    assert (
+        f"Chance of 5+ categories 93% as is, 99% with these moves (the week build&#x27;s target; expected "
+        f"categories {p.base_expected_cats:.1f} as is, {p.expected_cats_won:.1f} with them); adds left {p.adds_left}."
+    ) in page
+    assert f'<span class="b win">{p.moves[0].gain * 100:+.0f} pts</span>' in page
+    assert f"Expected categories {p.base_expected_cats:.1f} as is" not in page
+    # without a target the same league reads expected categories
+    plain = render.home(cockpit([league_view()]), NOW, "n", BASE)
+    assert "Expected categories" in plain and "Chance of" not in plain
+
+
+def test_a_target_the_plan_misses_leans_lose():
+    brief = full_brief("one_win")
+    brief["potential"] = replace(
+        brief["potential"], objective="target", target_cats=6, base_target_prob=0.30, target_prob=0.45
+    )
+    home = render.home(cockpit([league_view(brief=brief)]), NOW, "n", BASE)
+    assert '<span class="num with lose">45%</span>' in home and "Win chance" not in home
