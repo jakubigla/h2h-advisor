@@ -115,7 +115,7 @@ BUSY_NOTICE = "browser busy in another session; showing cached data"
 # A cache-only Advisor (the cockpit's) loads no page: what is not fresh is shown as cached.
 CACHE_ONLY_NOTICE = (
     "the cockpit shows cached data and loads no pages: for fresher data run /h2h-advisor:refresh in "
-    "Claude Code or h2h-advisor refresh in a terminal, or ask Claude for the brief"
+    "Claude Code or h2h-advisor refresh in a terminal, then reload"
 )
 COCKPIT_TRADES = 10  # trade ideas per league in the cockpit, as find_trades gives by default
 # The server cannot know where the plugin is installed, so the path stays a placeholder.

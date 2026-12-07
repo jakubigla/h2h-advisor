@@ -1,5 +1,5 @@
 ---
-description: Fill h2h-advisor's cache for every league (briefs and trade ideas) through the guarded browser, without spending tokens on the answers
+description: Fill h2h-advisor's cache for every league (briefs and trade ideas) through the guarded browser, without spending tokens on the answers, then generate the cockpit
 allowed-tools: ["Bash(uv run --directory ${CLAUDE_PLUGIN_ROOT} h2h-advisor refresh)"]
 disable-model-invocation: true
 ---

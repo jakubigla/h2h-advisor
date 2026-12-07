@@ -63,12 +63,14 @@ def _parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="save a page's HTML for parser work")
     discover.add_argument("url")
     discover.add_argument("--headless", action="store_true")
-    cockpit = sub.add_parser("cockpit", help="open the cockpit: every league on one local page, from the cache")
+    cockpit = sub.add_parser(
+        "cockpit", help="open the cockpit: every league on one local page, as the last refresh generated it"
+    )
     cockpit.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
     sub.add_parser(
         "refresh",
         help="load every league's brief and trade ideas into the cache through the guarded browser "
-        "(what is past its cache age), as the tools do",
+        "(what is past its cache age), as the tools do, then generate the cockpit",
     )
     return parser
 

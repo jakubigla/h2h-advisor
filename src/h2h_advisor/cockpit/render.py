@@ -41,23 +41,21 @@ from h2h_advisor.service import Envelope, SourceAge, TodoItem
 
 TITLE = "h2h-advisor cockpit"
 READ_ONLY = (
-    "Read-only: this page reads only h2h-advisor's local cache, notes and config. It never opens "
-    "Chrome or loads a page from Yahoo, Basketball Monster or ESPN, and changes nothing anywhere. "
+    "Read-only: this page shows what the last refresh generated from h2h-advisor's local cache, "
+    "notes and config. It never opens Chrome or loads a page from Yahoo, Basketball Monster or "
+    "ESPN, and changes nothing anywhere. "
     "Every move on it is yours to make by hand on Yahoo."
 )
 EMPTY = (
-    "Nothing is cached yet. Run /h2h-advisor:refresh in Claude Code or h2h-advisor refresh in a "
-    "terminal (or ask Claude for the daily brief), then reload this page."
+    "Nothing was cached when the cockpit was generated. Run /h2h-advisor:refresh in Claude Code "
+    "or h2h-advisor refresh in a terminal, then reload this page."
 )
 NOT_GENERATED_HINT = (
     "The cockpit shows only what a refresh generated: run /h2h-advisor:refresh in Claude Code "
     "or h2h-advisor refresh in a terminal, then reload this page."
 )
 NO_WEEK = "No week analysis from the cache: the notices below say what is missing."
-NOT_SCANNED = (
-    "Not scanned yet: ask Claude for trade ideas in this league, or run /h2h-advisor:refresh "
-    "(h2h-advisor refresh in a terminal), then reload this page."
-)
+NOT_SCANNED = "Not scanned yet: run /h2h-advisor:refresh (h2h-advisor refresh in a terminal), then reload this page."
 SITE_NAMES = {"yahoo": "Yahoo", "bbm": "Basketball Monster"}
 OBJECTIVES = {"one_win": "one win: a majority of categories", "categories": "every category counts"}
 BUILD_SOURCES = {"pinned": "season, from config", "inferred": "season, inferred", "week": "this week's", "none": "none"}

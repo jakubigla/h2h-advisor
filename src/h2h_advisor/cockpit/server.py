@@ -12,8 +12,10 @@
 - The model is ``model.Snapshot``: what the last ``h2h-advisor refresh`` generated, re-read
   when the file changes. A request only renders it, in milliseconds, and never analyses; with
   no usable snapshot it answers a page saying so and how to generate one.
-- Its state (pid, port, token, started) goes to ``paths.cockpit_file()`` (mode 0600); it exits
-  after ``IDLE_S`` without a request, or on SIGTERM, and removes the file either way.
+- Its state (pid, port, token, started, version) goes to ``paths.cockpit_file()`` (mode 0600);
+  it exits after ``IDLE_S`` without a request, or on SIGTERM, and removes the file either way.
+  A request answered with "another version's snapshot" does not count: after an update the
+  launcher replaces a server of the old version, and reloads alone never keep one alive.
 - ``/ping?nonce=<n>`` needs no prefix: it answers ``proof(token, n)``, an HMAC, so the launcher
   learns the server holds the token without sending it.
 - It logs no request line, since the path carries the token.
@@ -57,6 +59,7 @@ class ServerState:
     port: int
     token: str
     started: str  # ISO-8601
+    version: str = ""  # the package version that serves; "" from a server older than the field
 
     @property
     def url(self) -> str:
@@ -81,7 +84,9 @@ def write_state(path: Path, state: ServerState) -> None:
 def read_state(path: Path) -> ServerState | None:
     try:
         raw = json.loads(path.read_text())
-        return ServerState(int(raw["pid"]), int(raw["port"]), str(raw["token"]), str(raw["started"]))
+        return ServerState(
+            int(raw["pid"]), int(raw["port"]), str(raw["token"]), str(raw["started"]), str(raw.get("version", ""))
+        )
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -202,14 +207,15 @@ class Handler(BaseHTTPRequestHandler):
         if page is None:
             self._refuse()
             return
-        self.server.last_request = time.monotonic()
+        snapshot = self.server.snapshot
+        generated = snapshot.get()  # reads what a refresh saved; never analyses
+        if snapshot.reason != model.OTHER_VERSION:  # reloads keep no stranded old server alive
+            self.server.last_request = time.monotonic()
         base = self.server.prefix
         match = LEAGUE_PATH.fullmatch(page)
         if page != "/" and match is None:
             self._message(HTTPStatus.NOT_FOUND, "Not found", NOT_FOUND, base=base)
             return
-        snapshot = self.server.snapshot
-        generated = snapshot.get()  # reads what a refresh saved; never analyses
         now, nonce = self.server.now(), _nonce()
         if generated is None:
             self._send(HTTPStatus.OK, render.not_generated(snapshot.reason, nonce, base), nonce=nonce)
@@ -247,7 +253,9 @@ FORBIDDEN = (
     "or by asking Claude to open it."
 )
 NOT_FOUND = "There is no page here."
-NO_LEAGUE = "The cache lists no league by that id. Run /h2h-advisor:refresh (or h2h-advisor refresh), then reload."
+NO_LEAGUE = (
+    "The last refresh generated no league by that id. Run /h2h-advisor:refresh (or h2h-advisor refresh), then reload."
+)
 READ_ONLY_METHODS = "The cockpit only reads: it answers GET and HEAD, and changes nothing."
 
 
@@ -281,7 +289,7 @@ def main(idle_s: float = IDLE_S) -> int:
     """The detached server process: bind, record the state file, serve until idle."""
     signal.signal(signal.SIGTERM, _stop)  # a logout or a kill still removes the state file
     httpd = CockpitServer(secrets.token_urlsafe(32))
-    state = ServerState(os.getpid(), httpd.port, httpd.token, datetime.now(UTC).isoformat())
+    state = ServerState(os.getpid(), httpd.port, httpd.token, datetime.now(UTC).isoformat(), model.version())
     path = paths.cockpit_file()
     try:
         write_state(path, state)

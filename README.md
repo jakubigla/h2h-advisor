@@ -62,9 +62,11 @@ claude plugin install h2h-advisor@h2h-advisor
 you through logging in to Yahoo (and Basketball Monster if you use it), finds your leagues and
 writes your config, asking before each step.
 
-**4.** Ask: *"how am I doing in all my leagues?"*
+**4.** Run `/h2h-advisor:refresh`. It loads every league into the cache without spending tokens
+and generates the cockpit.
 
-**5.** Ask: *"open the cockpit"*.
+**5.** Ask: *"how am I doing in all my leagues?"*, or *"open the cockpit"* to see every league on
+one page as that refresh left it.
 
 Using Claude Desktop, or want the details? See [Install](docs/guide/install.md).
 
@@ -81,7 +83,8 @@ categories it moves and the adds you would have left. You make every move and of
 in Yahoo yourself. [More you can ask](docs/guide/asking.md).
 
 **Slash commands** in Claude Code: `/h2h-advisor:refresh` fills the cache for every league
-without spending tokens on answers, `/h2h-advisor:cockpit` opens the cockpit, `/h2h-advisor:login`
+without spending tokens on answers and generates the cockpit, `/h2h-advisor:cockpit` opens what
+the last refresh generated, `/h2h-advisor:login`
 logs you in again, and `/h2h-advisor:setup` changes your settings.
 
 ## Why h2h-advisor
@@ -93,7 +96,7 @@ logs you in again, and `/h2h-advisor:setup` changes your settings.
     <td width="33%" valign="top"><b>🗄️ Cached</b><br><sub>Matchups and rosters for 20 min, free agents 60 min, daily projections 3 h, rest-of-season 12 h, settings 7 days. A repeat question opens no browser.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><b>🏀 All leagues in one prompt</b><br><sub>One call covers the week outlook, top streamers, upgrades and waiver claims for every league, and the cockpit shows them all on one local page with one to-do list.</sub></td>
+    <td valign="top"><b>🏀 All leagues in one prompt</b><br><sub>One call covers the week outlook, top streamers, upgrades and waiver claims for every league, and the cockpit, which each refresh generates, shows them all on one local page with one to-do list.</sub></td>
     <td valign="top"><b>📅 This week vs Long-term</b><br><sub>Streaming options for the days left are kept apart from rest-of-season upgrades.</sub></td>
     <td valign="top"><b>🎯 Plays your format</b><br><sub>Ranks moves by expected categories won, or by the chance of winning the matchup in One Win leagues. Respects your build and never-drop list.</sub></td>
   </tr>
