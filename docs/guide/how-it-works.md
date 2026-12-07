@@ -12,8 +12,10 @@ flowchart LR
     chrome -.->|"projections = bbm"| bbm["Basketball Monster"]
     advisor -->|"plain GET"| espn["ESPN public API<br>schedule · game logs"]
     refresh["/h2h-advisor:refresh or h2h-advisor refresh<br>(no Claude analysis)"] --> advisor
-    cache --> cached["Cache-only advisor<br>no browser · no ESPN"]
-    cached --> cockpit["Cockpit page<br>127.0.0.1 · your browser"]
+    refresh --> cached["Cache-only advisor<br>no browser · no ESPN"]
+    cache --> cached
+    cached --> snapshot["Generated cockpit<br>cockpit-model.pickle"]
+    snapshot --> cockpit["Cockpit page<br>127.0.0.1 · your browser"]
 ```
 
 Claude calls a tool. The advisor answers from the cache when it is fresh. Otherwise it loads
@@ -24,12 +26,13 @@ projection pages and the games table of its daily pages. Then it projects the re
 from those projections and the games each player has left, and ranks the moves. Only one Claude session drives the browser at a time.
 Other sessions answer from the cache.
 
-The cockpit is a separate process with its own advisor, one that has no browser and no ESPN
-source. It runs the same brief and trade analysis on whatever the cache holds, marks every
-source past its cache time as stale, and serves the result as plain HTML on 127.0.0.1.
-Because it never opens Chrome, it never competes with a Claude session for the browser or uses
-up a daily page cap. A refresh (`/h2h-advisor:refresh`, or `h2h-advisor refresh` in a terminal)
-is the other way round: the tools' own advisor, guard and caps, run to fill the cache.
+A refresh (`/h2h-advisor:refresh`, or `h2h-advisor refresh` in a terminal) runs the tools' own
+advisor, guard and caps to fill the cache, then generates the cockpit: an advisor with no
+browser and no ESPN source runs the same brief and trade analysis on what the cache holds,
+marks every source past its cache time as stale, and saves the result. The cockpit is a
+separate process that only serves that saved result as plain HTML on 127.0.0.1, so it answers
+at once and never analyses, opens Chrome, competes with a Claude session for the browser or
+uses up a daily page cap.
 
 ESPN is read outside the browser, with no login and nothing about you. Besides the Yahoo-mode
 schedule, its public game logs give one signal. Projections lag a role change, so a player

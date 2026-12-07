@@ -9,10 +9,12 @@
   opponent, trade ideas ("not scanned yet" without them), notes, facts and each source's age.
 
 A data age is the oldest *live* source's (``SOURCES``: what moves during a matchup, such as
-rosters), so a weekly history cached for days never reads as an old refresh. A stale source
-(the tools' ``stale``) is "due for refresh" when it is past its cache limit (the config's
-``ttl_s``, in ``model.data["ttl_s"]``), else "not loaded": never fetched, its site needs
-login, or its last load failed.
+rosters), so a weekly history cached for days never reads as an old refresh. Ages and tags
+are judged when the page is served, not when the refresh generated the snapshot: a source is
+"due for refresh" when its age now is past its cache limit (the config's ``ttl_s``, in
+``model.data["ttl_s"]``), whatever the refresh's ``stale`` flag said; else "not loaded" when
+the refresh saw it stale (never fetched, its site needs login, or its last load failed); else
+"fresh".
 
 Every page has a league switcher. Every link is built from ``base``, the start's
 ``/s/<token>/`` prefix, so it stays inside it; a refusal (``message`` without ``base``)
@@ -41,19 +43,21 @@ from h2h_advisor.service import Envelope, SourceAge, TodoItem
 
 TITLE = "h2h-advisor cockpit"
 READ_ONLY = (
-    "Read-only: this page reads only h2h-advisor's local cache, notes and config. It never opens "
-    "Chrome or loads a page from Yahoo, Basketball Monster or ESPN, and changes nothing anywhere. "
+    "Read-only: this page shows what the last refresh generated from h2h-advisor's local cache, "
+    "notes and config. It never opens Chrome or loads a page from Yahoo, Basketball Monster or "
+    "ESPN, and changes nothing anywhere. "
     "Every move on it is yours to make by hand on Yahoo."
 )
 EMPTY = (
-    "Nothing is cached yet. Run /h2h-advisor:refresh in Claude Code or h2h-advisor refresh in a "
-    "terminal (or ask Claude for the daily brief), then reload this page."
+    "Nothing was cached when the cockpit was generated. Run /h2h-advisor:refresh in Claude Code "
+    "or h2h-advisor refresh in a terminal, then reload this page."
+)
+NOT_GENERATED_HINT = (
+    "The cockpit shows only what a refresh generated: run /h2h-advisor:refresh in Claude Code "
+    "or h2h-advisor refresh in a terminal, then reload this page."
 )
 NO_WEEK = "No week analysis from the cache: the notices below say what is missing."
-NOT_SCANNED = (
-    "Not scanned yet: ask Claude for trade ideas in this league, or run /h2h-advisor:refresh "
-    "(h2h-advisor refresh in a terminal), then reload this page."
-)
+NOT_SCANNED = "Not scanned yet: run /h2h-advisor:refresh (h2h-advisor refresh in a terminal), then reload this page."
 SITE_NAMES = {"yahoo": "Yahoo", "bbm": "Basketball Monster"}
 OBJECTIVES = {"one_win": "one win: a majority of categories", "categories": "every category counts"}
 BUILD_SOURCES = {"pinned": "season, from config", "inferred": "season, inferred", "week": "this week's", "none": "none"}
@@ -276,6 +280,11 @@ def _page(title: str, body: str, nonce: str, base: str | None, tabs: str = "", l
     )
 
 
+def not_generated(reason: str, nonce: str, base: str) -> str:
+    """The page served while no usable snapshot exists: why, and how to generate one."""
+    return message("Nothing to show yet", f"{reason} {NOT_GENERATED_HINT}", nonce, base)
+
+
 def message(title: str, text: str, nonce: str, base: str | None = None) -> str:
     return _page(title, f'<section class="wrap"><h1>{_e(title)}</h1><p>{_e(text)}</p></section>', nonce, base)
 
@@ -475,11 +484,11 @@ class _Limits:
         return cls(now, model.data["ttl_s"], model.data["projections"] == "bbm")
 
     def due(self, age: SourceAge) -> bool:
-        """Stale because it is past its cache limit (else stale for want of a load)."""
+        """Past its cache limit now, when the page is served: a source fresh when the refresh
+        generated the snapshot comes due as the snapshot ages."""
         key = _source(age)[0]
         return (
-            age.stale
-            and age.fetched_at is not None
+            age.fetched_at is not None
             and key is not None
             and (self.now - age.fetched_at).total_seconds() > self.ttl_s[key]
         )
@@ -510,7 +519,7 @@ def _stale_tags(ages: list[SourceAge], limits: _Limits) -> str:
 
 
 def _age_flag(ages: list[SourceAge], limits: _Limits) -> str:
-    """Fresh only when some data was read and none of it is stale."""
+    """Fresh only when some data was read and none of it is due or not loaded now."""
     return _stale_tags(ages, limits) or (_tag("fresh", "ok") if ages else _tag("no data", "warn"))
 
 
@@ -571,6 +580,13 @@ def _fact(term: str, value: str) -> str:
     return f"<div><dt>{_e(term)}</dt><dd>{value}</dd></div>"
 
 
+def _generated_fact(generated_at: datetime | None, now: datetime) -> list[str]:
+    """When the shown snapshot was generated: the page is as of then, until the next refresh."""
+    if generated_at is None:
+        return []
+    return [_fact("Generated", _e(_ago(generated_at, now)))]
+
+
 # -- home -----------------------------------------------------------------------------
 
 
@@ -602,7 +618,7 @@ def _league_row(league: dict[str, Any], base: str, limits: _Limits) -> str:
     )
 
 
-def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
+def home(model: Envelope, now: datetime, nonce: str, base: str, generated_at: datetime | None = None) -> str:
     data = model.data
     leagues: list[dict[str, Any]] = data["leagues"]
     every_age = [*model.ages, *(a for league in leagues for a in league["ages"])]
@@ -612,6 +628,7 @@ def home(model: Envelope, now: datetime, nonce: str, base: str) -> str:
         _fact("Projections", _e(SITE_NAMES[data["projections"]])),
         *(_fact(SITE_NAMES[name], _e(_login(site))) for name, site in data["sites"].items()),
         _fact("Live data", _live_fact(every_age, limits)),
+        *_generated_fact(generated_at, now),
     ]
     headline = _home_headline(data["todo"], len(leagues)) if leagues else "No data yet"
     hero = (
@@ -854,11 +871,11 @@ def _notes(league: dict[str, Any], today: date) -> str:
 
 
 def _source_state(age: SourceAge, limits: _Limits) -> str:
-    if not age.stale:
-        return _tag("fresh", "ok")
     if limits.due(age):
         return _tag("due for refresh", "warn", limits.source_hint(age))
-    return _tag("not loaded", "warn", NOT_LOADED_HINT)
+    if age.stale:
+        return _tag("not loaded", "warn", NOT_LOADED_HINT)
+    return _tag("fresh", "ok")
 
 
 def _sources_table(ages: list[SourceAge], limits: _Limits) -> str:
@@ -875,7 +892,14 @@ def _sources_table(ages: list[SourceAge], limits: _Limits) -> str:
     return _table(["Source", "Fetched at", "Age", "Kind", "State"], rows)
 
 
-def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, base: str) -> str:
+def league(
+    model: Envelope,
+    league: dict[str, Any],
+    now: datetime,
+    nonce: str,
+    base: str,
+    generated_at: datetime | None = None,
+) -> str:
     today = model.data["today"]
     brief = league["brief"] or {}
     measured, as_is, with_moves = _headline(brief)
@@ -889,6 +913,7 @@ def league(model: Envelope, league: dict[str, Any], now: datetime, nonce: str, b
         ),
         _fact("Adds left", f'<span class="num fig">{_e("-" if week is None else week.adds_left)}</span>'),
         _fact("Data", _age_cell(league["ages"], _Limits.of(model, now))),
+        *_generated_fact(generated_at, now),
     ]
     hero = (
         f'<section class="wrap hero"><div class="title"><h1>{_e(league["name"])}</h1>'

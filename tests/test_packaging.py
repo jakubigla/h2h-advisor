@@ -219,7 +219,7 @@ def test_a_slash_command_states_its_rules(name):
 
 def test_every_text_that_names_a_terminal_command_names_its_slash_command_too():
     from h2h_advisor import service
-    from h2h_advisor.cockpit import render
+    from h2h_advisor.cockpit import model, render
     from h2h_advisor.cockpit import server as cockpit_server
 
     tools = {t.name: t.description for t in asyncio.run(server.mcp.list_tools())}
@@ -230,6 +230,8 @@ def test_every_text_that_names_a_terminal_command_names_its_slash_command_too():
         "render.NOT_SCANNED": (render.NOT_SCANNED, "refresh"),
         "FORBIDDEN": (cockpit_server.FORBIDDEN, "cockpit"),
         "NO_LEAGUE": (cockpit_server.NO_LEAGUE, "refresh"),
+        "render.NOT_GENERATED_HINT": (render.NOT_GENERATED_HINT, "refresh"),
+        "model.OTHER_VERSION": (model.OTHER_VERSION, "cockpit"),
         "INSTRUCTIONS": (server.INSTRUCTIONS, "login"),
         "INSTRUCTIONS cockpit": (server.INSTRUCTIONS, "refresh"),
         "open_cockpit": (tools["open_cockpit"], "refresh"),
@@ -238,6 +240,31 @@ def test_every_text_that_names_a_terminal_command_names_its_slash_command_too():
         flat = " ".join(text.split())
         assert f"h2h-advisor {name}" in flat, where  # the terminal form stays, for Claude Desktop
         assert f"/h2h-advisor:{name}" in flat, where
+
+
+def test_no_cockpit_text_says_asking_claude_updates_it():
+    """Only a refresh generates the cockpit: a brief or trade ideas in Claude never change it."""
+    from h2h_advisor import service
+    from h2h_advisor.cockpit import model, render
+    from h2h_advisor.cockpit import server as cockpit_server
+
+    texts = [
+        service.CACHE_ONLY_NOTICE,
+        render.READ_ONLY,
+        render.EMPTY,
+        render.NOT_GENERATED_HINT,
+        render.NO_WEEK,
+        render.NOT_SCANNED,
+        cockpit_server.NO_LEAGUE,
+        model.NOT_GENERATED,
+        model.OTHER_VERSION,
+        model.UNREADABLE,
+        (ROOT / "docs" / "guide" / "troubleshooting.md").read_text(encoding="utf-8"),
+    ]
+    for text in texts:
+        flat = " ".join(text.split()).lower()
+        assert "ask claude for the" not in flat and "ask claude for trade" not in flat, text[:80]
+        assert "reads only h2h-advisor's local cache" not in flat, text[:80]
 
 
 @pytest.mark.parametrize("name", COMMANDS)

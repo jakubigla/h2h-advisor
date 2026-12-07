@@ -61,3 +61,6 @@ The cockpit has no settings of its own; it takes the deck theme's colours from `
 theme`. While it runs, it keeps its pid, port, secret and start time in
 `~/.local/share/h2h-advisor/cockpit.json` (readable only by you), and its errors in
 `cockpit.log` beside it, which never records the secret. It removes `cockpit.json` when it stops.
+What it shows is `cockpit-model.pickle` beside them (readable only by you), which each refresh
+generates; deleting it only makes the cockpit say nothing has been generated until the next
+refresh.

@@ -59,18 +59,25 @@ It holds everything for that matchup:
 - your notes and week builds for that league, every fact and notice, and a table of each source
   with when it was fetched and whether it is fresh or stale.
 
-## It only reads the cache
+## It shows what the last refresh generated
 
-The cockpit never opens Chrome or loads a page from Yahoo,
-Basketball Monster or ESPN, and it changes nothing anywhere: every move on it is yours to make
-by hand. When something shown is past its cache time or missing, the league says so and how to
-get fresher numbers. A source with nothing cached reads *never fetched* and counts as stale,
-never as fresh. The numbers are kept for a minute, so reloading the page is instant.
+The cockpit analyses nothing and loads nothing: it shows the page the last refresh generated,
+so every load is instant, and each page says when that was (*Generated*). It never opens
+Chrome or loads a page from Yahoo, Basketball Monster or ESPN, and it changes nothing anywhere:
+every move on it is yours to make by hand. Each age on the page is worked out when you load
+it, from the fetch times the refresh saved, so it says how old the data is now, and so is its
+tag: *due for refresh* once that age is past the source's cache limit, even if it was fresh at
+the refresh. *Generated* says how old the page itself is. Notices are as of that refresh: when something shown was past
+its cache time or missing, the league says so and how to get fresher numbers. A source with nothing cached reads *never fetched* and counts as stale, never as
+fresh. Before the first refresh, or after an update to h2h-advisor, the page says nothing has
+been generated yet and to run a refresh.
 
-**Fresh data** comes from two places. Asking Claude for the brief refreshes what it reads. A
-refresh, `/h2h-advisor:refresh` in Claude Code or the command below in a terminal, runs the same guarded reads as the tools without Claude, so it costs no
-tokens: the rest-of-week brief for every league, then each league's trade ideas. It loads only
-what is out of date and counts against the same daily page caps:
+**Fresh data** comes from a refresh, `/h2h-advisor:refresh` in Claude Code or the command below
+in a terminal. It runs the same guarded reads as the tools without Claude, so it costs no
+tokens: the rest-of-week brief for every league, then each league's trade ideas, and last it
+generates the cockpit from the fresh cache. It loads only what is out of date and counts
+against the same daily page caps. Asking Claude for the brief refreshes the cache the tools
+read, but not the cockpit, until the next refresh:
 
 ```sh
 uv run --directory /absolute/path/to/h2h-advisor h2h-advisor refresh

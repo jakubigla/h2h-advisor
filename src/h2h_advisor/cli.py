@@ -63,12 +63,14 @@ def _parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="save a page's HTML for parser work")
     discover.add_argument("url")
     discover.add_argument("--headless", action="store_true")
-    cockpit = sub.add_parser("cockpit", help="open the cockpit: every league on one local page, from the cache")
+    cockpit = sub.add_parser(
+        "cockpit", help="open the cockpit: every league on one local page, as the last refresh generated it"
+    )
     cockpit.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
     sub.add_parser(
         "refresh",
         help="load every league's brief and trade ideas into the cache through the guarded browser "
-        "(what is past its cache age), as the tools do",
+        "(what is past its cache age), as the tools do, then generate the cockpit",
     )
     return parser
 
@@ -333,10 +335,19 @@ def _advisor() -> Any:
     return server.get_advisor()
 
 
-def refresh(make_advisor: Callable[[], Any] = _advisor) -> int:
+def _generate_cockpit() -> None:
+    from h2h_advisor.cockpit import model  # imported here: the CLI must start fast
+
+    model.generate()
+
+
+def refresh(
+    make_advisor: Callable[[], Any] = _advisor, generate_cockpit: Callable[[], None] = _generate_cockpit
+) -> int:
     """The cockpit's reads, without Claude: every league's rest-of-week brief, then each
     league's trade ideas, through the advisor the tools use (its guard, rate limits and
-    daily caps). An item still within its cache age is not loaded again."""
+    daily caps). An item still within its cache age is not loaded again. Last, it generates
+    the cockpit from the fresh cache and saves it: the cockpit shows only what this saves."""
     try:
         advisor = make_advisor()
     except ValueError as exc:  # a broken config.toml: fix it first
@@ -359,6 +370,11 @@ def refresh(make_advisor: Callable[[], Any] = _advisor) -> int:
         trades = advisor.find_trades(lid)
         notices += [n for n in trades.notices if n not in notices]
         print(f"trade ideas {done}/{len(leagues)}: {name}", flush=True)
+    try:
+        generate_cockpit()
+        print("cockpit generated", flush=True)
+    except Exception as exc:  # noqa: BLE001 - the cache is refreshed; the cockpit keeps its last snapshot
+        notices.append(f"the cockpit could not be generated ({exc}): it still shows the last refresh's")
     for notice in notices:
         print(f"notice: {notice}")
     print("Done. Open the cockpit with: h2h-advisor cockpit")

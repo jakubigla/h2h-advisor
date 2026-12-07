@@ -77,8 +77,8 @@ facts, no moves unless asked. Moves mode always shows both lists, **This week** 
 6. **Long-term upgrades** from `upgrades` / `long_term_upgrades(`, whenever any exist.
 7. **Answer** with the mode's template, ending with the data-age line, or as a deck (below).
    After an all-leagues brief, add one line: every league's plan, sits, upgrades and trade ideas
-   are also on one page, the cockpit ("say *open the cockpit*"). It shows only what is cached:
-   this brief, `/h2h-advisor:refresh`, or `h2h-advisor refresh` in a terminal, fills it.
+   are also on one page, the cockpit ("say *open the cockpit*"). It shows what the last
+   `/h2h-advisor:refresh` (or `h2h-advisor refresh` in a terminal) generated, not this brief.
    When `status()` says `presentation.format` is `"deck"` and this answer would be a deck but
    no `Artifact` tool is here, the console answer's last line is: "Deck mode is on, but this
    client can't publish a deck, so here is the answer as text."
