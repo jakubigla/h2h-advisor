@@ -34,6 +34,7 @@ from datetime import date, datetime
 from html import escape
 from typing import Any
 
+from h2h_advisor.analysis.streamers import AddPlan
 from h2h_advisor.cockpit.theme import Look
 from h2h_advisor.models import Category, LeagueSettings, Matchup
 from h2h_advisor.service import Envelope, SourceAge, TodoItem
@@ -683,11 +684,22 @@ def _scoreboard(data: dict[str, Any]) -> str:
     return _table(head, rows) + _lines(lines)
 
 
+def _gain(plan: AddPlan, gain: float) -> str:
+    """A move's gain in its plan's unit: points of the target's chance, else as the engine gives it."""
+    return f"{gain * 100:+.0f} pts" if plan.target_cats is not None else f"{gain:+.2f}"
+
+
 def _plan(brief: dict[str, Any]) -> str:
     plan = brief["potential"]
     if plan is None:
         return '<p class="muted">No plan: the free agents are not in the cache.</p>'
-    if plan.objective == "one_win":
+    if plan.target_cats is not None:
+        total = (
+            f"Chance of {plan.target_cats}+ categories {_pct(plan.base_target_prob)} as is, "
+            f"{_pct(plan.target_prob)} with these moves (the week build's target; expected categories "
+            f"{plan.base_expected_cats:.1f} as is, {plan.expected_cats_won:.1f} with them)"
+        )
+    elif plan.objective == "one_win":
         total = f"Win chance {_pct(plan.base_win_prob)} as is, {_pct(plan.matchup_win_prob)} with these moves"
     else:
         total = (
@@ -714,7 +726,7 @@ def _plan(brief: dict[str, Any]) -> str:
                 + "".join(flags),
                 _e(m.drop.name),
                 _e(_days(m.usable_days)),
-                _Num(f'<span class="b win">{m.gain:+.2f}</span>'),
+                _Num(f'<span class="b win">{_gain(plan, m.gain)}</span>'),
                 _Num(f"{m.adds_left_after}"),
             )
         )

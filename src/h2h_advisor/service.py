@@ -561,7 +561,8 @@ class Advisor:
 
         Default `until`: the current matchup's last day (a two-week matchup included).
         Names are checked against the league's scoring categories, the target against
-        their number.
+        their number. `target_cats` None keeps the league's active target, so a later
+        punt never drops it silently; 0 clears it.
         """
         with self._calling() as call:
             lid = self._resolve(call, league)
@@ -576,8 +577,11 @@ class Advisor:
                 raise ValueError(
                     f"unknown categories {', '.join(unknown)}; this league scores {', '.join(sorted(scored))}"
                 )
-            if target_cats is not None and not 1 <= target_cats <= len(scored):
-                raise ValueError(f"target_cats must be from 1 to {len(scored)}, the categories this league scores")
+            if target_cats is not None and not 0 <= target_cats <= len(scored):
+                raise ValueError(
+                    f"target_cats must be from 1 to {len(scored)}, the categories this league scores (0 clears it)"
+                )
+            target = self._week_target(lid) if target_cats is None else (target_cats or None)
             stored = notes_store.set_week_build(
                 self._notes_path(),
                 lid,
@@ -586,7 +590,7 @@ class Advisor:
                 reason,
                 self._today(),
                 last_day,
-                target_cats,
+                target,
             )
             return self._envelope(call, {"week_build": stored, "week_builds": self._week_builds(None)})
 

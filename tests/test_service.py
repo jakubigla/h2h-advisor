@@ -2008,11 +2008,37 @@ def test_a_week_builds_target_ranks_every_plan_of_the_matchup_until_it_ends(make
 
 def test_a_week_build_target_must_be_one_of_the_leagues_category_counts(make):
     rig = make()
-    for bad in (0, 10):
-        with pytest.raises(ValueError, match="target_cats must be from 1 to 9, the categories this league scores"):
+    for bad in (-1, 10):
+        with pytest.raises(
+            ValueError, match=r"target_cats must be from 1 to 9, the categories this league scores \(0 clears it\)"
+        ):
             rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=bad)
     assert rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=9).data["week_build"].target_cats == 9
     assert rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=1).data["week_build"].target_cats == 1
+
+
+def test_restoring_a_week_build_keeps_its_target_until_it_is_cleared(make):
+    rig = make()
+    rig.advisor.set_week_build(A, punt=[], strong=[], reason="5-4", target_cats=5)
+    # a later punt, given without a target, keeps the one stored
+    kept = rig.advisor.set_week_build(A, punt=["TO"], strong=["AST"], reason="punt TO").data["week_build"]
+    assert kept.punt == ("TO",) and kept.strong == ("AST",) and kept.target_cats == 5
+    assert rig.advisor.plan_adds(A).data["plan"].target_cats == 5
+    # another league's target is not borrowed
+    assert rig.advisor.set_week_build(B, punt=["TO"], strong=[]).data["week_build"].target_cats is None
+    # a new target replaces it
+    assert rig.advisor.set_week_build(A, punt=["TO"], strong=[], target_cats=6).data["week_build"].target_cats == 6
+    # 0 clears it and keeps the punt
+    cleared = rig.advisor.set_week_build(A, punt=["TO"], strong=[], target_cats=0).data["week_build"]
+    assert cleared.target_cats is None and cleared.punt == ("TO",)
+    assert rig.advisor.plan_adds(A).data["plan"].target_cats is None
+    # clearing the only thing a build holds leaves nothing to store
+    with pytest.raises(ValueError, match="a week build needs"):
+        rig.advisor.set_week_build(A, punt=[], strong=[], target_cats=0)
+    # a target that has run out is not carried into a new build
+    rig.advisor.set_week_build(A, punt=[], strong=[], until=date(2026, 11, 26), target_cats=5)
+    rig.clock.advance(days=2)
+    assert rig.advisor.set_week_build(A, punt=["TO"], strong=[]).data["week_build"].target_cats is None
 
 
 def test_week_build_without_settings_needs_an_until(make):

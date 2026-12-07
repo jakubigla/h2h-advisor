@@ -79,7 +79,8 @@
   `set_week_build(` override counts), `at_risk_strong`, `adds_left`, `days_left`.
 - A week build (`set_week_build(`, `list_notes(`) holds `punt`, `strong`, `until`, `reason` and
   `target_cats` (null, or N: every plan of the matchup ranks by the chance of winning at least N
-  categories). "Your notes" names it as "plans ranked by the chance of N+ categories".
+  categories). "Your notes" names it as "plans ranked by the chance of N+ categories". A call
+  without `target_cats` keeps the league's current target; `target_cats=0` clears it.
 
 ## `opponent_activity` (`daily_brief` per league, `analyze_week(`)
 The opponent's profile, and the adds the week's numbers assume they make. **The headline odds

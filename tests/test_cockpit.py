@@ -1308,6 +1308,14 @@ def test_a_plan_ranked_by_a_target_shows_the_targets_chance_on_the_meter_and_fig
     assert "<span>0%</span><span>50%</span><span>100%</span>" in home
     assert "<dt>Chance of 5+ categories</dt>" in page and ">99%</span>" in page
     assert "#2 week build: plans ranked by the chance of 5+ categories, until 2026-11-29 (protect the 5-4)" in page
+    # the Add plan names the target and reads each move's gain as points of its chance
+    p = brief["potential"]
+    assert (
+        f"Chance of 5+ categories 93% as is, 99% with these moves (the week build&#x27;s target; expected "
+        f"categories {p.base_expected_cats:.1f} as is, {p.expected_cats_won:.1f} with them); adds left {p.adds_left}."
+    ) in page
+    assert f'<span class="b win">{p.moves[0].gain * 100:+.0f} pts</span>' in page
+    assert f"Expected categories {p.base_expected_cats:.1f} as is" not in page
     # without a target the same league reads expected categories
     plain = render.home(cockpit([league_view()]), NOW, "n", BASE)
     assert "Expected categories" in plain and "Chance of" not in plain

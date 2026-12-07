@@ -443,7 +443,8 @@ def remove_note(note_id: int) -> dict[str, Any]:
     "season build. target_cats (e.g. 5, 'protect the 5-4') ranks every plan for the "
     "matchup by the chance of winning at least that many categories: the brief's plan, "
     "plan_adds without its own target_cats and the cockpit's to-do list. A week build "
-    "may hold only a target.",
+    "may hold only a target. Without target_cats the league's current target is kept; "
+    "target_cats=0 clears it.",
     idempotent=False,
 )
 def set_week_build(
