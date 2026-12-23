@@ -1296,6 +1296,20 @@ def test_plan_without_adds_is_the_base_outlook():
     assert plan.matchup_win_prob == plan.base_win_prob
 
 
+def test_plan_after_the_matchups_last_day_is_empty_with_a_reason():
+    # no days left: a waiver free agent in the pool must not raise IndexError on days[0]
+    ctx, claim, pool = _waiver_ctx([day(2), day(3)], [day(2)])
+    ctx = replace(ctx, today=WEEK_END + timedelta(days=1))
+    plan = plan_adds(ctx, [claim], pool)
+    assert plan.moves == [] and plan.reason == "no days left in the matchup"
+    assert plan.matchup_win_prob == plan.base_win_prob
+
+
+def test_move_days_with_no_days_left_is_empty_for_a_waiver_player():
+    ctx, claim, _ = _waiver_ctx([day(2)], [day(2)])
+    assert streamers._move_days(ctx, claim, []) == []
+
+
 def test_plan_waits_for_the_day_the_drop_has_played():
     # the drop plays on day 0 and is useful; the add only has games from day 2
     ctx, fas, pool = streaming_ctx({"late": [day(2), day(3), day(4)]}, fa_values={"late": 2.0})

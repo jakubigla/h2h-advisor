@@ -521,6 +521,8 @@ def _games(ctx: WeekContext, team: str, days: list[date]) -> list[date]:
 
 def _claim_day(f: FreeAgent, days: list[date]) -> date | None:
     """The day a claim of waiver player `f` processes (or the first day a move counts), else None."""
+    if not days:
+        return None
     return max(days[0], f.waiver_clear) if f.on_waivers and f.waiver_clear else None
 
 
@@ -531,7 +533,9 @@ def _move_days(ctx: WeekContext, f: FreeAgent, days: list[date]) -> list[date]:
     claim is dated on its clear day (`_claim_day`). A later day is no claim but a free-agent
     add once he clears unclaimed (`PlannedMove.if_free`): the drop stays until then.
     """
-    first = _claim_day(f, days) or days[0]
+    first = _claim_day(f, days) or (days[0] if days else None)
+    if first is None:
+        return []
     move_days = [d for d in days if d >= first and _games(ctx, f.player.nba_team, [x for x in days if x >= d])]
     if _modelled(ctx, f.player.key):  # the opponent has him from the effective start: later is too late
         return [d for d in move_days if d == effective_start(ctx.settings, ctx.today)]
@@ -904,6 +908,8 @@ def plan_adds(
     if not pool and not parks:
         return plan([], base, "drop pool is empty")
     days = _horizon_days(ctx, "rest_of_week")
+    if not days:
+        return plan([], base, "no days left in the matchup")
     levels = drop_levels(ctx.ros_values, free_agents)
     eligible = sorted(
         (f for f in free_agents if f.player.status not in OUT_STATUSES and (not f.on_waivers or f.waiver_clear)),

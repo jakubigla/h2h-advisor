@@ -2006,6 +2006,14 @@ def test_a_week_builds_target_ranks_every_plan_of_the_matchup_until_it_ends(make
     assert rig.advisor.plan_adds(A).data["plan"].target_cats is None
 
 
+def test_plan_adds_after_the_matchup_has_ended_returns_an_empty_plan(make):
+    # the default world has a waiver free agent; past the matchup's last day the plan is empty
+    rig = make()
+    rig.clock.advance(days=7)
+    plan = rig.advisor.plan_adds(A).data["plan"]
+    assert plan.moves == [] and plan.reason == "no days left in the matchup"
+
+
 def test_a_week_build_target_must_be_one_of_the_leagues_category_counts(make):
     rig = make()
     for bad in (-1, 10):
